@@ -254,13 +254,13 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
           </button>
         </div>
 
-        {/* Policy Banner: Pending Review (No Unverified Deduction) */}
+        {/* Policy Banner: Temporary Freeze & Invisible Review */}
         <div className="p-3 bg-amber-50 border-b border-amber-200 text-amber-950 flex items-start gap-2 shrink-0">
           <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
           <p className="text-[11px] leading-relaxed">
             {lang === 'zh'
-              ? '檢舉送出後將進入「待審核」並凍結爭議訂單（不會未經審核直接扣分），交由管理員依對話紀錄與佐證截圖裁決；確認違規才扣除 10 分信任指數。'
-              : 'Submitted reports enter pending review without automatic penalties. Admins inspect chat logs and evidence screenshots before deciding (-10 trust pts only if confirmed).'}
+              ? '送出後對話將暫時凍結並保密進入管理員審核（不提前通知對方或直接扣分）；僅經確認違規才扣除 10 分並終止訂單，駁回則恢復對話並開放無責取消。'
+              : 'Chat pauses privately for admin review without notifying the target or auto-penalizing. Penalties (-10 trust pts) apply only if confirmed; dismissed reports resume chat with no-fault cancel enabled.'}
           </p>
         </div>
 

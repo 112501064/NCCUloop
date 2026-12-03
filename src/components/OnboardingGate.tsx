@@ -28,14 +28,6 @@ interface OnboardingGateProps {
 const isDemoEnabled =
   import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO === 'true';
 
-const MAJOR_GRADE_PRESETS = [
-  '資管一', '資管二', '資管三', '資管四',
-  '法律一', '法律二', '法律三', '法律四',
-  '企管一', '企管二', '企管三', '企管四',
-  '國貿三', '經濟三', '財管二', '資科三',
-  '外交二', '新聞三', '英文二', '碩一', '碩二',
-];
-
 const PROGRAM_SUGGESTIONS = ['金融科技學程', '創意實驗室', '人工智慧微學程', '大數據分析學程'];
 
 export const OnboardingGate: React.FC<OnboardingGateProps> = ({
@@ -63,6 +55,9 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
   const [minorInput, setMinorInput] = useState<string>('');
   const [programs, setPrograms] = useState<string[]>([]);
   const [programInput, setProgramInput] = useState<string>('');
+  const [activeAcademicField, setActiveAcademicField] = useState<
+    'doubleMajor' | 'minor' | 'program' | null
+  >(null);
   const [selectedZone, setSelectedZone] = useState<CampusZone>('downhill');
   const [biologicalSex, setBiologicalSex] = useState<BiologicalSex | null>(null);
 
@@ -397,132 +392,246 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
               </p>
 
               {/* Academic Background Section */}
-              <div className="p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-3">
+              <div className="p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
                   <GraduationCap className="w-4 h-4 text-emerald-700" />
                   <span>{lang === 'zh' ? '學籍背景設定' : 'Academic Background'}</span>
                 </div>
 
-                {/* 1. Required Major + Grade (Dropdown preset + manual input) */}
-                <div className="space-y-1.5">
+                {/* 1. Required Major + Grade (Clean pure text input) */}
+                <div className="space-y-1">
                   <label className="block text-[11px] font-bold text-slate-700">
-                    {lang === 'zh' ? '主修系級 (必填 · 支援選擇或手動輸入)' : 'Major & Grade (Required)'}
+                    {lang === 'zh' ? '主修系級 (必填)' : 'Major & Grade (Required)'}
                   </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      required
-                      value={majorGrade}
-                      onChange={(e) => setMajorGrade(e.target.value)}
-                      placeholder={lang === 'zh' ? '例：資管三、法律二、交換生' : 'e.g. MIS Junior'}
-                      className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                    />
-                    <select
-                      aria-label={lang === 'zh' ? '快速選擇主修系級' : 'Quick select major & grade'}
-                      value={MAJOR_GRADE_PRESETS.includes(majorGrade) ? majorGrade : ''}
-                      onChange={(e) => {
-                        if (e.target.value) setMajorGrade(e.target.value);
-                      }}
-                      className="bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
-                    >
-                      <option value="">{lang === 'zh' ? '快速選擇' : 'Presets'}</option>
-                      {MAJOR_GRADE_PRESETS.map((preset) => (
-                        <option key={preset} value={preset}>
-                          {preset}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={majorGrade}
+                    onChange={(e) => setMajorGrade(e.target.value)}
+                    placeholder={
+                      lang === 'zh'
+                        ? '輸入系級，如：資管三、法律二'
+                        : 'Enter major & grade, e.g. MIS Junior'
+                    }
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  />
                 </div>
 
-                {/* 2. Double Major (Optional multi-tag manual input) */}
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-semibold text-slate-700">
-                    {lang === 'zh' ? '雙主修 (選填 · 可手動新增多個)' : 'Double Major (Optional)'}
-                  </label>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      value={doubleMajorInput}
-                      onChange={(e) => setDoubleMajorInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          addChip(doubleMajorInput, doubleMajors, setDoubleMajors, setDoubleMajorInput, 10);
-                        }
-                      }}
-                      placeholder={lang === 'zh' ? '自由輸入雙主修系所（如：法律系）' : 'e.g. Law'}
-                      className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        addChip(doubleMajorInput, doubleMajors, setDoubleMajors, setDoubleMajorInput, 10)
-                      }
-                      disabled={!doubleMajorInput.trim()}
-                      className="px-2.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>{lang === 'zh' ? '加入' : 'Add'}</span>
-                    </button>
+                {/* 2. Compact Collapsible Chips UI for Double Major, Minor & Programs */}
+                <div className="space-y-2 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        {
+                          id: 'doubleMajor' as const,
+                          zh: '+ 雙主修',
+                          en: '+ Double Major',
+                          count: doubleMajors.length,
+                        },
+                        {
+                          id: 'minor' as const,
+                          zh: '+ 輔系',
+                          en: '+ Minor',
+                          count: minors.length,
+                        },
+                        {
+                          id: 'program' as const,
+                          zh: '+ 學程',
+                          en: '+ Program',
+                          count: programs.length,
+                        },
+                      ] as const
+                    ).map((btn) => {
+                      const isActive = activeAcademicField === btn.id;
+                      return (
+                        <button
+                          key={btn.id}
+                          type="button"
+                          onClick={() =>
+                            setActiveAcademicField(isActive ? null : btn.id)
+                          }
+                          className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                            isActive
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {lang === 'zh' ? btn.zh : btn.en}
+                          {btn.count > 0 ? ` (${btn.count})` : ''}
+                        </button>
+                      );
+                    })}
                   </div>
-                  {doubleMajors.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-1">
+
+                  {activeAcademicField === 'doubleMajor' && (
+                    <div className="flex gap-1.5 animate-in fade-in duration-150">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={doubleMajorInput}
+                        onChange={(e) => setDoubleMajorInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            addChip(
+                              doubleMajorInput,
+                              doubleMajors,
+                              setDoubleMajors,
+                              setDoubleMajorInput,
+                              10
+                            );
+                          }
+                        }}
+                        placeholder={
+                          lang === 'zh'
+                            ? '輸入雙主修系所（按 Enter 或 + 可連續新增）'
+                            : 'Enter double major (Enter or + to add)'
+                        }
+                        className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addChip(
+                            doubleMajorInput,
+                            doubleMajors,
+                            setDoubleMajors,
+                            setDoubleMajorInput,
+                            10
+                          )
+                        }
+                        disabled={!doubleMajorInput.trim()}
+                        className="px-2.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+
+                  {activeAcademicField === 'minor' && (
+                    <div className="flex gap-1.5 animate-in fade-in duration-150">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={minorInput}
+                        onChange={(e) => setMinorInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            addChip(minorInput, minors, setMinors, setMinorInput, 10);
+                          }
+                        }}
+                        placeholder={
+                          lang === 'zh'
+                            ? '輸入輔系名稱（按 Enter 或 + 可連續新增）'
+                            : 'Enter minor (Enter or + to add)'
+                        }
+                        className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addChip(minorInput, minors, setMinors, setMinorInput, 10)
+                        }
+                        disabled={!minorInput.trim()}
+                        className="px-2.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+
+                  {activeAcademicField === 'program' && (
+                    <div className="space-y-1.5 animate-in fade-in duration-150">
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          autoFocus
+                          value={programInput}
+                          onChange={(e) => setProgramInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              addChip(
+                                programInput,
+                                programs,
+                                setPrograms,
+                                setProgramInput,
+                                15
+                              );
+                            }
+                          }}
+                          placeholder={
+                            lang === 'zh'
+                              ? '輸入學分學程 / 微學程（按 Enter 或 + 可連續新增）'
+                              : 'Enter program (Enter or + to add)'
+                          }
+                          className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            addChip(
+                              programInput,
+                              programs,
+                              setPrograms,
+                              setProgramInput,
+                              15
+                            )
+                          }
+                          disabled={!programInput.trim()}
+                          className="px-2.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {PROGRAM_SUGGESTIONS.filter((s) => !programs.includes(s)).map(
+                          (sug) => (
+                            <button
+                              key={sug}
+                              type="button"
+                              onClick={() => setPrograms([...programs, sug])}
+                              className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-900 hover:border-slate-300 text-[10px] cursor-pointer"
+                            >
+                              + {sug}
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {(doubleMajors.length > 0 || minors.length > 0 || programs.length > 0) && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {doubleMajors.map((item) => (
                         <span
-                          key={item}
+                          key={`dm-${item}`}
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-800 text-[11px] font-medium"
                         >
+                          <span className="text-[10px] text-slate-500 font-semibold">
+                            {lang === 'zh' ? '[雙主修]' : '[2nd]'}
+                          </span>
                           <span>{item}</span>
                           <button
                             type="button"
-                            onClick={() => setDoubleMajors(doubleMajors.filter((x) => x !== item))}
+                            onClick={() =>
+                              setDoubleMajors(doubleMajors.filter((x) => x !== item))
+                            }
                             className="text-slate-400 hover:text-slate-800 cursor-pointer"
                           >
                             <X className="w-3 h-3" />
                           </button>
                         </span>
                       ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* 3. Minor (Optional manual input) */}
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-semibold text-slate-700">
-                    {lang === 'zh' ? '輔系 (選填 · 支援自由輸入)' : 'Minor (Optional)'}
-                  </label>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      value={minorInput}
-                      onChange={(e) => setMinorInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          addChip(minorInput, minors, setMinors, setMinorInput, 10);
-                        }
-                      }}
-                      placeholder={lang === 'zh' ? '自由輸入輔系名稱（如：日文系）' : 'e.g. Japanese'}
-                      className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => addChip(minorInput, minors, setMinors, setMinorInput, 10)}
-                      disabled={!minorInput.trim()}
-                      className="px-2.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>{lang === 'zh' ? '加入' : 'Add'}</span>
-                    </button>
-                  </div>
-                  {minors.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-1">
                       {minors.map((item) => (
                         <span
-                          key={item}
+                          key={`mn-${item}`}
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-800 text-[11px] font-medium"
                         >
+                          <span className="text-[10px] text-slate-500 font-semibold">
+                            {lang === 'zh' ? '[輔系]' : '[Minor]'}
+                          </span>
                           <span>{item}</span>
                           <button
                             type="button"
@@ -533,58 +642,14 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                           </button>
                         </span>
                       ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* 4. Academic Programs / Micro-programs (Optional multi-tag) */}
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-semibold text-slate-700">
-                    {lang === 'zh' ? '學分學程 / 微學程 (選填 · 可新增多個標籤)' : 'Credit / Micro-Programs (Optional)'}
-                  </label>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      value={programInput}
-                      onChange={(e) => setProgramInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          addChip(programInput, programs, setPrograms, setProgramInput, 15);
-                        }
-                      }}
-                      placeholder={lang === 'zh' ? '例：金融科技學程、創意實驗室' : 'e.g. FinTech Program'}
-                      className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => addChip(programInput, programs, setPrograms, setProgramInput, 15)}
-                      disabled={!programInput.trim()}
-                      className="px-2.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>{lang === 'zh' ? '加入' : 'Add'}</span>
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1 pt-0.5">
-                    {PROGRAM_SUGGESTIONS.filter((s) => !programs.includes(s)).map((sug) => (
-                      <button
-                        key={sug}
-                        type="button"
-                        onClick={() => setPrograms([...programs, sug])}
-                        className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-900 hover:border-slate-300 text-[10px] cursor-pointer"
-                      >
-                        + {sug}
-                      </button>
-                    ))}
-                  </div>
-                  {programs.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-1">
                       {programs.map((item) => (
                         <span
-                          key={item}
+                          key={`pg-${item}`}
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-medium"
                         >
+                          <span className="text-[10px] text-emerald-700 font-semibold">
+                            {lang === 'zh' ? '[學程]' : '[Prog]'}
+                          </span>
                           <span>{item}</span>
                           <button
                             type="button"

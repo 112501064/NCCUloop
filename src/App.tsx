@@ -20,11 +20,14 @@ import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { isAdminEmail, isAllowedNccuEmail } from './config/appConfig';
 import {
   UserProfile,
+  PublicProfileItem,
+  RatingStats,
   PostItem,
   OrderItem,
   OrderMessage,
   ReviewItem,
   ReportItem,
+  NotificationItem,
   CampusZone,
   DisputeCategory,
   Language,
@@ -37,7 +40,7 @@ import {
   SexRestriction,
 } from './types';
 import { DEMO_USERS, INITIAL_POSTS } from './data/mockData';
-import { formatRemainingMinutes } from './utils/formatters';
+import { formatRemainingMinutes, isPostExpired } from './utils/formatters';
 import {
   Coordinates,
   isFemaleDormLocationName,
@@ -56,6 +59,7 @@ import { ChatRoomModal } from './components/ChatRoomModal';
 import { PeerProfileModal } from './components/PeerProfileModal';
 import { ReportDisputeModal } from './components/ReportDisputeModal';
 import { AdminReviewModal } from './components/AdminReviewModal';
+import { NotificationsModal } from './components/NotificationsModal';
 import { OnboardingGate } from './components/OnboardingGate';
 import { PwaInstallGuideModal } from './components/PwaInstallGuideModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -69,6 +73,7 @@ const STORAGE_KEYS = {
   ORDER_MSGS: 'nccu_loop_order_msgs_v1',
   REVIEWS: 'nccu_loop_reviews_v1',
   REPORTS: 'nccu_loop_reports_v1',
+  NOTIFICATIONS: 'nccu_loop_notifications_v1',
   LANG: 'nccu_loop_lang_v1',
 };
 
@@ -265,6 +270,12 @@ function mapOrderDocToOrderItem(docSnap: QueryDocumentSnapshot<DocumentData>): O
     completedAtMs: typeof d.completedAtMs === 'number' ? d.completedAtMs : undefined,
     disputeReason: d.disputeReason ? String(d.disputeReason) : undefined,
     disputedByUid: d.disputedByUid ? String(d.disputedByUid) : undefined,
+    reportedByUid: d.reportedByUid ? String(d.reportedByUid) : undefined,
+    reportedTargetUid: d.reportedTargetUid ? String(d.reportedTargetUid) : undefined,
+    frozenAtMs: typeof d.frozenAtMs === 'number' ? d.frozenAtMs : undefined,
+    canNoFaultCancel: Boolean(d.canNoFaultCancel),
+    safetyCheckResumed: Boolean(d.safetyCheckResumed),
+    noFaultCancelledByUid: d.noFaultCancelledByUid ? String(d.noFaultCancelledByUid) : undefined,
     createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
     updatedAtMs: updatedTs ? updatedTs.getTime() : createdTs ? createdTs.getTime() : Date.now(),
   };
@@ -314,6 +325,44 @@ function mapReportDocToReportItem(docSnap: QueryDocumentSnapshot<DocumentData>):
     createdAt: createdTs ? createdTs.toLocaleDateString('zh-TW') : '剛剛',
     createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
   };
+}
+
+function mapNotificationDocToItem(
+  docSnap: QueryDocumentSnapshot<DocumentData>
+): NotificationItem {
+  const d = docSnap.data();
+  const createdTs = d.createdAt?.toDate ? (d.createdAt.toDate() as Date) : null;
+  return {
+    id: docSnap.id,
+    recipientUid: String(d.recipientUid || ''),
+    type: (d.type as NotificationItem['type']) || 'system',
+    title: String(d.title || '系統通知'),
+    message: String(d.message || ''),
+    orderId: d.orderId ? String(d.orderId) : undefined,
+    taskId: d.taskId ? String(d.taskId) : undefined,
+    reportId: d.reportId ? String(d.reportId) : undefined,
+    read: Boolean(d.read),
+    createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
+  };
+}
+
+function getDisputeCategoryLabel(cat: DisputeCategory): string {
+  switch (cat) {
+    case 'no_show':
+      return '臨時放鳥 / 未到場';
+    case 'money_dispute':
+      return '收付款 / 金錢爭議';
+    case 'harassment':
+      return '騷擾 / 不當言詞';
+    case 'impersonation':
+      return '冒用身分 / 非本人面交';
+    case 'malicious_cancel':
+      return '惡意取消 / 棄單';
+    case 'fraud':
+      return '詐騙行為';
+    default:
+      return '違反平台規範';
+  }
 }
 
 function calculateScoreDelta(
@@ -366,6 +415,9 @@ export default function App() {
   const [localReports, setLocalReports] = useState<ReportItem[]>(() =>
     readStorage<ReportItem[]>(STORAGE_KEYS.REPORTS, [])
   );
+  const [localNotifications, setLocalNotifications] = useState<NotificationItem[]>(() =>
+    readStorage<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, [])
+  );
 
   // Live Firestore synced state
   const [firestorePosts, setFirestorePosts] = useState<PostItem[]>([]);
@@ -374,6 +426,7 @@ export default function App() {
   const [firestoreGivenReviews, setFirestoreGivenReviews] = useState<ReviewItem[]>([]);
   const [firestoreReportsAgainstMe, setFirestoreReportsAgainstMe] = useState<ReportItem[]>([]);
   const [firestoreAdminReports, setFirestoreAdminReports] = useState<ReportItem[]>([]);
+  const [firestoreNotifications, setFirestoreNotifications] = useState<NotificationItem[]>([]);
   const [ordersReady, setOrdersReady] = useState<boolean>(false);
   const [reviewsReady, setReviewsReady] = useState<boolean>(false);
   const [reportsReady, setReportsReady] = useState<boolean>(false);
@@ -398,13 +451,36 @@ export default function App() {
     () =>
       isFirebaseVerified
         ? firestoreReportsAgainstMe
-        : localReports.filter((r) => r.reportedUserId === currentUser.id),
+        : localReports.filter(
+            (r) => r.reportedUserId === currentUser.id && r.status === 'confirmed_violation'
+          ),
     [isFirebaseVerified, firestoreReportsAgainstMe, localReports, currentUser.id]
   );
   const adminReports = useMemo(
     () => (isFirebaseVerified ? firestoreAdminReports : localReports),
     [isFirebaseVerified, firestoreAdminReports, localReports]
   );
+  const notifications = useMemo(
+    () =>
+      (isFirebaseVerified
+        ? firestoreNotifications
+        : localNotifications.filter((n) => n.recipientUid === currentUser.id)
+      ).sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)),
+    [isFirebaseVerified, firestoreNotifications, localNotifications, currentUser.id]
+  );
+  const unreadNotificationsCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  );
+  const underReviewTaskIds = useMemo(() => {
+    const set = new Set<string>();
+    orders.forEach((o) => {
+      if (o.status === 'under_review' && o.taskId) {
+        set.add(o.taskId);
+      }
+    });
+    return set;
+  }, [orders]);
 
   // Bottom Navigation tabs: 'feed' | 'flash' | 'chats' | 'profile'
   const [currentNavTab, setCurrentNavTab] = useState<AppNavTab>('feed');
@@ -423,12 +499,33 @@ export default function App() {
   const [pendingDeletePost, setPendingDeletePost] = useState<PostItem | null>(null);
   const [isTranscriptModalOpen, setIsTranscriptModalOpen] = useState<boolean>(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState<boolean>(false);
+  const [isNotificationsModalOpen, setIsNotificationsModalOpen] = useState<boolean>(false);
   const [showPwaGuide, setShowPwaGuide] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const [firestorePublicProfiles, setFirestorePublicProfiles] = useState<
+    Record<string, PublicProfileItem>
+  >({});
+  const [firestorePeerReviewsByUid, setFirestorePeerReviewsByUid] = useState<
+    Record<string, ReviewItem[]>
+  >({});
 
-  // Firebase Auth observer
+  // Periodic clock tick for live expiration countdowns & status
   useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowTick(Date.now());
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Firebase Auth observer + real-time own user document listener
+  useEffect(() => {
+    let unsubUserDoc: (() => void) | null = null;
+
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      unsubUserDoc?.();
+      unsubUserDoc = null;
+
       if (!fbUser) {
         setFirebaseUser(null);
         setUserDocExists(false);
@@ -455,62 +552,70 @@ export default function App() {
         isVerifiedStudent: true,
       }));
 
-      try {
-        const userSnap = await getDoc(doc(db, 'users', fbUser.uid));
-        if (userSnap.exists()) {
-          setUserDocExists(true);
-          const u = userSnap.data();
-          const bioSex: BiologicalSex | undefined =
-            u.biologicalSex === 'female' || u.biologicalSex === 'male'
-              ? u.biologicalSex
-              : undefined;
-          setCurrentUser((prev) => ({
-            ...prev,
-            id: fbUser.uid,
-            nccuEmail: email,
-            studentId: String(u.studentId || email.split('@')[0]),
-            name: String(u.nickname || prev.name),
-            nickname: String(u.nickname || prev.nickname),
-            realName: u.realName ? String(u.realName) : prev.realName || String(u.nickname || prev.name),
-            biologicalSex: bioSex || prev.biologicalSex || 'female',
-            department: String(u.department || prev.department),
-            year: String(u.year || prev.year),
-            majorGrade: u.majorGrade ? String(u.majorGrade) : prev.majorGrade,
-            doubleMajors: Array.isArray(u.doubleMajors)
-              ? u.doubleMajors.map(String)
-              : prev.doubleMajors,
-            minors: Array.isArray(u.minors) ? u.minors.map(String) : prev.minors,
-            programs: Array.isArray(u.programs) ? u.programs.map(String) : prev.programs,
-            dormLocation: String(u.dormLocation || prev.dormLocation),
-            bio: u.bio !== undefined ? String(u.bio) : prev.bio,
-            gender: (u.gender as UserProfile['gender']) || bioSex || prev.gender,
-            zone: (u.zone as CampusZone) || prev.zone,
-            canTutorSubjects: Array.isArray(u.canTutorSubjects)
-              ? u.canTutorSubjects.map(String)
-              : prev.canTutorSubjects,
-            subscribedTags: Array.isArray(u.subscribedTags)
-              ? u.subscribedTags.map(String)
-              : prev.subscribedTags,
-            trustScore: typeof u.trustScore === 'number' ? u.trustScore : 90,
-            helpCount:
-              typeof u.helpCount === 'number'
-                ? u.helpCount
-                : typeof u.completedTasks === 'number'
-                  ? u.completedTasks
-                  : 0,
-            completedTasks:
-              typeof u.completedTasks === 'number' ? u.completedTasks : prev.completedTasks,
-            isVerifiedStudent: true,
-          }));
-        } else {
+      unsubUserDoc = onSnapshot(
+        doc(db, 'users', fbUser.uid),
+        (userSnap) => {
+          if (userSnap.exists()) {
+            setUserDocExists(true);
+            const u = userSnap.data();
+            const bioSex: BiologicalSex | undefined =
+              u.biologicalSex === 'female' || u.biologicalSex === 'male'
+                ? u.biologicalSex
+                : undefined;
+            setCurrentUser((prev) => ({
+              ...prev,
+              id: fbUser.uid,
+              nccuEmail: email,
+              studentId: String(u.studentId || email.split('@')[0]),
+              name: String(u.nickname || prev.name),
+              nickname: String(u.nickname || prev.nickname),
+              realName: u.realName
+                ? String(u.realName)
+                : prev.realName || String(u.nickname || prev.name),
+              biologicalSex: bioSex || prev.biologicalSex || 'female',
+              department: String(u.department || prev.department),
+              year: String(u.year || prev.year),
+              majorGrade: u.majorGrade ? String(u.majorGrade) : prev.majorGrade,
+              doubleMajors: Array.isArray(u.doubleMajors)
+                ? u.doubleMajors.map(String)
+                : prev.doubleMajors,
+              minors: Array.isArray(u.minors) ? u.minors.map(String) : prev.minors,
+              programs: Array.isArray(u.programs) ? u.programs.map(String) : prev.programs,
+              dormLocation: String(u.dormLocation || prev.dormLocation),
+              bio: u.bio !== undefined ? String(u.bio) : prev.bio,
+              gender: (u.gender as UserProfile['gender']) || bioSex || prev.gender,
+              zone: (u.zone as CampusZone) || prev.zone,
+              canTutorSubjects: Array.isArray(u.canTutorSubjects)
+                ? u.canTutorSubjects.map(String)
+                : prev.canTutorSubjects,
+              subscribedTags: Array.isArray(u.subscribedTags)
+                ? u.subscribedTags.map(String)
+                : prev.subscribedTags,
+              trustScore: typeof u.trustScore === 'number' ? u.trustScore : 90,
+              helpCount:
+                typeof u.helpCount === 'number'
+                  ? u.helpCount
+                  : typeof u.completedTasks === 'number'
+                    ? u.completedTasks
+                    : 0,
+              completedTasks:
+                typeof u.completedTasks === 'number' ? u.completedTasks : prev.completedTasks,
+              isVerifiedStudent: true,
+            }));
+          } else {
+            setUserDocExists(false);
+          }
+        },
+        () => {
           setUserDocExists(false);
         }
-      } catch {
-        setUserDocExists(false);
-      }
+      );
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubUserDoc?.();
+      unsubscribe();
+    };
   }, []);
 
   // Real-time Firestore listener for `tasks`
@@ -663,7 +768,8 @@ export default function App() {
     );
     const qReportsAgainstMe = query(
       collection(db, 'reports'),
-      where('reportedUid', '==', firebaseUser.uid)
+      where('reportedUid', '==', firebaseUser.uid),
+      where('status', '==', 'confirmed_violation')
     );
 
     const unsubReceived = onSnapshot(
@@ -726,13 +832,193 @@ export default function App() {
       setFirestoreAdminReports([]);
     }
 
+    const qNotifications = query(
+      collection(db, 'notifications'),
+      where('recipientUid', '==', firebaseUser.uid)
+    );
+    const unsubNotifications = onSnapshot(
+      qNotifications,
+      (snapshot) => {
+        const list = snapshot.docs
+          .map(mapNotificationDocToItem)
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+        setFirestoreNotifications(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'notifications');
+      }
+    );
+
     return () => {
       unsubReceived();
       unsubGiven();
       unsubReports();
       unsubAdminReports?.();
+      unsubNotifications();
     };
   }, [isFirebaseVerified, firebaseUser]);
+
+  // Real-time listeners for visible creators' `public_profiles/{uid}` and `reviews` (Single Source of Truth)
+  const visiblePeerUidsKey = useMemo(() => {
+    const uidSet = new Set<string>();
+    posts.forEach((p) => {
+      if (p.creatorId && /^[a-zA-Z0-9_\-]+$/.test(p.creatorId)) {
+        uidSet.add(p.creatorId);
+      }
+    });
+    orders.forEach((o) => {
+      if (o.creatorUid && /^[a-zA-Z0-9_\-]+$/.test(o.creatorUid)) {
+        uidSet.add(o.creatorUid);
+      }
+      if (o.accepterUid && /^[a-zA-Z0-9_\-]+$/.test(o.accepterUid)) {
+        uidSet.add(o.accepterUid);
+      }
+    });
+    return Array.from(uidSet).sort().join(',');
+  }, [posts, orders]);
+
+  useEffect(() => {
+    if (!isFirebaseVerified || !firebaseUser || !visiblePeerUidsKey) {
+      setFirestorePublicProfiles({});
+      setFirestorePeerReviewsByUid({});
+      return;
+    }
+
+    const uids = visiblePeerUidsKey.split(',').filter(Boolean);
+    const unsubs: Array<() => void> = [];
+
+    uids.forEach((uid) => {
+      const unsubProf = onSnapshot(
+        doc(db, 'public_profiles', uid),
+        (snap) => {
+          if (!snap.exists()) return;
+          const d = snap.data();
+          const item: PublicProfileItem = {
+            uid: String(d.uid || uid),
+            nickname: String(d.nickname || '政大同學'),
+            biologicalSex:
+              d.biologicalSex === 'female' || d.biologicalSex === 'male'
+                ? d.biologicalSex
+                : undefined,
+            department: String(d.department || ''),
+            year: String(d.year || ''),
+            majorGrade: d.majorGrade ? String(d.majorGrade) : undefined,
+            doubleMajors: Array.isArray(d.doubleMajors) ? d.doubleMajors.map(String) : undefined,
+            minors: Array.isArray(d.minors) ? d.minors.map(String) : undefined,
+            programs: Array.isArray(d.programs) ? d.programs.map(String) : undefined,
+            dormLocation: d.dormLocation ? String(d.dormLocation) : undefined,
+            zone: (d.zone as CampusZone) || undefined,
+            bio: d.bio ? String(d.bio) : undefined,
+            canTutorSubjects: Array.isArray(d.canTutorSubjects)
+              ? d.canTutorSubjects.map(String)
+              : undefined,
+            trustScore: typeof d.trustScore === 'number' ? d.trustScore : 90,
+            helpCount: typeof d.helpCount === 'number' ? d.helpCount : 0,
+          };
+          setFirestorePublicProfiles((prev) => ({ ...prev, [uid]: item }));
+        },
+        () => undefined
+      );
+      unsubs.push(unsubProf);
+
+      const unsubRevs = onSnapshot(
+        query(collection(db, 'reviews'), where('revieweeUid', '==', uid)),
+        (snap) => {
+          const list = snap.docs.map(mapReviewDocToReviewItem);
+          setFirestorePeerReviewsByUid((prev) => ({ ...prev, [uid]: list }));
+        },
+        () => undefined
+      );
+      unsubs.push(unsubRevs);
+    });
+
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [isFirebaseVerified, firebaseUser, visiblePeerUidsKey]);
+
+  const publicProfilesByUid = useMemo<Record<string, PublicProfileItem>>(() => {
+    const map: Record<string, PublicProfileItem> = isFirebaseVerified
+      ? { ...firestorePublicProfiles }
+      : {};
+    if (!isFirebaseVerified) {
+      DEMO_USERS.forEach((u) => {
+        map[u.id] = {
+          uid: u.id,
+          nickname: u.nickname || u.name,
+          biologicalSex: u.biologicalSex,
+          department: u.department,
+          year: u.year,
+          majorGrade: u.majorGrade,
+          doubleMajors: u.doubleMajors,
+          minors: u.minors,
+          programs: u.programs,
+          dormLocation: u.dormLocation,
+          zone: u.zone,
+          bio: u.bio,
+          canTutorSubjects: u.canTutorSubjects,
+          trustScore: u.trustScore,
+          helpCount: u.helpCount,
+        };
+      });
+    }
+    map[currentUser.id] = {
+      uid: currentUser.id,
+      nickname: currentUser.nickname || currentUser.name,
+      biologicalSex: currentUser.biologicalSex,
+      department: currentUser.department,
+      year: currentUser.year,
+      majorGrade: currentUser.majorGrade,
+      doubleMajors: currentUser.doubleMajors,
+      minors: currentUser.minors,
+      programs: currentUser.programs,
+      dormLocation: currentUser.dormLocation,
+      zone: currentUser.zone,
+      bio: currentUser.bio,
+      canTutorSubjects: currentUser.canTutorSubjects,
+      trustScore: currentUser.trustScore,
+      helpCount: currentUser.helpCount,
+    };
+    return map;
+  }, [isFirebaseVerified, firestorePublicProfiles, currentUser]);
+
+  const ratingStatsByUid = useMemo<Record<string, RatingStats>>(() => {
+    const stats: Record<string, RatingStats> = {};
+    if (isFirebaseVerified) {
+      Object.entries(firestorePeerReviewsByUid).forEach(([uid, list]) => {
+        if (list.length > 0) {
+          const sum = list.reduce((acc, r) => acc + (r.rating || 0), 0);
+          stats[uid] = { avgRating: sum / list.length, count: list.length };
+        } else {
+          stats[uid] = { avgRating: null, count: 0 };
+        }
+      });
+    } else {
+      const grouped: Record<string, ReviewItem[]> = {};
+      localReviews.forEach((r) => {
+        if (!grouped[r.revieweeUid]) grouped[r.revieweeUid] = [];
+        grouped[r.revieweeUid].push(r);
+      });
+      Object.entries(grouped).forEach(([uid, list]) => {
+        const sum = list.reduce((acc, r) => acc + (r.rating || 0), 0);
+        stats[uid] = { avgRating: sum / list.length, count: list.length };
+      });
+    }
+    if (receivedReviews.length > 0) {
+      const sum = receivedReviews.reduce((acc, r) => acc + (r.rating || 0), 0);
+      stats[currentUser.id] = {
+        avgRating: sum / receivedReviews.length,
+        count: receivedReviews.length,
+      };
+    }
+    return stats;
+  }, [
+    isFirebaseVerified,
+    firestorePeerReviewsByUid,
+    localReviews,
+    receivedReviews,
+    currentUser.id,
+  ]);
 
   // Deterministic live calculation of `helpCount` & `trustScore` (base 90, only confirmed_violation deducts 10)
   const { computedHelpCount, computedTrustScore } = useMemo(() => {
@@ -920,6 +1206,17 @@ export default function App() {
       // ignore
     }
   }, [localReports]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEYS.NOTIFICATIONS,
+        JSON.stringify(localNotifications)
+      );
+    } catch {
+      // ignore
+    }
+  }, [localNotifications]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -1163,10 +1460,14 @@ export default function App() {
     );
   };
 
-  // Helper: check if a task has active (non-cancelled, non-completed) orders
+  // Helper: check if a task has active (non-cancelled, non-completed, non-terminated) orders
   const hasActiveOrdersForPost = (postId: string): boolean => {
     return orders.some(
-      (o) => o.taskId === postId && o.status !== 'cancelled' && o.status !== 'completed'
+      (o) =>
+        o.taskId === postId &&
+        o.status !== 'cancelled' &&
+        o.status !== 'completed' &&
+        o.status !== 'terminated_violation'
     );
   };
 
@@ -1232,6 +1533,12 @@ export default function App() {
         ? updates.remainingMinutes
         : existingPost.remainingMinutes ?? 120;
     const expireAtMs = updates.expireAtMs ?? existingPost.expireAtMs ?? Date.now() + mins * 60000;
+    const shouldReopen =
+      expireAtMs > Date.now() &&
+      (existingPost.remainingQuota ?? 1) > 0 &&
+      existingPost.status !== 'completed' &&
+      existingPost.status !== 'cancelled';
+    const nextStatus: PostStatus = shouldReopen ? 'open' : existingPost.status;
     const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
     const myReal = (currentUser.realName || myNick).slice(0, 64);
 
@@ -1253,6 +1560,7 @@ export default function App() {
         femaleOnlyRecommended: isFemaleDormTask || Boolean(updates.femaleOnlyRecommended),
         isAnonymous,
         tags: (updates.tags || existingPost.tags).slice(0, 10),
+        status: nextStatus,
         timeOption: updates.timeOption || existingPost.timeOption,
         remainingMinutes: mins,
         expireAt: expireAtMs,
@@ -1293,6 +1601,7 @@ export default function App() {
                 sexRestriction,
                 isCreatorAnonymous: isAnonymous,
                 creatorRealName: isSexRestricted || !isAnonymous ? myReal : p.creatorRealName,
+                status: nextStatus,
                 remainingMinutes: mins,
                 expireAtMs,
                 timeRemainingText: formatRemainingMinutes(mins, lang),
@@ -1934,7 +2243,7 @@ export default function App() {
     );
   };
 
-  // Structured Report Submission (always enters `pending_review`; NO unverified deduction)
+  // Structured Report Submission (always enters `pending_review`, freezes chat invisibly without leaking to target)
   const handleSubmitReport = async ({
     order,
     post,
@@ -1963,6 +2272,7 @@ export default function App() {
         ? order.accepterName
         : order.creatorName
       : post?.creatorName;
+    const frozenAtMs = Date.now();
 
     if (isFirebaseVerified && firebaseUser) {
       try {
@@ -1987,23 +2297,20 @@ export default function App() {
 
         await addDoc(collection(db, 'reports'), reportPayload);
 
-        if (order) {
+        if (order && reportedUid && /^[a-zA-Z0-9_\-]+$/.test(reportedUid)) {
           await updateDoc(doc(db, 'orders', order.id), {
-            status: 'disputed',
+            status: 'under_review',
+            reportedByUid: firebaseUser.uid,
+            reportedTargetUid: reportedUid,
+            frozenAtMs,
             disputeReason: `${category}: ${cleanDesc}`.slice(0, 1000),
             disputedByUid: firebaseUser.uid,
             updatedAt: serverTimestamp(),
           });
-
-          await addDoc(collection(db, 'orders', order.id, 'messages'), {
-            text: `⚠️ 已提交舉報申訴（${category}）：${cleanDesc}`,
-            senderUid: firebaseUser.uid,
-            senderName: currentUser.nickname || currentUser.name,
-            createdAt: serverTimestamp(),
-          });
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, 'reports');
+        return;
       }
     } else {
       const localRep: ReportItem = {
@@ -2024,20 +2331,22 @@ export default function App() {
       };
       setLocalReports((prev) => [localRep, ...prev]);
 
-      if (order) {
+      if (order && reportedUid) {
         handleLocalUpdateOrder(order.id, {
-          status: 'disputed',
+          status: 'under_review',
+          reportedByUid: currentUser.id,
+          reportedTargetUid: reportedUid,
+          frozenAtMs,
           disputeReason: `${category}: ${cleanDesc}`,
           disputedByUid: currentUser.id,
         });
-        handleLocalSendMessage(order.id, `⚠️ 已提交舉報申訴（${category}）：${cleanDesc}`);
       }
     }
 
     showToast(
       lang === 'zh'
-        ? '⚠️ 舉報已送出並進入「待審核」，管理員將依截圖與對話紀錄裁決！'
-        : '⚠️ Report submitted for admin review!'
+        ? '🛡️ 舉報憑證已送出，對話已暫時凍結並保密交由管理員審核！'
+        : '🛡️ Report submitted privately. Chat is temporarily frozen pending admin review.'
     );
   };
 
@@ -2090,7 +2399,7 @@ export default function App() {
     );
   };
 
-  // Admin Console Decision Handler
+  // Admin Console Decision Handler (Bidirectional Branch A: confirmed_violation | Branch B: dismissed)
   const handleAdminDecideReport = async (
     report: ReportItem,
     decision: 'dismissed' | 'confirmed_violation',
@@ -2115,50 +2424,15 @@ export default function App() {
           reviewedAtMs: Date.now(),
         });
 
-        if (
-          isSexChangeReq &&
-          decision === 'confirmed_violation' &&
-          parsedTargetSex &&
-          report.reportedUserId &&
-          /^[a-zA-Z0-9_\-]+$/.test(report.reportedUserId)
-        ) {
-          await updateDoc(doc(db, 'users', report.reportedUserId), {
-            biologicalSex: parsedTargetSex,
-            updatedAt: serverTimestamp(),
-          }).catch(() => undefined);
-
-          const pubRef = doc(db, 'public_profiles', report.reportedUserId);
-          const pubSnap = await getDoc(pubRef).catch(() => null);
-          if (pubSnap && pubSnap.exists()) {
-            await updateDoc(pubRef, {
+        if (isSexChangeReq) {
+          if (
+            decision === 'confirmed_violation' &&
+            parsedTargetSex &&
+            report.reportedUserId &&
+            /^[a-zA-Z0-9_\-]+$/.test(report.reportedUserId)
+          ) {
+            await updateDoc(doc(db, 'users', report.reportedUserId), {
               biologicalSex: parsedTargetSex,
-              updatedAt: serverTimestamp(),
-            }).catch(() => undefined);
-          }
-
-          if (report.reportedUserId === currentUser.id) {
-            setCurrentUser((prev) => ({
-              ...prev,
-              biologicalSex: parsedTargetSex,
-              gender: parsedTargetSex,
-            }));
-          }
-        } else if (
-          !isSexChangeReq &&
-          decision === 'confirmed_violation' &&
-          report.reportedUserId &&
-          /^[a-zA-Z0-9_\-]+$/.test(report.reportedUserId)
-        ) {
-          const targetUserRef = doc(db, 'users', report.reportedUserId);
-          const targetSnap = await getDoc(targetUserRef).catch(() => null);
-          if (targetSnap && targetSnap.exists()) {
-            const currentScore =
-              typeof targetSnap.data().trustScore === 'number'
-                ? targetSnap.data().trustScore
-                : 90;
-            const nextScore = Math.max(0, currentScore - 10);
-            await updateDoc(targetUserRef, {
-              trustScore: nextScore,
               updatedAt: serverTimestamp(),
             }).catch(() => undefined);
 
@@ -2166,9 +2440,236 @@ export default function App() {
             const pubSnap = await getDoc(pubRef).catch(() => null);
             if (pubSnap && pubSnap.exists()) {
               await updateDoc(pubRef, {
-                trustScore: nextScore,
+                biologicalSex: parsedTargetSex,
                 updatedAt: serverTimestamp(),
               }).catch(() => undefined);
+            }
+
+            if (report.reportedUserId === currentUser.id) {
+              setCurrentUser((prev) => ({
+                ...prev,
+                biologicalSex: parsedTargetSex,
+                gender: parsedTargetSex,
+              }));
+            }
+          }
+        } else {
+          let orderData: DocumentData | null = null;
+          if (report.orderId && /^[a-zA-Z0-9_\-]+$/.test(report.orderId)) {
+            const ordSnap = await getDoc(doc(db, 'orders', report.orderId)).catch(() => null);
+            if (ordSnap && ordSnap.exists()) {
+              orderData = ordSnap.data();
+            }
+          }
+
+          const pausedMs =
+            typeof orderData?.frozenAtMs === 'number'
+              ? Math.max(0, Date.now() - orderData.frozenAtMs)
+              : 0;
+          const targetUid =
+            report.reportedUserId ||
+            (orderData?.reportedTargetUid ? String(orderData.reportedTargetUid) : undefined);
+
+          if (decision === 'confirmed_violation') {
+            // Branch A: Terminate order, deduct -10 trustScore, send formal notifications, release slot if accepter violated
+            if (report.orderId && orderData) {
+              await updateDoc(doc(db, 'orders', report.orderId), {
+                status: 'terminated_violation',
+                canNoFaultCancel: false,
+                updatedAt: serverTimestamp(),
+              }).catch(() => undefined);
+
+              if (
+                orderData.taskId &&
+                targetUid &&
+                targetUid === orderData.accepterUid &&
+                /^[a-zA-Z0-9_\-]+$/.test(String(orderData.taskId))
+              ) {
+                await runTransaction(db, async (tx) => {
+                  const taskRef = doc(db, 'tasks', String(orderData!.taskId));
+                  const taskSnap = await tx.get(taskRef);
+                  if (!taskSnap.exists()) return;
+                  const d = taskSnap.data();
+                  if (d.status === 'completed' || d.status === 'cancelled') return;
+                  const maxQuota = typeof d.totalQuota === 'number' ? d.totalQuota : 20;
+                  const curQty =
+                    typeof d.remainingQuantity === 'number'
+                      ? d.remainingQuantity
+                      : typeof d.quantity === 'number'
+                        ? d.quantity
+                        : 0;
+                  const nextQty = Math.min(maxQuota, curQty + 1);
+                  const nextExpireAt =
+                    typeof d.expireAt === 'number' && pausedMs > 0
+                      ? d.expireAt + pausedMs
+                      : d.expireAt;
+                  const taskPatch: Record<string, unknown> = {
+                    quantity: nextQty,
+                    remainingQuantity: nextQty,
+                    status: d.status === 'closed' ? 'open' : d.status,
+                    updatedAt: serverTimestamp(),
+                  };
+                  if (typeof nextExpireAt === 'number' && pausedMs > 0) {
+                    taskPatch.expireAt = nextExpireAt;
+                    taskPatch.remainingMinutes = Math.max(
+                      1,
+                      Math.min(10080, Math.round((nextExpireAt - Date.now()) / 60000))
+                    );
+                  }
+                  tx.update(taskRef, taskPatch);
+                }).catch(() => undefined);
+              }
+            }
+
+            if (targetUid && /^[a-zA-Z0-9_\-]+$/.test(targetUid)) {
+              const targetUserRef = doc(db, 'users', targetUid);
+              const targetSnap = await getDoc(targetUserRef).catch(() => null);
+              if (targetSnap && targetSnap.exists()) {
+                const currentScore =
+                  typeof targetSnap.data().trustScore === 'number'
+                    ? targetSnap.data().trustScore
+                    : 90;
+                const nextScore = Math.max(0, currentScore - 10);
+                await updateDoc(targetUserRef, {
+                  trustScore: nextScore,
+                  updatedAt: serverTimestamp(),
+                }).catch(() => undefined);
+
+                const pubRef = doc(db, 'public_profiles', targetUid);
+                const pubSnap = await getDoc(pubRef).catch(() => null);
+                if (pubSnap && pubSnap.exists()) {
+                  await updateDoc(pubRef, {
+                    trustScore: nextScore,
+                    updatedAt: serverTimestamp(),
+                  }).catch(() => undefined);
+                }
+              }
+
+              const targetNotifPayload: Record<string, unknown> = {
+                recipientUid: targetUid,
+                type: 'violation_confirmed',
+                title: '⚠️ 違規裁決與懲戒通知',
+                message: `您在任務「${report.taskTitle || '校園互助'}」中因「${getDisputeCategoryLabel(
+                  report.reasonCategory
+                )}」經管理員核對對話與佐證後確認違規，系統已終止該訂單並扣除 10 分信任指數。${
+                  adminNote ? `\n管理員備註：${adminNote}` : ''
+                }`.slice(0, 1000),
+                read: false,
+                createdAt: serverTimestamp(),
+              };
+              if (report.orderId && /^[a-zA-Z0-9_\-]+$/.test(report.orderId)) {
+                targetNotifPayload.orderId = report.orderId;
+              }
+              if (report.taskId && /^[a-zA-Z0-9_\-]+$/.test(report.taskId)) {
+                targetNotifPayload.taskId = report.taskId;
+              }
+              if (/^[a-zA-Z0-9_\-]+$/.test(report.id)) {
+                targetNotifPayload.reportId = report.id;
+              }
+              await addDoc(collection(db, 'notifications'), targetNotifPayload).catch(
+                () => undefined
+              );
+            }
+
+            if (report.reporterId && /^[a-zA-Z0-9_\-]+$/.test(report.reporterId)) {
+              const reporterNotifPayload: Record<string, unknown> = {
+                recipientUid: report.reporterId,
+                type: 'report_resolved',
+                title: '✅ 檢舉案件已裁決成立',
+                message: `您針對「${report.taskTitle || '校園互助'}」提交的舉報經管理員審核後已確認違規，該訂單已正式終止並對違規方扣除 10 分信任指數。`.slice(
+                  0,
+                  1000
+                ),
+                read: false,
+                createdAt: serverTimestamp(),
+              };
+              if (report.orderId && /^[a-zA-Z0-9_\-]+$/.test(report.orderId)) {
+                reporterNotifPayload.orderId = report.orderId;
+              }
+              if (report.taskId && /^[a-zA-Z0-9_\-]+$/.test(report.taskId)) {
+                reporterNotifPayload.taskId = report.taskId;
+              }
+              if (/^[a-zA-Z0-9_\-]+$/.test(report.id)) {
+                reporterNotifPayload.reportId = report.id;
+              }
+              await addDoc(collection(db, 'notifications'), reporterNotifPayload).catch(
+                () => undefined
+              );
+            }
+          } else {
+            // Branch B: Dismissed -> Restore in_progress, enable canNoFaultCancel, shift paused timers, post neutral message
+            if (report.orderId && orderData) {
+              const orderResumePatch: Record<string, unknown> = {
+                status: 'in_progress',
+                canNoFaultCancel: true,
+                safetyCheckResumed: true,
+                updatedAt: serverTimestamp(),
+              };
+              if (typeof orderData.taskExpireAt === 'number' && pausedMs > 0) {
+                orderResumePatch.taskExpireAt = orderData.taskExpireAt + pausedMs;
+              }
+              await updateDoc(doc(db, 'orders', report.orderId), orderResumePatch).catch(
+                () => undefined
+              );
+
+              if (
+                orderData.taskId &&
+                pausedMs > 0 &&
+                /^[a-zA-Z0-9_\-]+$/.test(String(orderData.taskId))
+              ) {
+                await runTransaction(db, async (tx) => {
+                  const taskRef = doc(db, 'tasks', String(orderData!.taskId));
+                  const taskSnap = await tx.get(taskRef);
+                  if (!taskSnap.exists()) return;
+                  const d = taskSnap.data();
+                  if (d.status === 'completed' || d.status === 'cancelled') return;
+                  if (typeof d.expireAt === 'number') {
+                    const nextExpireAt = d.expireAt + pausedMs;
+                    tx.update(taskRef, {
+                      expireAt: nextExpireAt,
+                      remainingMinutes: Math.max(
+                        1,
+                        Math.min(10080, Math.round((nextExpireAt - Date.now()) / 60000))
+                      ),
+                      updatedAt: serverTimestamp(),
+                    });
+                  }
+                }).catch(() => undefined);
+              }
+
+              await addDoc(collection(db, 'orders', report.orderId, 'messages'), {
+                text: '✅ 系統確認完畢，對話已恢復',
+                senderUid: 'system',
+                senderName: '系統通知',
+                createdAt: serverTimestamp(),
+              }).catch(() => undefined);
+            }
+
+            // Only notify reporter privately; NEVER notify reported target on dismissal
+            if (report.reporterId && /^[a-zA-Z0-9_\-]+$/.test(report.reporterId)) {
+              const reporterNotifPayload: Record<string, unknown> = {
+                recipientUid: report.reporterId,
+                type: 'report_resolved',
+                title: 'ℹ️ 案件審核結案通知',
+                message: `您針對「${report.taskTitle || '校園互助'}」提交的案件經管理員檢視後未構成明確違規，系統已恢復雙方對話並開放「無責取消訂單」選項（雙方皆不扣分）。`.slice(
+                  0,
+                  1000
+                ),
+                read: false,
+                createdAt: serverTimestamp(),
+              };
+              if (report.orderId && /^[a-zA-Z0-9_\-]+$/.test(report.orderId)) {
+                reporterNotifPayload.orderId = report.orderId;
+              }
+              if (report.taskId && /^[a-zA-Z0-9_\-]+$/.test(report.taskId)) {
+                reporterNotifPayload.taskId = report.taskId;
+              }
+              if (/^[a-zA-Z0-9_\-]+$/.test(report.id)) {
+                reporterNotifPayload.reportId = report.id;
+              }
+              await addDoc(collection(db, 'notifications'), reporterNotifPayload).catch(
+                () => undefined
+              );
             }
           }
         }
@@ -2177,6 +2678,7 @@ export default function App() {
         return;
       }
     } else {
+      // Dev demo fallback
       setLocalReports((prev) =>
         prev.map((r) =>
           r.id === report.id
@@ -2191,13 +2693,138 @@ export default function App() {
             : r
         )
       );
-      if (isSexChangeReq && decision === 'confirmed_violation' && parsedTargetSex) {
-        if (report.reportedUserId === currentUser.id) {
-          setCurrentUser((prev) => ({
-            ...prev,
-            biologicalSex: parsedTargetSex,
-            gender: parsedTargetSex,
-          }));
+
+      if (isSexChangeReq) {
+        if (decision === 'confirmed_violation' && parsedTargetSex) {
+          if (report.reportedUserId === currentUser.id) {
+            setCurrentUser((prev) => ({
+              ...prev,
+              biologicalSex: parsedTargetSex,
+              gender: parsedTargetSex,
+            }));
+          }
+        }
+      } else {
+        const localOrd = report.orderId
+          ? localOrders.find((o) => o.id === report.orderId)
+          : undefined;
+        const pausedMs =
+          typeof localOrd?.frozenAtMs === 'number'
+            ? Math.max(0, Date.now() - localOrd.frozenAtMs)
+            : 0;
+
+        if (decision === 'confirmed_violation') {
+          if (localOrd) {
+            handleLocalUpdateOrder(localOrd.id, {
+              status: 'terminated_violation',
+              canNoFaultCancel: false,
+            });
+            if (report.reportedUserId === localOrd.accepterUid) {
+              setLocalPosts((prev) =>
+                prev.map((p) => {
+                  if (p.id !== localOrd.taskId) return p;
+                  const maxQ = p.totalQuota ?? 1;
+                  const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
+                  return {
+                    ...p,
+                    remainingQuota: nextQ,
+                    status: p.status === 'closed' ? 'open' : p.status,
+                    expireAtMs:
+                      p.expireAtMs && pausedMs > 0 ? p.expireAtMs + pausedMs : p.expireAtMs,
+                  };
+                })
+              );
+            }
+          }
+
+          const newNotifs: NotificationItem[] = [];
+          if (report.reportedUserId) {
+            newNotifs.push({
+              id: `notif_${Date.now()}_target`,
+              recipientUid: report.reportedUserId,
+              type: 'violation_confirmed',
+              title: '⚠️ 違規裁決與懲戒通知',
+              message: `您在任務「${report.taskTitle || '校園互助'}」中因「${getDisputeCategoryLabel(
+                report.reasonCategory
+              )}」確認違規，系統已終止該訂單並扣除 10 分信任指數。`,
+              orderId: report.orderId,
+              taskId: report.taskId,
+              reportId: report.id,
+              read: false,
+              createdAtMs: Date.now(),
+            });
+          }
+          if (report.reporterId) {
+            newNotifs.push({
+              id: `notif_${Date.now()}_reporter`,
+              recipientUid: report.reporterId,
+              type: 'report_resolved',
+              title: '✅ 檢舉案件已裁決成立',
+              message: `您針對「${report.taskTitle || '校園互助'}」提交的舉報已裁決違規，訂單已終止。`,
+              orderId: report.orderId,
+              taskId: report.taskId,
+              reportId: report.id,
+              read: false,
+              createdAtMs: Date.now(),
+            });
+          }
+          if (newNotifs.length > 0) {
+            setLocalNotifications((prev) => [...newNotifs, ...prev]);
+          }
+        } else {
+          if (localOrd) {
+            handleLocalUpdateOrder(localOrd.id, {
+              status: 'in_progress',
+              canNoFaultCancel: true,
+              safetyCheckResumed: true,
+              taskExpireAt:
+                localOrd.taskExpireAt && pausedMs > 0
+                  ? localOrd.taskExpireAt + pausedMs
+                  : localOrd.taskExpireAt,
+            });
+            if (pausedMs > 0) {
+              setLocalPosts((prev) =>
+                prev.map((p) =>
+                  p.id === localOrd.taskId && p.expireAtMs
+                    ? { ...p, expireAtMs: p.expireAtMs + pausedMs }
+                    : p
+                )
+              );
+            }
+            const sysMsg: OrderMessage = {
+              id: `msg_${Date.now()}_sys`,
+              text: '✅ 系統確認完畢，對話已恢復',
+              senderUid: 'system',
+              senderName: '系統通知',
+              createdAtMs: Date.now(),
+              timestampText: new Date().toLocaleTimeString('zh-TW', {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            };
+            setLocalOrderMessagesMap((prev) => ({
+              ...prev,
+              [localOrd.id]: [...(prev[localOrd.id] || []), sysMsg],
+            }));
+          }
+
+          if (report.reporterId) {
+            setLocalNotifications((prev) => [
+              {
+                id: `notif_${Date.now()}_reporter`,
+                recipientUid: report.reporterId,
+                type: 'report_resolved',
+                title: 'ℹ️ 案件審核結案通知',
+                message: `您針對「${report.taskTitle || '校園互助'}」提交的案件經審核未構成明確違規，對話已恢復並開放「無責取消訂單」。`,
+                orderId: report.orderId,
+                taskId: report.taskId,
+                reportId: report.id,
+                read: false,
+                createdAtMs: Date.now(),
+              },
+              ...prev,
+            ]);
+          }
         }
       }
     }
@@ -2218,12 +2845,120 @@ export default function App() {
     showToast(
       decision === 'confirmed_violation'
         ? lang === 'zh'
-          ? '✅ 已確認違規並扣除被檢舉者 10 分信任指數。'
-          : '✅ Violation confirmed (-10 trust pts).'
+          ? '✅ 已確認違規：扣除 10 分信任指數、終止訂單並發送裁決通知。'
+          : '✅ Violation confirmed: -10 trust pts, order terminated & notices sent.'
         : lang === 'zh'
-          ? '✅ 已駁回該筆檢舉（不扣分）。'
-          : '✅ Report dismissed.'
+          ? '✅ 已駁回檢舉：對話已恢復並開放雙方「無責取消訂單」。'
+          : '✅ Report dismissed: chat resumed with no-fault cancel enabled.'
     );
+  };
+
+  // No-Fault Cancellation after dismissed review (0 trustScore penalty, restores +1 slot to parent task)
+  const handleNoFaultCancelOrder = async (order: OrderItem) => {
+    const cancelNoticeText =
+      '🤝 訂單已透過「無責取消」結束（雙方皆不扣信任指數），任務名額已自動釋出回大廳。';
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        // Post message BEFORE marking order cancelled (firestore.rules locks messages once cancelled)
+        await addDoc(collection(db, 'orders', order.id, 'messages'), {
+          text: cancelNoticeText,
+          senderUid: firebaseUser.uid,
+          senderName: currentUser.nickname || currentUser.name,
+          createdAt: serverTimestamp(),
+        });
+
+        await updateDoc(doc(db, 'orders', order.id), {
+          status: 'cancelled',
+          canNoFaultCancel: false,
+          noFaultCancelledByUid: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+
+        await runTransaction(db, async (tx) => {
+          const taskRef = doc(db, 'tasks', order.taskId);
+          const taskSnap = await tx.get(taskRef);
+          if (!taskSnap.exists()) return;
+          const d = taskSnap.data();
+          if (d.status === 'completed' || d.status === 'cancelled') return;
+          const maxQuota = typeof d.totalQuota === 'number' ? d.totalQuota : 20;
+          const curQty =
+            typeof d.remainingQuantity === 'number'
+              ? d.remainingQuantity
+              : typeof d.quantity === 'number'
+                ? d.quantity
+                : 0;
+          const nextQty = Math.min(maxQuota, curQty + 1);
+          tx.update(taskRef, {
+            quantity: nextQty,
+            remainingQuantity: nextQty,
+            status: d.status === 'closed' ? 'open' : d.status,
+            updatedAt: serverTimestamp(),
+          });
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+        return;
+      }
+    } else {
+      handleLocalSendMessage(order.id, cancelNoticeText);
+      handleLocalUpdateOrder(order.id, {
+        status: 'cancelled',
+        canNoFaultCancel: false,
+        noFaultCancelledByUid: currentUser.id,
+      });
+      setLocalPosts((prev) =>
+        prev.map((p) => {
+          if (p.id !== order.taskId) return p;
+          const maxQ = p.totalQuota ?? 1;
+          const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
+          return {
+            ...p,
+            remainingQuota: nextQ,
+            status: p.status === 'closed' ? 'open' : p.status,
+          };
+        })
+      );
+    }
+
+    showToast(
+      lang === 'zh'
+        ? '🤝 已完成無責取消（雙方皆不扣分），原任務名額已自動釋出回大廳！'
+        : '🤝 Order cancelled with zero trust penalty; task spot released to Feed!'
+    );
+  };
+
+  // Mark notifications read
+  const handleMarkNotificationRead = async (notificationId: string) => {
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        await updateDoc(doc(db, 'notifications', notificationId), { read: true });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `notifications/${notificationId}`);
+      }
+    } else {
+      setLocalNotifications((prev) =>
+        prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
+      );
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    const unread = notifications.filter((n) => !n.read);
+    if (unread.length === 0) return;
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        await Promise.all(
+          unread.map((n) => updateDoc(doc(db, 'notifications', n.id), { read: true }))
+        );
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, 'notifications');
+      }
+    } else {
+      setLocalNotifications((prev) =>
+        prev.map((n) => (n.recipientUid === currentUser.id ? { ...n, read: true } : n))
+      );
+    }
   };
 
   // Campus Location update from FeedView
@@ -2286,14 +3021,21 @@ export default function App() {
   const handleExtendTime = async (postId: string, minutes: number) => {
     const post = posts.find((p) => p.id === postId);
     if (!post) return;
-    const currentMins = post.remainingMinutes !== undefined ? post.remainingMinutes : 60;
-    const nextMins = Math.min(10080, currentMins + minutes);
-    const baseMs = post.expireAtMs && post.expireAtMs > Date.now() ? post.expireAtMs : Date.now();
+    const now = Date.now();
+    const baseMs = post.expireAtMs && post.expireAtMs > now ? post.expireAtMs : now;
     const nextExpireAt = baseMs + minutes * 60000;
+    const nextMins = Math.max(1, Math.min(10080, Math.round((nextExpireAt - now) / 60000)));
+    const shouldReopen =
+      nextExpireAt > now &&
+      (post.remainingQuota ?? 1) > 0 &&
+      post.status !== 'completed' &&
+      post.status !== 'cancelled';
+    const nextStatus: PostStatus = shouldReopen ? 'open' : post.status;
 
     if (isFirebaseVerified && firebaseUser) {
       try {
         await updateDoc(doc(db, 'tasks', postId), {
+          status: nextStatus,
           remainingMinutes: nextMins,
           expireAt: nextExpireAt,
           updatedAt: serverTimestamp(),
@@ -2307,9 +3049,11 @@ export default function App() {
           p.id === postId
             ? {
                 ...p,
+                status: nextStatus,
                 remainingMinutes: nextMins,
                 expireAtMs: nextExpireAt,
                 timeRemainingText: formatRemainingMinutes(nextMins, lang),
+                expiresAt: formatRemainingMinutes(nextMins, lang),
               }
             : p
         )
@@ -2521,7 +3265,7 @@ export default function App() {
       if (effSex === 'male' && currentUser.biologicalSex !== 'male') return false;
     }
     const isDelisted =
-      p.status === 'expired' ||
+      isPostExpired(p, nowTick, underReviewTaskIds.has(p.id)) ||
       p.status === 'completed' ||
       p.status === 'closed' ||
       p.status === 'refunded' ||
@@ -2535,7 +3279,8 @@ export default function App() {
     (o) =>
       (o.creatorUid === currentUser.id || o.accepterUid === currentUser.id) &&
       o.status !== 'completed' &&
-      o.status !== 'cancelled'
+      o.status !== 'cancelled' &&
+      o.status !== 'terminated_violation'
   ).length;
 
   const pendingReportsCount = adminReports.filter(
@@ -2636,6 +3381,8 @@ export default function App() {
               : `Switched to: ${zone === 'downhill' ? 'Downhill Campus' : 'Uphill Campus'}`
           );
         }}
+        unreadNotificationsCount={unreadNotificationsCount}
+        onOpenNotifications={() => setIsNotificationsModalOpen(true)}
         lang={lang}
         onToggleLang={handleToggleLang}
       />
@@ -2646,6 +3393,10 @@ export default function App() {
           <FeedView
             posts={posts}
             currentUser={currentUser}
+            publicProfilesByUid={publicProfilesByUid}
+            ratingStatsByUid={ratingStatsByUid}
+            nowMs={nowTick}
+            underReviewTaskIds={underReviewTaskIds}
             onSelectPost={(post) => setSelectedDetailPostId(post.id)}
             onOpenCreatePost={() => {
               setEditingPost(null);
@@ -2662,6 +3413,10 @@ export default function App() {
           <FeedView
             posts={posts}
             currentUser={currentUser}
+            publicProfilesByUid={publicProfilesByUid}
+            ratingStatsByUid={ratingStatsByUid}
+            nowMs={nowTick}
+            underReviewTaskIds={underReviewTaskIds}
             onSelectPost={(post) => setSelectedDetailPostId(post.id)}
             onOpenCreatePost={() => {
               setEditingPost(null);
@@ -2699,6 +3454,9 @@ export default function App() {
             receivedReviews={receivedReviews}
             isAdmin={isAdminUser}
             pendingReportsCount={pendingReportsCount}
+            unreadNotificationsCount={unreadNotificationsCount}
+            underReviewTaskIds={underReviewTaskIds}
+            onOpenNotifications={() => setIsNotificationsModalOpen(true)}
             onOpenAdminReview={() => setIsAdminModalOpen(true)}
             onUpdateProfile={handleUpdateProfile}
             onRequestSexChange={handleRequestSexChange}
@@ -2724,6 +3482,7 @@ export default function App() {
             onDeletePost={handleRequestDeletePost}
             onOpenTranscriptVerify={() => setIsTranscriptModalOpen(true)}
             onLogout={handleLogout}
+            nowMs={nowTick}
             lang={lang}
           />
         )}
@@ -2756,6 +3515,10 @@ export default function App() {
           onClose={() => setSelectedDetailPostId(null)}
           post={selectedDetailPost}
           currentUser={currentUser}
+          creatorProfile={publicProfilesByUid[selectedDetailPost.creatorId]}
+          creatorRating={ratingStatsByUid[selectedDetailPost.creatorId]}
+          nowMs={nowTick}
+          isPausedByReview={underReviewTaskIds.has(selectedDetailPost.id)}
           existingOrder={existingOrderForDetail}
           onApplyAcceptPost={async (id) => {
             const res = await handleApplyAcceptPost(id);
@@ -2783,6 +3546,7 @@ export default function App() {
           isOpen={Boolean(activeChatOrder)}
           onClose={() => setActiveChatOrderId(null)}
           order={activeChatOrder}
+          linkedTask={posts.find((p) => p.id === activeChatOrder.taskId) || null}
           currentUser={currentUser}
           useFirestoreRealtime={isFirebaseVerified}
           existingReview={existingReviewForActiveOrder}
@@ -2790,6 +3554,7 @@ export default function App() {
           onLocalSendMessage={handleLocalSendMessage}
           onLocalUpdateOrder={handleLocalUpdateOrder}
           onDeclineOrder={handleDeclineOrder}
+          onNoFaultCancelOrder={handleNoFaultCancelOrder}
           onOpenPeerProfile={(ord) => setReviewModalOrderId(ord.id)}
           onSubmitReview={handleSubmitReview}
           onOpenDispute={(ord) => {
@@ -2908,6 +3673,20 @@ export default function App() {
         onClose={() => setIsTranscriptModalOpen(false)}
         currentUser={currentUser}
         onVerifiedSuccess={handleTranscriptVerifiedSuccess}
+      />
+
+      {/* System Notifications Modal */}
+      <NotificationsModal
+        isOpen={isNotificationsModalOpen}
+        onClose={() => setIsNotificationsModalOpen(false)}
+        notifications={notifications}
+        onMarkAsRead={handleMarkNotificationRead}
+        onMarkAllAsRead={handleMarkAllNotificationsRead}
+        onOpenOrder={(orderId) => {
+          setCurrentNavTab('chats');
+          setActiveChatOrderId(orderId);
+        }}
+        lang={lang}
       />
 
       {/* Post-Onboarding & Profile PWA Install Guide Modal */}

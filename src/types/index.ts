@@ -122,6 +122,11 @@ export interface PublicProfileItem {
   helpCount: number;
 }
 
+export interface RatingStats {
+  avgRating: number | null;
+  count: number;
+}
+
 export interface PostItem {
   id: string;
   creatorId: string;
@@ -271,6 +276,8 @@ export type OrderStatus =
   | 'pending_approval'
   | 'pending_confirm'
   | 'in_progress'
+  | 'under_review'
+  | 'terminated_violation'
   | 'completed'
   | 'disputed'
   | 'cancelled';
@@ -312,8 +319,29 @@ export interface OrderItem {
   completedAtMs?: number;
   disputeReason?: string;
   disputedByUid?: string;
+  reportedByUid?: string;
+  reportedTargetUid?: string;
+  frozenAtMs?: number;
+  canNoFaultCancel?: boolean;
+  safetyCheckResumed?: boolean;
+  noFaultCancelledByUid?: string;
   createdAtMs?: number;
   updatedAtMs?: number;
+}
+
+export type NotificationType = 'violation_confirmed' | 'report_resolved' | 'system';
+
+export interface NotificationItem {
+  id: string;
+  recipientUid: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  orderId?: string;
+  taskId?: string;
+  reportId?: string;
+  read: boolean;
+  createdAtMs?: number;
 }
 
 export interface OrderMessage {

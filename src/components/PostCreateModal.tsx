@@ -155,7 +155,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       const expMs =
         editingPost.expireAtMs && editingPost.expireAtMs > Date.now()
           ? editingPost.expireAtMs
-          : Date.now() + (editingPost.remainingMinutes ?? 120) * 60000;
+          : Date.now() +
+            (editingPost.remainingMinutes && editingPost.remainingMinutes > 0
+              ? editingPost.remainingMinutes
+              : 120) *
+              60000;
       setDeadlineValue(toDatetimeLocalValue(new Date(expMs)));
       const initialRestriction: SexRestriction =
         editingPost.sexRestriction ??

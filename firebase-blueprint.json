@@ -121,7 +121,7 @@
         "accepterName": { "type": "string", "maxLength": 64 },
         "accepterRealName": { "type": "string", "maxLength": 64 },
         "accepterAnonymous": { "type": "boolean" },
-        "status": { "type": "string", "enum": ["pending_approval", "pending_confirm", "in_progress", "completed", "disputed", "cancelled"] },
+        "status": { "type": "string", "enum": ["pending_approval", "pending_confirm", "in_progress", "under_review", "terminated_violation", "completed", "disputed", "cancelled"] },
         "creatorPaidConfirmed": { "type": "boolean" },
         "accepterPaidConfirmed": { "type": "boolean" },
         "creatorDoneConfirmed": { "type": "boolean" },
@@ -131,6 +131,12 @@
         "completedAtMs": { "type": "number" },
         "disputeReason": { "type": "string", "maxLength": 1000 },
         "disputedByUid": { "type": "string", "maxLength": 128 },
+        "reportedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportedTargetUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "frozenAtMs": { "type": "number" },
+        "canNoFaultCancel": { "type": "boolean" },
+        "safetyCheckResumed": { "type": "boolean" },
+        "noFaultCancelledByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -192,6 +198,23 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["taskId", "reporterUid", "reasonCategory", "description", "status", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Formal admin-issued system and violation notifications under notifications/{notificationId}",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["violation_confirmed", "report_resolved", "system"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "type", "title", "message", "read", "createdAt"]
     }
   },
   "firestore": {
@@ -222,6 +245,10 @@
     "/reports/{reportId}": {
       "schema": { "$ref": "#/entities/ReportItem" },
       "description": "Structured abuse and dispute reports pending admin review"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Formal user notifications created strictly by admins upon resolution"
     }
   }
 }

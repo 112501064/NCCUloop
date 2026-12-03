@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, where, getDoc, getDocs, doc } from 'firebase/firestore';
+import { collection, query, where, doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import {
   OrderItem,
@@ -138,64 +138,63 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
       return;
     }
 
-    let cancelled = false;
+    if (!useFirestoreRealtime || !auth.currentUser) {
+      const demoPeer = DEMO_USERS.find((u) => u.id === peerUid);
+      const fallbackProf: PublicProfileItem = demoPeer
+        ? {
+            uid: demoPeer.id,
+            nickname: demoPeer.nickname,
+            biologicalSex: demoPeer.biologicalSex,
+            department: demoPeer.department,
+            year: demoPeer.year,
+            majorGrade: demoPeer.majorGrade,
+            doubleMajors: demoPeer.doubleMajors,
+            minors: demoPeer.minors,
+            programs: demoPeer.programs,
+            dormLocation: demoPeer.dormLocation,
+            zone: demoPeer.zone,
+            bio: demoPeer.bio,
+            canTutorSubjects: demoPeer.canTutorSubjects,
+            trustScore: demoPeer.trustScore,
+            helpCount: demoPeer.helpCount,
+          }
+        : {
+            uid: peerUid,
+            nickname: isCreator ? order.accepterName : order.creatorName,
+            department: '政大學生',
+            year: '在校生',
+            trustScore: 90,
+            helpCount: 0,
+          };
+      setPeerProfile(fallbackProf);
+      setPeerReviews(
+        localReviews
+          .filter((r) => r.revieweeUid === peerUid)
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
+      );
+      setIsLoading(false);
+      return;
+    }
 
-    const loadPeerDetails = async () => {
-      if (!useFirestoreRealtime || !auth.currentUser) {
-        const demoPeer = DEMO_USERS.find((u) => u.id === peerUid);
-        const fallbackProf: PublicProfileItem = demoPeer
-          ? {
-              uid: demoPeer.id,
-              nickname: demoPeer.nickname,
-              biologicalSex: demoPeer.biologicalSex,
-              department: demoPeer.department,
-              year: demoPeer.year,
-              majorGrade: demoPeer.majorGrade,
-              doubleMajors: demoPeer.doubleMajors,
-              minors: demoPeer.minors,
-              programs: demoPeer.programs,
-              dormLocation: demoPeer.dormLocation,
-              zone: demoPeer.zone,
-              bio: demoPeer.bio,
-              canTutorSubjects: demoPeer.canTutorSubjects,
-              trustScore: demoPeer.trustScore,
-              helpCount: demoPeer.helpCount,
-            }
-          : {
-              uid: peerUid,
-              nickname: isCreator ? order.accepterName : order.creatorName,
-              department: '政大學生',
-              year: '在校生',
-              trustScore: 90,
-              helpCount: 0,
-            };
-        if (!cancelled) {
-          setPeerProfile(fallbackProf);
-          setPeerReviews(
-            localReviews
-              .filter((r) => r.revieweeUid === peerUid)
-              .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
-          );
-        }
-        return;
+    setIsLoading(true);
+    let profileLoaded = false;
+    let reviewsLoaded = false;
+    const markReady = () => {
+      if (profileLoaded && reviewsLoaded) {
+        setIsLoading(false);
       }
+    };
 
-      setIsLoading(true);
-      try {
-        const [profSnap, revSnap] = await Promise.all([
-          getDoc(doc(db, 'public_profiles', peerUid)).catch(() => null),
-          getDocs(query(collection(db, 'reviews'), where('revieweeUid', '==', peerUid))).catch(
-            () => null
-          ),
-        ]);
-
-        if (cancelled) return;
-
-        if (profSnap && profSnap.exists()) {
+    const unsubProfile = onSnapshot(
+      doc(db, 'public_profiles', peerUid),
+      (profSnap) => {
+        if (profSnap.exists()) {
           const d = profSnap.data();
           setPeerProfile({
             uid: String(d.uid || peerUid),
-            nickname: String(d.nickname || (isCreator ? order.accepterName : order.creatorName)),
+            nickname: String(
+              d.nickname || (isCreator ? order.accepterName : order.creatorName)
+            ),
             biologicalSex:
               d.biologicalSex === 'female' || d.biologicalSex === 'male'
                 ? d.biologicalSex
@@ -203,7 +202,9 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
             department: String(d.department || '政大學生'),
             year: String(d.year || '在校生'),
             majorGrade: d.majorGrade ? String(d.majorGrade) : undefined,
-            doubleMajors: Array.isArray(d.doubleMajors) ? d.doubleMajors.map(String) : undefined,
+            doubleMajors: Array.isArray(d.doubleMajors)
+              ? d.doubleMajors.map(String)
+              : undefined,
             minors: Array.isArray(d.minors) ? d.minors.map(String) : undefined,
             programs: Array.isArray(d.programs) ? d.programs.map(String) : undefined,
             dormLocation: d.dormLocation ? String(d.dormLocation) : undefined,
@@ -224,41 +225,64 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
             helpCount: 0,
           });
         }
-
-        if (revSnap) {
-          const revs: ReviewItem[] = revSnap.docs
-            .map((docSnap) => {
-              const d = docSnap.data();
-              const ts = d.createdAt?.toDate ? (d.createdAt.toDate() as Date) : null;
-              return {
-                id: docSnap.id,
-                orderId: String(d.orderId || ''),
-                taskId: String(d.taskId || ''),
-                taskTitle: d.taskTitle ? String(d.taskTitle) : undefined,
-                taskCategory: d.taskCategory || 'marketplace',
-                reviewerUid: String(d.reviewerUid || ''),
-                reviewerName: String(d.reviewerName || '政大同學'),
-                revieweeUid: String(d.revieweeUid || ''),
-                rating: typeof d.rating === 'number' ? d.rating : 5,
-                tags: Array.isArray(d.tags) ? d.tags.map(String) : [],
-                comment: d.comment ? String(d.comment) : '',
-                scoreDelta: typeof d.scoreDelta === 'number' ? d.scoreDelta : 0,
-                createdAtMs: ts ? ts.getTime() : Date.now(),
-              };
-            })
-            .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-          setPeerReviews(revs);
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        profileLoaded = true;
+        markReady();
+      },
+      () => {
+        setPeerProfile({
+          uid: peerUid,
+          nickname: isCreator ? order.accepterName : order.creatorName,
+          department: '政大驗證同學',
+          year: '在校生',
+          trustScore: 90,
+          helpCount: 0,
+        });
+        profileLoaded = true;
+        markReady();
       }
-    };
+    );
 
-    void loadPeerDetails();
+    const revQuery = query(
+      collection(db, 'reviews'),
+      where('revieweeUid', '==', peerUid)
+    );
+    const unsubReviews = onSnapshot(
+      revQuery,
+      (revSnap) => {
+        const revs: ReviewItem[] = revSnap.docs
+          .map((docSnap) => {
+            const d = docSnap.data();
+            const ts = d.createdAt?.toDate ? (d.createdAt.toDate() as Date) : null;
+            return {
+              id: docSnap.id,
+              orderId: String(d.orderId || ''),
+              taskId: String(d.taskId || ''),
+              taskTitle: d.taskTitle ? String(d.taskTitle) : undefined,
+              taskCategory: d.taskCategory || 'marketplace',
+              reviewerUid: String(d.reviewerUid || ''),
+              reviewerName: String(d.reviewerName || '政大同學'),
+              revieweeUid: String(d.revieweeUid || ''),
+              rating: typeof d.rating === 'number' ? d.rating : 5,
+              tags: Array.isArray(d.tags) ? d.tags.map(String) : [],
+              comment: d.comment ? String(d.comment) : '',
+              scoreDelta: typeof d.scoreDelta === 'number' ? d.scoreDelta : 0,
+              createdAtMs: ts ? ts.getTime() : Date.now(),
+            };
+          })
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+        setPeerReviews(revs);
+        reviewsLoaded = true;
+        markReady();
+      },
+      () => {
+        reviewsLoaded = true;
+        markReady();
+      }
+    );
+
     return () => {
-      cancelled = true;
+      unsubProfile();
+      unsubReviews();
     };
   }, [
     isOpen,
@@ -283,6 +307,14 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
     order.status === 'pending_approval' || order.status === 'pending_confirm';
   const peerNickname = isCreator ? order.accepterName : order.creatorName;
   const peerRealName = isCreator ? order.accepterRealName : order.creatorRealName;
+
+  const avgStarRating =
+    peerReviews.length > 0
+      ? (
+          peerReviews.reduce((acc, rev) => acc + (rev.rating || 0), 0) /
+          peerReviews.length
+        ).toFixed(1)
+      : null;
 
   const peerDisplayName = bothRevealed
     ? peerRealName
@@ -455,20 +487,28 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-center">
+                <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="bg-white border border-emerald-200/80 rounded-xl p-2.5">
                     <span className="text-[10px] text-slate-400 block">
                       {lang === 'zh' ? '信任指數' : 'Trust Score'}
                     </span>
-                    <span className="text-sm font-bold font-mono text-emerald-800">
-                      ★ {peerProfile?.trustScore ?? 90}
+                    <span className="text-sm font-bold font-mono text-emerald-800 tabular-nums">
+                      {peerProfile?.trustScore ?? 90}
+                    </span>
+                  </div>
+                  <div className="bg-white border border-emerald-200/80 rounded-xl p-2.5">
+                    <span className="text-[10px] text-slate-400 block">
+                      {lang === 'zh' ? '平均星等' : 'Avg Rating'}
+                    </span>
+                    <span className="text-sm font-bold font-mono text-amber-600 tabular-nums">
+                      {avgStarRating ? `★ ${avgStarRating}` : '—'}
                     </span>
                   </div>
                   <div className="bg-white border border-emerald-200/80 rounded-xl p-2.5">
                     <span className="text-[10px] text-slate-400 block">
                       {lang === 'zh' ? '互助次數' : 'Help Count'}
                     </span>
-                    <span className="text-sm font-bold font-mono text-slate-900">
+                    <span className="text-sm font-bold font-mono text-slate-900 tabular-nums">
                       {peerProfile?.helpCount ?? 0} {lang === 'zh' ? '次' : 'helps'}
                     </span>
                   </div>
@@ -502,7 +542,8 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                     <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
                     <span>{lang === 'zh' ? '歷史互助評價' : 'Historical Reviews'}</span>
                   </h4>
-                  <span className="text-[11px] font-mono text-slate-500">
+                  <span className="text-[11px] font-mono text-slate-600 font-semibold">
+                    {avgStarRating ? `★ ${avgStarRating} · ` : ''}
                     {peerReviews.length} {lang === 'zh' ? '則' : 'reviews'}
                   </span>
                 </div>

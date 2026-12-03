@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
-import { PostItem, OrderItem, UserProfile, Language, SexRestriction } from '../types';
+import {
+  PostItem,
+  OrderItem,
+  UserProfile,
+  PublicProfileItem,
+  RatingStats,
+  Language,
+  SexRestriction,
+} from '../types';
 import {
   calculateHaversineDistanceMeters,
   formatDistance,
@@ -9,6 +17,8 @@ import {
 import {
   formatPaymentMethodLabel,
   formatRemainingMinutes,
+  getLiveRemainingMinutes,
+  isPostExpired,
   localizeTimeString,
 } from '../utils/formatters';
 import {
@@ -38,6 +48,10 @@ interface TaskDetailModalProps {
   onClose: () => void;
   post: PostItem;
   currentUser: UserProfile;
+  creatorProfile?: PublicProfileItem;
+  creatorRating?: RatingStats;
+  nowMs?: number;
+  isPausedByReview?: boolean;
   existingOrder?: OrderItem | null;
   onApplyAcceptPost: (
     postId: string
@@ -54,6 +68,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   onClose,
   post,
   currentUser,
+  creatorProfile,
+  creatorRating,
+  nowMs = Date.now(),
+  isPausedByReview = false,
   existingOrder,
   onApplyAcceptPost,
   onOpenOrderChat,
@@ -105,11 +123,17 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     post.totalQuota !== undefined &&
     post.remainingQuota !== undefined;
   const isSoldOut = showQuotaPanel && (post.remainingQuota ?? 0) <= 0;
-
-  const displayTime =
-    post.remainingMinutes !== undefined
-      ? formatRemainingMinutes(post.remainingMinutes, lang)
+  const isExpired = isPostExpired(post, nowMs, isPausedByReview);
+  const liveMins = getLiveRemainingMinutes(post, nowMs);
+  const displayTime = isPausedByReview
+    ? lang === 'zh'
+      ? '⏸️ 安全確認中'
+      : '⏸️ Paused'
+    : liveMins !== undefined
+      ? formatRemainingMinutes(liveMins, lang)
       : post.timeRemainingText || post.expiresAt;
+  const resolvedCreatorName = creatorProfile?.nickname || post.creatorName;
+  const resolvedTrustScore = creatorProfile?.trustScore ?? post.creatorTrustScore;
 
   const paymentLabel = formatPaymentMethodLabel(post.paymentMethod, lang);
   const directionLabel =
@@ -227,20 +251,32 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               <span className="font-bold text-slate-900 text-sm">
                 {isSexRestricted
                   ? post.creatorRealName
-                    ? `${post.creatorName}（${post.creatorRealName}）`
-                    : post.creatorName
+                    ? `${resolvedCreatorName}（${post.creatorRealName}）`
+                    : resolvedCreatorName
                   : post.isCreatorAnonymous === true
                     ? lang === 'zh'
                       ? '匿名同學'
                       : 'Anonymous Member'
-                    : post.creatorName}
+                    : resolvedCreatorName}
               </span>
+              {!post.isCreatorAnonymous && creatorProfile?.majorGrade && (
+                <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium border border-slate-200">
+                  {creatorProfile.majorGrade}
+                </span>
+              )}
               {post.isCreatorAnonymous === true && !isSexRestricted && (
                 <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold border border-slate-200">
                   {lang === 'zh' ? '🛡️ 匿名防護中' : '🛡️ Anonymous'}
                 </span>
               )}
-              <span className="text-slate-400 font-mono">★{post.creatorTrustScore}</span>
+              <span className="text-emerald-700 font-mono font-semibold">
+                {lang === 'zh' ? `信任 ${resolvedTrustScore}` : `Trust ${resolvedTrustScore}`}
+              </span>
+              {creatorRating && creatorRating.count > 0 && creatorRating.avgRating !== null && (
+                <span className="text-amber-600 font-mono font-semibold">
+                  ★ {creatorRating.avgRating.toFixed(1)} ({creatorRating.count})
+                </span>
+              )}
               <span className="text-slate-400">·</span>
               <span className="text-slate-500">{localizeTimeString(post.createdAt, lang)}</span>
             </div>
@@ -427,7 +463,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     ? '僅限生理男性接單'
                     : 'Biological Male Only'}
               </span>
-            ) : post.status === 'open' && !isSoldOut ? (
+            ) : post.status === 'open' && !isSoldOut && !isExpired ? (
               <button
                 type="button"
                 disabled={isApplying}
@@ -457,6 +493,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                           : 'Apply & Open Chat'}
                 </span>
               </button>
+            ) : isExpired ? (
+              <span className="px-3 py-2 bg-slate-200 text-slate-600 font-bold rounded-xl text-[11px]">
+                {lang === 'zh' ? '任務已過期' : 'Task Expired'}
+              </span>
             ) : null}
           </div>
         </div>

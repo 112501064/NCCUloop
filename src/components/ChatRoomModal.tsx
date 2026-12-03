@@ -6,6 +6,7 @@ import {
   onSnapshot,
   addDoc,
   updateDoc,
+  getDoc,
   doc,
   serverTimestamp,
 } from 'firebase/firestore';
@@ -13,6 +14,7 @@ import { db, auth, handleFirestoreError, OperationType } from '../firebase';
 import {
   OrderItem,
   OrderMessage,
+  PostItem,
   UserProfile,
   ReviewItem,
   PaymentDirection,
@@ -23,6 +25,7 @@ import { I18N } from '../data/i18n';
 import {
   formatPaymentMethodLabel,
   formatRemainingMinutes,
+  getLiveRemainingMinutes,
   localizeChatMessageText,
   localizeTimeString,
 } from '../utils/formatters';
@@ -46,12 +49,15 @@ import {
   XCircle,
   IdCard,
   CalendarPlus,
+  ClipboardList,
+  Users,
 } from 'lucide-react';
 
 interface ChatRoomModalProps {
   isOpen: boolean;
   onClose: () => void;
   order: OrderItem;
+  linkedTask?: PostItem | null;
   currentUser: UserProfile;
   useFirestoreRealtime: boolean;
   existingReview?: ReviewItem | null;
@@ -59,6 +65,7 @@ interface ChatRoomModalProps {
   onLocalSendMessage?: (orderId: string, text: string) => void;
   onLocalUpdateOrder?: (orderId: string, patch: Partial<OrderItem>) => void;
   onDeclineOrder?: (order: OrderItem) => Promise<void> | void;
+  onNoFaultCancelOrder?: (order: OrderItem) => Promise<void> | void;
   onOpenPeerProfile?: (order: OrderItem) => void;
   onSubmitReview: (params: {
     order: OrderItem;
@@ -171,6 +178,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   isOpen,
   onClose,
   order,
+  linkedTask,
   currentUser,
   useFirestoreRealtime,
   existingReview,
@@ -178,6 +186,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   onLocalSendMessage,
   onLocalUpdateOrder,
   onDeclineOrder,
+  onNoFaultCancelOrder,
   onOpenPeerProfile,
   onSubmitReview,
   onOpenDispute,
@@ -188,6 +197,10 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const [firestoreMessages, setFirestoreMessages] = useState<OrderMessage[]>([]);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [isDeclining, setIsDeclining] = useState<boolean>(false);
+  const [showNoFaultCancelConfirm, setShowNoFaultCancelConfirm] = useState<boolean>(false);
+  const [isNoFaultCancelling, setIsNoFaultCancelling] = useState<boolean>(false);
+  const [showTaskInfoModal, setShowTaskInfoModal] = useState<boolean>(false);
+  const [fetchedTask, setFetchedTask] = useState<PostItem | null>(null);
 
   // Post-completion review form state
   const [rating, setRating] = useState<number>(5);
@@ -263,8 +276,92 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     }
   }, [isOpen, messages.length]);
 
+  useEffect(() => {
+    if (!isOpen) {
+      setShowTaskInfoModal(false);
+      setShowNoFaultCancelConfirm(false);
+      setFetchedTask(null);
+      return;
+    }
+    if (linkedTask || !useFirestoreRealtime || !auth.currentUser || !order.taskId) {
+      return;
+    }
+    let cancelled = false;
+    void getDoc(doc(db, 'tasks', order.taskId))
+      .then((snap) => {
+        if (cancelled || !snap.exists()) return;
+        const d = snap.data();
+        const remQty =
+          typeof d.remainingQuantity === 'number'
+            ? d.remainingQuantity
+            : typeof d.quantity === 'number'
+              ? d.quantity
+              : 1;
+        const totQty =
+          typeof d.totalQuota === 'number' ? d.totalQuota : Math.max(1, remQty);
+        setFetchedTask({
+          id: snap.id,
+          creatorId: String(d.creatorUid || order.creatorUid),
+          creatorName: String(d.creatorName || order.creatorName),
+          creatorTrustScore:
+            typeof d.creatorTrustScore === 'number' ? d.creatorTrustScore : 90,
+          category: d.category || order.taskCategory || 'marketplace',
+          title: String(d.title || order.taskTitle),
+          titleEn: d.titleEn ? String(d.titleEn) : order.taskTitleEn,
+          description: String(d.description || ''),
+          descriptionEn: d.descriptionEn ? String(d.descriptionEn) : undefined,
+          tags: Array.isArray(d.tags) ? d.tags.map(String) : [],
+          rewardAmount: typeof d.price === 'number' ? d.price : order.taskPrice,
+          paymentMethod: d.paymentMethod || order.paymentMethod,
+          paymentDirection: d.paymentDirection || order.paymentDirection,
+          paymentNote: d.paymentNote ? String(d.paymentNote) : order.paymentNote,
+          escrowDeposit: typeof d.price === 'number' ? d.price : order.taskPrice,
+          totalQuota: totQty,
+          remainingQuota: remQty,
+          timeOption: d.timeOption || '2h',
+          remainingMinutes:
+            typeof d.remainingMinutes === 'number' ? d.remainingMinutes : undefined,
+          status: d.status || 'open',
+          locationName: String(d.location || order.taskLocation),
+          locationCoordinates: { lat: 24.9866, lng: 121.5766 },
+          locationZone: d.locationZone || 'downhill',
+          minTrustScoreRequired: 60,
+          createdAt: '',
+          expiresAt: '',
+          expireAtMs: typeof d.expireAt === 'number' ? d.expireAt : order.taskExpireAt,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isOpen,
+    linkedTask,
+    useFirestoreRealtime,
+    order.taskId,
+    order.creatorUid,
+    order.creatorName,
+    order.taskCategory,
+    order.taskTitle,
+    order.taskTitleEn,
+    order.taskPrice,
+    order.paymentMethod,
+    order.paymentDirection,
+    order.paymentNote,
+    order.taskLocation,
+    order.taskExpireAt,
+  ]);
+
+  const effectiveTask = linkedTask || fetchedTask;
+
   // Automatic English translation hooks (called unconditionally before early return)
   const displayedTaskTitle = useAutoTranslateText(order.taskTitle, lang, order.taskTitleEn);
+  const displayedTaskDesc = useAutoTranslateText(
+    effectiveTask?.description || '',
+    lang,
+    effectiveTask?.descriptionEn
+  );
   const localizedLocation = useAutoTranslateLocation(
     order.taskLocation,
     lang,
@@ -279,7 +376,12 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const isEmergency = order.taskCategory === 'emergency';
   const isPendingApproval =
     order.status === 'pending_approval' || order.status === 'pending_confirm';
+  const isUnderReview = order.status === 'under_review';
+  const isTerminatedViolation = order.status === 'terminated_violation';
+  const isDisputed = order.status === 'disputed';
   const isCancelled = order.status === 'cancelled';
+  const isChatLocked = isCancelled || isUnderReview || isTerminatedViolation || isDisputed;
+  const isReporter = currentUser.id === (order.reportedByUid || order.disputedByUid);
 
   const peerNickname = isCreator ? order.accepterName : order.creatorName;
   const peerRealName = isCreator ? order.accepterRealName : order.creatorRealName;
@@ -328,15 +430,27 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     ? order.creatorDoneConfirmed
     : order.accepterDoneConfirmed;
 
-  const minsLeft = order.taskExpireAt
-    ? Math.max(0, Math.round((order.taskExpireAt - Date.now()) / 60000))
-    : undefined;
-  const displayTime =
-    minsLeft !== undefined
-      ? formatRemainingMinutes(minsLeft, lang)
-      : lang === 'zh'
-        ? '有效中'
-        : 'Active';
+  const taskExpireAtMs = effectiveTask?.expireAtMs ?? order.taskExpireAt;
+  const minsLeft =
+    !isUnderReview && !isTerminatedViolation
+      ? getLiveRemainingMinutes({
+          expireAtMs: taskExpireAtMs,
+          remainingMinutes: effectiveTask?.remainingMinutes,
+        })
+      : undefined;
+  const displayTime = isUnderReview
+    ? lang === 'zh'
+      ? '⏸️ 暫停計時'
+      : '⏸️ Paused'
+    : isTerminatedViolation
+      ? lang === 'zh'
+        ? '已終止'
+        : 'Terminated'
+      : minsLeft !== undefined
+        ? formatRemainingMinutes(minsLeft, lang)
+        : lang === 'zh'
+          ? '有效中'
+          : 'Active';
 
   const paymentLabel = formatPaymentMethodLabel(order.paymentMethod, lang);
   const directionBadgeText =
@@ -379,7 +493,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
   const sendTextMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
-    if (!trimmed || isCancelled) return;
+    if (!trimmed || isChatLocked) return;
 
     if (!useFirestoreRealtime || !auth.currentUser) {
       onLocalSendMessage?.(order.id, trimmed);
@@ -404,10 +518,21 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
   const handleSendForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputText.trim() || isSending || isCancelled) return;
+    if (!inputText.trim() || isSending || isChatLocked) return;
     const msg = inputText.trim();
     setInputText('');
     await sendTextMessage(msg);
+  };
+
+  const handleConfirmNoFaultCancel = async () => {
+    if (!onNoFaultCancelOrder || isNoFaultCancelling) return;
+    setIsNoFaultCancelling(true);
+    try {
+      await onNoFaultCancelOrder(order);
+      setShowNoFaultCancelConfirm(false);
+    } finally {
+      setIsNoFaultCancelling(false);
+    }
   };
 
   const handleConfirmAcceptOrder = async () => {
@@ -601,6 +726,14 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                     <span>{lang === 'zh' ? '查看檔案' : 'Profile'}</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setShowTaskInfoModal(true)}
+                  className="px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 text-white border border-white/20 text-[10px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+                >
+                  <ClipboardList className="w-3 h-3 text-emerald-300" />
+                  <span>{lang === 'zh' ? '任務內容' : 'Task Info'}</span>
+                </button>
               </div>
               <div className="flex items-center gap-1.5 max-w-xs mt-0.5">
                 <p className="text-[11px] text-slate-300 truncate">{displayedTaskTitle}</p>
@@ -611,7 +744,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => onOpenDispute(order)}
-              disabled={order.status === 'disputed' || order.status === 'completed' || isCancelled}
+              disabled={isChatLocked || order.status === 'completed'}
               className="px-2.5 py-1 bg-rose-900/60 hover:bg-rose-900 disabled:opacity-40 text-rose-200 border border-rose-500/40 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer"
               title={lang === 'zh' ? '舉報' : 'Report'}
             >
@@ -674,7 +807,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         {/* Compact Order State Controls */}
         <div className="bg-slate-50 border-b border-slate-200 px-3.5 py-2.5 shrink-0 space-y-2">
           {/* Stage 1: Pending Approval Compact Bar */}
-          {isPendingApproval && (
+          {isPendingApproval && !isChatLocked && (
             <div className="bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <span className="font-semibold text-sky-950">
                 {isCreator
@@ -737,25 +870,88 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             </div>
           )}
 
-          {/* Cancelled Notice */}
-          {isCancelled && (
-            <div className="bg-slate-200/80 border border-slate-300 rounded-xl px-3 py-2 text-[11px] text-slate-700 font-semibold">
-              {lang === 'zh'
-                ? '此申請已被發布者婉拒或取消，原任務名額已自動釋出。'
-                : 'This application was declined or cancelled; the task spot has been released.'}
+          {/* Under Review Freeze Banner (Differential UI: Reporter vs Reported Target) */}
+          {isUnderReview && (
+            <div className="bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5 text-[11px] text-amber-950 font-semibold flex items-center gap-2">
+              {isReporter ? (
+                <span>
+                  {lang === 'zh'
+                    ? '🛡️ 舉報憑證已送出，對話已暫時凍結，等待管理員審核'
+                    : '🛡️ Report evidence submitted. Chat is temporarily frozen pending admin review.'}
+                </span>
+              ) : (
+                <span>
+                  {lang === 'zh'
+                    ? '⏳ 系統正在進行交易安全確認，對話暫時鎖定，請稍候'
+                    : '⏳ System is performing a transaction safety check. Chat is temporarily locked; please wait.'}
+                </span>
+              )}
             </div>
           )}
 
-          {/* Disputed Notice */}
-          {order.status === 'disputed' && (
-            <div className="bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 text-[11px] text-rose-800 font-semibold">
-              ⚠️ {lang === 'zh' ? '此訂單已送出舉報並暫停進行（待管理員審核）' : 'Order flagged for admin review'}
-              {displayedDisputeReason ? `：${displayedDisputeReason}` : ''}
+          {/* Terminated Violation Banner (Branch A Resolution) */}
+          {isTerminatedViolation && (
+            <div className="bg-rose-50 border border-rose-300 rounded-xl px-3 py-2.5 text-[11px] text-rose-900 font-semibold">
+              {isReporter
+                ? lang === 'zh'
+                  ? '⛔ 管理員已確認違規並終止此訂單，對話已維持鎖定。'
+                  : '⛔ Admin confirmed violation. This order is terminated and chat remains locked.'
+                : lang === 'zh'
+                  ? '⛔ 此訂單因違反平台規範已正式終止（已扣除 10 分信任指數，詳情請查看系統通知），對話維持鎖定。'
+                  : '⛔ This order was terminated for a policy violation (-10 trust pts). See notifications for details.'}
+            </div>
+          )}
+
+          {/* Dismissed & Resumed Neutral Banner + No-Fault Cancel Button (Branch B Resolution) */}
+          {order.status === 'in_progress' && order.canNoFaultCancel && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="font-semibold text-emerald-950">
+                {lang === 'zh'
+                  ? '✅ 系統確認完畢，對話已恢復'
+                  : '✅ System check complete. Chat has resumed.'}
+              </span>
+              {onNoFaultCancelOrder && (
+                <button
+                  type="button"
+                  onClick={() => setShowNoFaultCancelConfirm(true)}
+                  className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-lg font-bold cursor-pointer transition-colors shrink-0 shadow-2xs"
+                >
+                  {lang === 'zh' ? '🤝 無責取消訂單' : '🤝 No-Fault Cancel'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Cancelled Notice */}
+          {isCancelled && (
+            <div className="bg-slate-200/80 border border-slate-300 rounded-xl px-3 py-2 text-[11px] text-slate-700 font-semibold">
+              {order.noFaultCancelledByUid
+                ? lang === 'zh'
+                  ? '🤝 此訂單已透過「無責取消」結束（雙方皆不扣信任指數），原任務名額已自動釋出回大廳。'
+                  : '🤝 This order ended via No-Fault Cancel (no trust penalty). The task spot has been released.'
+                : lang === 'zh'
+                  ? '此申請已被發布者婉拒或取消，原任務名額已自動釋出。'
+                  : 'This application was declined or cancelled; the task spot has been released.'}
+            </div>
+          )}
+
+          {/* Legacy Disputed Notice */}
+          {isDisputed && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-[11px] text-amber-950 font-semibold">
+              {isReporter
+                ? `⚠️ ${
+                    lang === 'zh'
+                      ? '此訂單已送出舉報並暫停進行（待管理員審核）'
+                      : 'Order flagged for admin review'
+                  }${displayedDisputeReason ? `：${displayedDisputeReason}` : ''}`
+                : lang === 'zh'
+                  ? '⏳ 系統正在進行交易安全確認，對話暫時鎖定，請稍候'
+                  : '⏳ System is performing a transaction safety check. Chat is temporarily locked; please wait.'}
             </div>
           )}
 
           {/* Stage 2: Role-Specific Payment Confirmation Bar */}
-          {!isFreeOrder && !isPendingApproval && !isCancelled && order.status !== 'disputed' && (
+          {!isFreeOrder && !isPendingApproval && !isChatLocked && (
             <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-2.5 py-2">
               <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
                 <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold">
@@ -837,7 +1033,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           )}
 
           {/* Identity Reveal & Final Completion Row */}
-          {!isCancelled && (
+          {!isChatLocked && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="flex items-center gap-1.5 text-slate-600">
                 {bothRevealed ? (
@@ -872,7 +1068,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                     !isPaymentSettled ||
                     myDoneConfirmed ||
                     order.status === 'completed' ||
-                    order.status === 'disputed'
+                    isChatLocked
                   }
                   title={
                     !isPaymentSettled
@@ -1074,7 +1270,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         )}
 
         {/* Quick Phrases Strip */}
-        {!isCancelled && (
+        {!isChatLocked && (
           <div className="px-3 py-2 bg-white border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto shrink-0">
             <span className="text-[10px] text-slate-400 shrink-0 font-medium">{t.quickPhrases}:</span>
             {quickPhrases.map((phrase, i) => (
@@ -1097,7 +1293,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         >
           <button
             type="button"
-            disabled={isCancelled}
+            disabled={isChatLocked}
             onClick={() =>
               void sendTextMessage(
                 lang === 'zh'
@@ -1113,24 +1309,36 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
           <input
             type="text"
-            disabled={isCancelled}
+            disabled={isChatLocked}
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             placeholder={
-              isCancelled
-                ? lang === 'zh'
-                  ? '此申請已結束'
-                  : 'Order closed'
-                : lang === 'zh'
-                  ? '輸入訊息...'
-                  : 'Type a message...'
+              isUnderReview
+                ? isReporter
+                  ? lang === 'zh'
+                    ? '對話已暫時凍結，等待管理員審核...'
+                    : 'Chat frozen pending admin review...'
+                  : lang === 'zh'
+                    ? '系統正在進行交易安全確認，對話暫時鎖定...'
+                    : 'System safety check in progress; chat locked...'
+                : isTerminatedViolation
+                  ? lang === 'zh'
+                    ? '此訂單已終止，對話維持鎖定'
+                    : 'Order terminated; chat locked'
+                  : isChatLocked
+                    ? lang === 'zh'
+                      ? '此對話已鎖定'
+                      : 'Chat locked'
+                    : lang === 'zh'
+                      ? '輸入訊息...'
+                      : 'Type a message...'
             }
             className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-700 disabled:opacity-50"
           />
 
           <button
             type="submit"
-            disabled={!inputText.trim() || isSending || isCancelled}
+            disabled={!inputText.trim() || isSending || isChatLocked}
             className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center gap-1"
           >
             <Send className="w-3.5 h-3.5" />
@@ -1138,6 +1346,178 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </button>
         </form>
       </div>
+
+      {/* No-Fault Cancel Confirmation Sub-Modal */}
+      {showNoFaultCancelConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl max-w-sm w-full border border-slate-200 shadow-2xl p-5 space-y-4 text-xs">
+            <div className="space-y-1.5">
+              <h3 className="text-sm font-bold text-slate-900">
+                {lang === 'zh' ? '🤝 確認無責取消訂單？' : '🤝 Confirm No-Fault Cancellation?'}
+              </h3>
+              <p className="text-slate-600 leading-relaxed">
+                {lang === 'zh'
+                  ? '取消後雙方皆不會扣除任何信任指數，此筆訂單將無條件結束，並自動釋出 1 個任務名額回大廳供其他同學接單。'
+                  : 'Neither party will receive any trust score penalty. The order will be cancelled unconditionally and 1 task spot will be released back to the feed.'}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isNoFaultCancelling}
+                onClick={() => setShowNoFaultCancelConfirm(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold cursor-pointer"
+              >
+                {lang === 'zh' ? '繼續合作' : 'Keep Order'}
+              </button>
+              <button
+                type="button"
+                disabled={isNoFaultCancelling}
+                onClick={() => void handleConfirmNoFaultCancel()}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold cursor-pointer"
+              >
+                {isNoFaultCancelling
+                  ? lang === 'zh'
+                    ? '處理中...'
+                    : 'Processing...'
+                  : lang === 'zh'
+                    ? '確認無責取消'
+                    : 'Confirm Cancel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Task Content Details Sub-Modal */}
+      {showTaskInfoModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden text-xs flex flex-col max-h-[85vh]">
+            <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <ClipboardList className="w-4 h-4 text-emerald-400 shrink-0" />
+                <h3 className="text-sm font-bold truncate">
+                  {lang === 'zh' ? '任務完整內容' : 'Full Task Details'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTaskInfoModal(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-3.5">
+              <div>
+                <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                  {lang === 'zh' ? '任務標題' : 'Task Title'}
+                </span>
+                <h4 className="text-sm font-bold text-slate-900 leading-snug">
+                  {displayedTaskTitle}
+                </h4>
+              </div>
+
+              <div>
+                <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                  {lang === 'zh' ? '完整內文說明' : 'Description'}
+                </span>
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-slate-700 leading-relaxed whitespace-pre-line">
+                  {displayedTaskDesc ||
+                    (lang === 'zh'
+                      ? '此任務暫無額外補充內文。'
+                      : 'No additional task description provided.')}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="p-3 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-0.5">
+                  <span className="text-[10px] text-emerald-800 font-semibold flex items-center gap-1">
+                    <MapPin className="w-3 h-3" />
+                    <span>{lang === 'zh' ? '約定政大地標' : 'Campus Landmark'}</span>
+                  </span>
+                  <span className="font-bold text-slate-900 block">{localizedLocation}</span>
+                </div>
+
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-0.5">
+                  <span className="text-[10px] text-slate-500 font-semibold flex items-center gap-1">
+                    <Users className="w-3 h-3" />
+                    <span>{lang === 'zh' ? '剩餘／總份數' : 'Remaining / Total'}</span>
+                  </span>
+                  <span className="font-mono font-bold text-slate-900 block">
+                    {effectiveTask?.remainingQuota !== undefined &&
+                    effectiveTask?.totalQuota !== undefined
+                      ? lang === 'zh'
+                        ? `剩餘 ${effectiveTask.remainingQuota} / ${effectiveTask.totalQuota} 份`
+                        : `${effectiveTask.remainingQuota} / ${effectiveTask.totalQuota} left`
+                      : lang === 'zh'
+                        ? '1 / 1 份'
+                        : '1 / 1'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-800 flex items-center gap-1">
+                    <Coins className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>
+                      {isFreeOrder ? t.free : `NT$ ${order.taskPrice}`}
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                    {directionBadgeText}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-600">
+                  {lang === 'zh' ? '付款方式：' : 'Payment: '}
+                  {paymentLabel}
+                </div>
+                {displayedPaymentNote && !isFreeOrder && (
+                  <div className="text-[11px] text-slate-600 font-mono">
+                    {lang === 'zh' ? '收款備註：' : 'Note: '}
+                    {displayedPaymentNote}
+                  </div>
+                )}
+              </div>
+
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2">
+                <span className="text-slate-600 font-semibold flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{lang === 'zh' ? '截止時間' : 'Deadline'}</span>
+                </span>
+                <div className="text-right font-mono">
+                  <span className="font-bold text-slate-900 block tabular-nums">
+                    {taskExpireAtMs
+                      ? new Date(taskExpireAtMs).toLocaleString(
+                          lang === 'zh' ? 'zh-TW' : 'en-US',
+                          {
+                            month: 'numeric',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          }
+                        )
+                      : displayTime}
+                  </span>
+                  <span className="text-[10px] text-slate-500">{displayTime}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-200 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowTaskInfoModal(false)}
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold cursor-pointer"
+              >
+                {lang === 'zh' ? '關閉並返回聊天室' : 'Close & Return to Chat'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

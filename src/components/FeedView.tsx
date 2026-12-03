@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
-import { PostItem, UserProfile, Language, CampusZone, SexRestriction } from '../types';
+import {
+  PostItem,
+  UserProfile,
+  PublicProfileItem,
+  RatingStats,
+  Language,
+  CampusZone,
+  SexRestriction,
+} from '../types';
 import { CleanTaskCard } from './CleanTaskCard';
 import {
   calculateHaversineDistanceMeters,
@@ -11,16 +19,21 @@ import {
   MANUAL_CAMPUS_AREAS,
   Coordinates,
 } from '../utils/lbs';
+import { isPostExpired } from '../utils/formatters';
 import { I18N } from '../data/i18n';
 import { MapPin, Zap, Sparkles, Navigation, Loader2 } from 'lucide-react';
 
 interface FeedViewProps {
   posts: PostItem[];
   currentUser: UserProfile;
+  publicProfilesByUid?: Record<string, PublicProfileItem>;
+  ratingStatsByUid?: Record<string, RatingStats>;
+  nowMs?: number;
   onSelectPost: (post: PostItem) => void;
   onOpenCreatePost: () => void;
   onOpenOnboarding: () => void;
   onUpdateLocation: (coords: Coordinates, areaLabel: string, zone: CampusZone) => void;
+  underReviewTaskIds?: Set<string>;
   mode?: 'feed' | 'flash';
   lang: Language;
 }
@@ -28,8 +41,12 @@ interface FeedViewProps {
 export const FeedView: React.FC<FeedViewProps> = ({
   posts,
   currentUser,
+  publicProfilesByUid,
+  ratingStatsByUid,
+  nowMs = Date.now(),
   onSelectPost,
   onUpdateLocation,
+  underReviewTaskIds,
   mode = 'feed',
   lang,
 }) => {
@@ -105,8 +122,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
   };
 
   const filtered = posts.filter((p) => {
+    const isPausedByReview = Boolean(underReviewTaskIds?.has(p.id));
     const isDelisted =
-      p.status === 'expired' ||
+      isPostExpired(p, nowMs, isPausedByReview) ||
       p.status === 'completed' ||
       p.status === 'closed' ||
       p.status === 'refunded' ||
@@ -400,6 +418,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
               key={post.id}
               post={post}
               currentUser={currentUser}
+              creatorProfile={publicProfilesByUid?.[post.creatorId]}
+              creatorRating={ratingStatsByUid?.[post.creatorId]}
+              nowMs={nowMs}
+              isPausedByReview={Boolean(underReviewTaskIds?.has(post.id))}
               onClick={() => onSelectPost(post)}
               lang={lang}
             />

@@ -177,6 +177,8 @@ service cloud.firestore {
           'status', 'creatorPaidConfirmed', 'accepterPaidConfirmed',
           'creatorDoneConfirmed', 'accepterDoneConfirmed',
           'revealCreator', 'revealAccepter', 'completedAtMs', 'disputeReason', 'disputedByUid',
+          'reportedByUid', 'reportedTargetUid', 'frozenAtMs',
+          'canNoFaultCancel', 'safetyCheckResumed', 'noFaultCancelledByUid',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.taskId)
@@ -203,7 +205,7 @@ service cloud.firestore {
         && (!('accepterRealName' in data) || (data.accepterRealName is string && data.accepterRealName.size() <= 64))
         && data.accepterAnonymous is bool
         && (!('accepterAnonAlias' in data) || (data.accepterAnonAlias is string && data.accepterAnonAlias.size() <= 64))
-        && data.status in ['pending_approval', 'pending_confirm', 'in_progress', 'completed', 'disputed', 'cancelled']
+        && data.status in ['pending_approval', 'pending_confirm', 'in_progress', 'under_review', 'terminated_violation', 'completed', 'disputed', 'cancelled']
         && data.creatorPaidConfirmed is bool
         && data.accepterPaidConfirmed is bool
         && data.creatorDoneConfirmed is bool
@@ -213,6 +215,12 @@ service cloud.firestore {
         && (!('completedAtMs' in data) || data.completedAtMs is number)
         && (!('disputeReason' in data) || (data.disputeReason is string && data.disputeReason.size() <= 1000))
         && (!('disputedByUid' in data) || isValidId(data.disputedByUid))
+        && (!('reportedByUid' in data) || isValidId(data.reportedByUid))
+        && (!('reportedTargetUid' in data) || isValidId(data.reportedTargetUid))
+        && (!('frozenAtMs' in data) || data.frozenAtMs is number)
+        && (!('canNoFaultCancel' in data) || data.canNoFaultCancel is bool)
+        && (!('safetyCheckResumed' in data) || data.safetyCheckResumed is bool)
+        && (!('noFaultCancelledByUid' in data) || isValidId(data.noFaultCancelledByUid))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -222,7 +230,6 @@ service cloud.firestore {
         && data.keys().hasOnly(['text', 'senderUid', 'senderName', 'createdAt'])
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
         && isValidId(data.senderUid)
-        && data.senderUid == request.auth.uid
         && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 64
         && data.createdAt is timestamp;
     }
@@ -277,6 +284,23 @@ service cloud.firestore {
         && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
         && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
         && (!('reviewedAtMs' in data) || data.reviewedAtMs is number)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientUid', 'type', 'title', 'message', 'read', 'createdAt'])
+        && data.keys().hasOnly([
+          'recipientUid', 'type', 'title', 'message',
+          'orderId', 'taskId', 'reportId', 'read', 'createdAt'
+        ])
+        && isValidId(data.recipientUid)
+        && data.type in ['violation_confirmed', 'report_resolved', 'system']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1000
+        && (!('orderId' in data) || isValidId(data.orderId))
+        && (!('taskId' in data) || isValidId(data.taskId))
+        && (!('reportId' in data) || isValidId(data.reportId))
+        && data.read is bool
         && data.createdAt is timestamp;
     }
 
@@ -356,6 +380,11 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'quantity', 'remainingQuantity', 'status', 'expireAt', 'remainingMinutes', 'updatedAt'
+            ]))
+          ||
           (existing().creatorUid == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'title', 'titleEn', 'description', 'descriptionEn',
@@ -367,8 +396,16 @@ service cloud.firestore {
             ]))
           ||
           (existing().creatorUid != request.auth.uid
-            && existing().status == 'open'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'remainingQuantity', 'status', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'remainingQuantity', 'status', 'updatedAt'])
+            && (
+              (existing().status == 'open'
+                && incoming().remainingQuantity <= existing().remainingQuantity)
+              ||
+              (existing().status in ['open', 'closed']
+                && incoming().remainingQuantity == existing().remainingQuantity + 1
+                && (!('totalQuota' in existing()) || incoming().remainingQuantity <= existing().totalQuota)
+                && incoming().status == 'open')
+            ))
         );
       allow delete: if isValidId(taskId) && isNccuStudent() && existing().creatorUid == request.auth.uid;
     }
@@ -418,26 +455,56 @@ service cloud.firestore {
       allow update: if isValidId(orderId)
         && isNccuStudent()
         && isValidOrder(incoming())
-        && !(existing().status in ['completed', 'cancelled'])
+        && !(existing().status in ['completed', 'cancelled', 'terminated_violation'])
         && incoming().taskId == existing().taskId
         && incoming().creatorUid == existing().creatorUid
         && incoming().accepterUid == existing().accepterUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (existing().creatorUid == request.auth.uid
+          (isAdmin()
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'creatorPaidConfirmed', 'creatorDoneConfirmed',
-              'revealCreator', 'creatorRealName', 'creatorName',
-              'completedAtMs', 'disputeReason', 'disputedByUid', 'updatedAt'
-            ]))
+              'status', 'canNoFaultCancel', 'safetyCheckResumed', 'taskExpireAt', 'updatedAt'
+            ])
+            && incoming().status in ['in_progress', 'terminated_violation'])
+          ||
+          (existing().creatorUid == request.auth.uid
+            && existing().status != 'under_review'
+            && (
+              (incoming().status in ['pending_approval', 'pending_confirm', 'in_progress', 'completed', 'cancelled']
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'creatorPaidConfirmed', 'creatorDoneConfirmed',
+                  'revealCreator', 'creatorRealName', 'creatorName',
+                  'completedAtMs', 'canNoFaultCancel', 'noFaultCancelledByUid', 'updatedAt'
+                ]))
+              ||
+              (incoming().status == 'under_review'
+                && incoming().reportedByUid == request.auth.uid
+                && incoming().reportedTargetUid == existing().accepterUid
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'reportedByUid', 'reportedTargetUid', 'frozenAtMs',
+                  'disputeReason', 'disputedByUid', 'updatedAt'
+                ]))
+            ))
           ||
           (existing().accepterUid == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'accepterPaidConfirmed', 'accepterDoneConfirmed',
-              'revealAccepter', 'accepterRealName', 'accepterName',
-              'completedAtMs', 'disputeReason', 'disputedByUid', 'updatedAt'
-            ]))
+            && existing().status != 'under_review'
+            && (
+              (incoming().status in ['pending_approval', 'pending_confirm', 'in_progress', 'completed', 'cancelled']
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'accepterPaidConfirmed', 'accepterDoneConfirmed',
+                  'revealAccepter', 'accepterRealName', 'accepterName',
+                  'completedAtMs', 'canNoFaultCancel', 'noFaultCancelledByUid', 'updatedAt'
+                ]))
+              ||
+              (incoming().status == 'under_review'
+                && incoming().reportedByUid == request.auth.uid
+                && incoming().reportedTargetUid == existing().creatorUid
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'reportedByUid', 'reportedTargetUid', 'frozenAtMs',
+                  'disputeReason', 'disputedByUid', 'updatedAt'
+                ]))
+            ))
         );
       allow delete: if false;
 
@@ -449,10 +516,16 @@ service cloud.firestore {
           && isValidId(messageId)
           && isNccuStudent()
           && exists(/databases/$(database)/documents/orders/$(orderId))
-          && isOrderParticipant(orderId)
           && isValidOrderMessage(incoming())
-          && incoming().senderUid == request.auth.uid
-          && incoming().createdAt == request.time;
+          && incoming().createdAt == request.time
+          && (
+            (isOrderParticipant(orderId)
+              && incoming().senderUid == request.auth.uid
+              && !(get(/databases/$(database)/documents/orders/$(orderId)).data.status in ['under_review', 'terminated_violation', 'cancelled']))
+            ||
+            (isAdmin()
+              && incoming().senderUid == 'system')
+          );
         allow update, delete: if false;
       }
     }
@@ -473,13 +546,21 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // 5. Reports & Admin Review Console
+    // 5. Reports & Admin Review Console (Pending reports strictly hidden from reported user)
     match /reports/{reportId} {
       allow get: if isValidId(reportId)
         && isNccuStudent()
-        && (existing().reporterUid == request.auth.uid || existing().reportedUid == request.auth.uid || isAdmin());
+        && (
+          existing().reporterUid == request.auth.uid
+          || (existing().reportedUid == request.auth.uid && existing().status == 'confirmed_violation')
+          || isAdmin()
+        );
       allow list: if isNccuStudent()
-        && (resource.data.reporterUid == request.auth.uid || resource.data.reportedUid == request.auth.uid || isAdmin());
+        && (
+          resource.data.reporterUid == request.auth.uid
+          || (resource.data.reportedUid == request.auth.uid && resource.data.status == 'confirmed_violation')
+          || isAdmin()
+        );
       allow create: if isValidId(reportId)
         && isNccuStudent()
         && (incoming().reasonCategory == 'sex_change_request' || exists(/databases/$(database)/documents/tasks/$(incoming().taskId)))
@@ -497,6 +578,30 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'status', 'aiSummary', 'adminNote', 'reviewedBy', 'reviewedAtMs'
         ]);
+      allow delete: if false;
+    }
+
+    // 6. Notifications (Formal admin-issued resolution/violation notices; zero premature leak)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId)
+        && isNccuStudent()
+        && (existing().recipientUid == request.auth.uid || isAdmin());
+      allow list: if isNccuStudent()
+        && (resource.data.recipientUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(notificationId)
+        && isAdmin()
+        && isValidNotification(incoming())
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId)
+        && isOwner(existing().recipientUid)
+        && isValidNotification(incoming())
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().type == existing().type
+        && incoming().title == existing().title
+        && incoming().message == existing().message
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
       allow delete: if false;
     }
   }

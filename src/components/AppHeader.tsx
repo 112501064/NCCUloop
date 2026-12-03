@@ -1,13 +1,15 @@
 import React from 'react';
 import { CampusZone, Language } from '../types';
 import { I18N } from '../data/i18n';
-import { MapPin, Globe } from 'lucide-react';
+import { MapPin, Globe, Bell } from 'lucide-react';
 import { APP_CONFIG } from '../config/appConfig';
 import { NccuLoopLogo } from './NccuLoopLogo';
 
 interface AppHeaderProps {
   currentZone: CampusZone;
   onZoneChange: (zone: CampusZone) => void;
+  unreadNotificationsCount?: number;
+  onOpenNotifications?: () => void;
   lang: Language;
   onToggleLang: () => void;
 }
@@ -15,6 +17,8 @@ interface AppHeaderProps {
 export const AppHeader: React.FC<AppHeaderProps> = ({
   currentZone,
   onZoneChange,
+  unreadNotificationsCount = 0,
+  onOpenNotifications,
   lang,
   onToggleLang,
 }) => {
@@ -40,7 +44,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </div>
         </div>
 
-        {/* Minimal Right Controls: Location Status Capsule + Bilingual Toggle */}
+        {/* Minimal Right Controls: Location Capsule + Notification Bell + Bilingual Toggle */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
@@ -51,6 +55,22 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <MapPin className="w-3 h-3 text-emerald-700 shrink-0" />
             <span>{zoneLabel}</span>
           </button>
+
+          {onOpenNotifications && (
+            <button
+              type="button"
+              onClick={onOpenNotifications}
+              className="relative p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 transition-colors cursor-pointer"
+              title={lang === 'zh' ? '系統通知' : 'Notifications'}
+            >
+              <Bell className="w-4 h-4" />
+              {unreadNotificationsCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-mono font-bold flex items-center justify-center">
+                  {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             type="button"

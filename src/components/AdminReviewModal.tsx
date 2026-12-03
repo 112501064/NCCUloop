@@ -361,8 +361,8 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                             ? '已核准性別異動'
                             : 'Sex Change Approved'
                           : lang === 'zh'
-                            ? '已確認違規（-10分）'
-                            : 'Confirmed (-10 pts)'
+                            ? '已確認違規（-10分 · 終止訂單）'
+                            : 'Confirmed (-10 pts · Terminated)'
                         : selectedReport.status === 'dismissed'
                           ? selectedReport.reasonCategory === 'sex_change_request'
                             ? lang === 'zh'
@@ -530,8 +530,8 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                               ? '駁回異動申請'
                               : 'Reject Request'
                             : lang === 'zh'
-                              ? '駁回檢舉（不扣分）'
-                              : 'Dismiss Report'}
+                              ? '駁回檢舉（解凍並開放無責取消）'
+                              : 'Dismiss (Resume & Allow No-Fault Cancel)'}
                         </span>
                       </button>
 
@@ -552,8 +552,8 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                               ? '核准變更生理性別'
                               : 'Approve Sex Change'
                             : lang === 'zh'
-                              ? '確認違規（扣 10 分信任指數）'
-                              : 'Confirm Violation (-10 Trust)'}
+                              ? '確認違規（扣 10 分並終止訂單）'
+                              : 'Confirm Violation (-10 & Terminate)'}
                         </span>
                       </button>
                     </div>

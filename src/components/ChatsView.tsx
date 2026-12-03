@@ -51,15 +51,27 @@ const OrderListCard: React.FC<{
 
   const avatarInitial = bothRevealed ? peerNick.slice(0, 1) : lang === 'zh' ? '匿' : '?';
 
-  const minsLeft = order.taskExpireAt
-    ? Math.max(0, Math.round((order.taskExpireAt - Date.now()) / 60000))
-    : undefined;
-  const displayTime =
-    minsLeft !== undefined
-      ? formatRemainingMinutes(minsLeft, lang)
-      : lang === 'zh'
-        ? '進行中'
-        : 'Active';
+  const isUnderReview = order.status === 'under_review';
+  const isTerminatedViolation = order.status === 'terminated_violation';
+  const isReporter = currentUser.id === (order.reportedByUid || order.disputedByUid);
+
+  const minsLeft =
+    !isUnderReview && order.taskExpireAt
+      ? Math.max(0, Math.round((order.taskExpireAt - Date.now()) / 60000))
+      : undefined;
+  const displayTime = isUnderReview
+    ? lang === 'zh'
+      ? '⏸️ 暫停計時'
+      : '⏸️ Paused'
+    : isTerminatedViolation
+      ? lang === 'zh'
+        ? '已終止'
+        : 'Terminated'
+      : minsLeft !== undefined
+        ? formatRemainingMinutes(minsLeft, lang)
+        : lang === 'zh'
+          ? '進行中'
+          : 'Active';
 
   const displayTitle = useAutoTranslateText(order.taskTitle, lang, order.taskTitleEn);
   const localizedLocation = useAutoTranslateLocation(
@@ -76,11 +88,13 @@ const OrderListCard: React.FC<{
       ? 'bg-emerald-100 text-emerald-800'
       : isPendingApproval
         ? 'bg-sky-100 text-sky-800'
-        : order.status === 'completed'
-          ? 'bg-slate-100 text-slate-700'
-          : order.status === 'cancelled'
-            ? 'bg-slate-200 text-slate-600'
-            : 'bg-rose-100 text-rose-800';
+        : isUnderReview
+          ? 'bg-amber-100 text-amber-800'
+          : order.status === 'completed'
+            ? 'bg-slate-100 text-slate-700'
+            : order.status === 'cancelled'
+              ? 'bg-slate-200 text-slate-600'
+              : 'bg-rose-100 text-rose-800';
 
   const statusLabel =
     order.status === 'in_progress'
@@ -99,17 +113,29 @@ const OrderListCard: React.FC<{
           ? lang === 'zh'
             ? '待發布者確認接單'
             : 'Pending Confirm'
-          : order.status === 'completed'
-            ? lang === 'zh'
-              ? '已結案'
-              : 'Completed'
-            : order.status === 'cancelled'
+          : isUnderReview
+            ? isReporter
               ? lang === 'zh'
-                ? '已取消 / 婉拒'
-                : 'Declined / Cancelled'
+                ? '🛡️ 審核凍結中'
+                : '🛡️ Under Review'
               : lang === 'zh'
-                ? '爭議凍結'
-                : 'Disputed';
+                ? '⏳ 安全確認中'
+                : '⏳ Safety Check'
+            : isTerminatedViolation
+              ? lang === 'zh'
+                ? '⛔ 違規終止'
+                : '⛔ Terminated'
+              : order.status === 'completed'
+                ? lang === 'zh'
+                  ? '已結案'
+                  : 'Completed'
+                : order.status === 'cancelled'
+                  ? lang === 'zh'
+                    ? '已取消 / 婉拒'
+                    : 'Declined / Cancelled'
+                  : lang === 'zh'
+                    ? '爭議凍結'
+                    : 'Disputed';
 
   return (
     <div
@@ -137,11 +163,13 @@ const OrderListCard: React.FC<{
             className={`w-2.5 h-2.5 rounded-full absolute -bottom-0.5 -right-0.5 border-2 border-white ${
               order.status === 'completed' || order.status === 'cancelled'
                 ? 'bg-slate-400'
-                : order.status === 'disputed'
-                  ? 'bg-rose-500'
-                  : isPendingApproval
-                    ? 'bg-sky-500'
-                    : 'bg-emerald-500'
+                : isUnderReview
+                  ? 'bg-amber-500'
+                  : isTerminatedViolation || order.status === 'disputed'
+                    ? 'bg-rose-500'
+                    : isPendingApproval
+                      ? 'bg-sky-500'
+                      : 'bg-emerald-500'
             }`}
           ></span>
         </div>

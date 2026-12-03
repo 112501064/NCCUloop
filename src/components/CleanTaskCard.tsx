@@ -1,12 +1,19 @@
 import React from 'react';
-import { PostItem, UserProfile, Language, SexRestriction } from '../types';
+import {
+  PostItem,
+  UserProfile,
+  PublicProfileItem,
+  RatingStats,
+  Language,
+  SexRestriction,
+} from '../types';
 import {
   calculateHaversineDistanceMeters,
   formatDistance,
   isFemaleDormLocationName,
   isMaleDormLocationName,
 } from '../utils/lbs';
-import { formatRemainingMinutes } from '../utils/formatters';
+import { formatRemainingMinutes, getLiveRemainingMinutes } from '../utils/formatters';
 import {
   useAutoTranslateText,
   useAutoTranslateLocation,
@@ -17,6 +24,10 @@ import { MapPin, Clock, User, Lock } from 'lucide-react';
 interface CleanTaskCardProps {
   post: PostItem;
   currentUser: UserProfile;
+  creatorProfile?: PublicProfileItem;
+  creatorRating?: RatingStats;
+  nowMs?: number;
+  isPausedByReview?: boolean;
   onClick: () => void;
   lang: Language;
 }
@@ -24,6 +35,10 @@ interface CleanTaskCardProps {
 export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
   post,
   currentUser,
+  creatorProfile,
+  creatorRating,
+  nowMs = Date.now(),
+  isPausedByReview = false,
   onClick,
   lang,
 }) => {
@@ -100,10 +115,16 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
         : 'none');
   const isSexRestricted = effSex === 'female' || effSex === 'male';
 
-  const displayTime =
-    post.remainingMinutes !== undefined
-      ? formatRemainingMinutes(post.remainingMinutes, lang)
+  const liveMins = getLiveRemainingMinutes(post, nowMs);
+  const displayTime = isPausedByReview
+    ? lang === 'zh'
+      ? '⏸️ 安全確認中'
+      : '⏸️ Paused'
+    : liveMins !== undefined
+      ? formatRemainingMinutes(liveMins, lang)
       : post.timeRemainingText || post.expiresAt;
+  const resolvedCreatorName = creatorProfile?.nickname || post.creatorName;
+  const resolvedTrustScore = creatorProfile?.trustScore ?? post.creatorTrustScore;
 
   return (
     <div
@@ -170,8 +191,8 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
               <User className="w-3 h-3 text-slate-400 shrink-0" />
               <span className="truncate">
                 {isSexRestricted && post.creatorRealName
-                  ? `${post.creatorName}（${post.creatorRealName}）`
-                  : post.creatorName}
+                  ? `${resolvedCreatorName}（${post.creatorRealName}）`
+                  : resolvedCreatorName}
               </span>
             </span>
           )}
@@ -193,11 +214,23 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
         </h3>
       </div>
 
-      {/* Row 3: Time remaining + Price */}
-      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-        <div className="flex items-center gap-1 text-slate-500 text-[11px] font-mono tabular-nums">
-          <Clock className="w-3 h-3 text-slate-400" />
+      {/* Row 3: Time remaining + Trust/Rating + Price */}
+      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs gap-2">
+        <div className="flex items-center gap-1.5 text-slate-500 text-[11px] font-mono tabular-nums min-w-0 truncate">
+          <Clock className="w-3 h-3 text-slate-400 shrink-0" />
           <span>{displayTime}</span>
+          <span className="text-slate-300">·</span>
+          <span className="text-emerald-700 font-semibold">
+            {lang === 'zh' ? `信任 ${resolvedTrustScore}` : `Trust ${resolvedTrustScore}`}
+          </span>
+          {creatorRating && creatorRating.count > 0 && creatorRating.avgRating !== null && (
+            <>
+              <span className="text-slate-300">·</span>
+              <span className="text-amber-600 font-semibold">
+                ★{creatorRating.avgRating.toFixed(1)}
+              </span>
+            </>
+          )}
         </div>
 
         <div className="text-right">

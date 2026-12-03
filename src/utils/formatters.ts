@@ -15,6 +15,30 @@ export function formatRemainingMinutes(minutes: number, lang: Language = 'zh'): 
   return `⏳ ${m}m`;
 }
 
+export function isPostExpired(
+  post: { status?: string; expireAtMs?: number },
+  nowMs: number = Date.now(),
+  isPausedByReview: boolean = false
+): boolean {
+  if (isPausedByReview) {
+    return false;
+  }
+  if (post.expireAtMs !== undefined) {
+    return post.expireAtMs <= nowMs;
+  }
+  return post.status === 'expired';
+}
+
+export function getLiveRemainingMinutes(
+  post: { expireAtMs?: number; remainingMinutes?: number },
+  nowMs: number = Date.now()
+): number | undefined {
+  if (post.expireAtMs !== undefined) {
+    return Math.max(0, Math.round((post.expireAtMs - nowMs) / 60000));
+  }
+  return post.remainingMinutes;
+}
+
 export function formatPaymentMethodLabel(method: PaymentMethod, lang: Language = 'zh'): string {
   switch (method) {
     case 'cash_meetup':
@@ -120,6 +144,14 @@ const SYSTEM_MESSAGE_PAIRS: Array<{ zh: string; en: string }> = [
   {
     zh: '［已傳送物資 / 轉帳截圖通知］',
     en: '[Photo / transfer receipt notice sent]',
+  },
+  {
+    zh: '✅ 系統確認完畢，對話已恢復',
+    en: '✅ System check complete. Chat has resumed.',
+  },
+  {
+    zh: '🤝 訂單已透過「無責取消」結束（雙方皆不扣信任指數），任務名額已自動釋出回大廳。',
+    en: '🤝 Order ended via No-Fault Cancel (no trust score penalty). Task spot has been released.',
   },
   {
     zh: '我到宿舍門口了！',
