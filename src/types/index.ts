@@ -4,6 +4,8 @@ export type Language = 'zh' | 'en';
 
 export type BiologicalSex = 'female' | 'male';
 
+export type SexRestriction = 'none' | 'female' | 'male';
+
 export interface CampusLocation {
   id: string;
   name: string;
@@ -81,6 +83,10 @@ export interface UserProfile {
   department: string;
   departmentEn: string;
   year: string;
+  majorGrade?: string;
+  doubleMajors?: string[];
+  minors?: string[];
+  programs?: string[];
   dormLocation: string;
   dormLocationEn: string;
   zone: CampusZone;
@@ -104,6 +110,10 @@ export interface PublicProfileItem {
   biologicalSex?: BiologicalSex;
   department: string;
   year: string;
+  majorGrade?: string;
+  doubleMajors?: string[];
+  minors?: string[];
+  programs?: string[];
   dormLocation?: string;
   zone?: CampusZone;
   bio?: string;
@@ -122,6 +132,7 @@ export interface PostItem {
   isCreatorAnonymous?: boolean;
   creatorAnonAlias?: string;
   isFemaleDormOnly?: boolean;
+  sexRestriction?: SexRestriction;
 
   category: PostCategory;
   subcategory?: EmergencySubcategory;
@@ -203,9 +214,10 @@ export type DisputeCategory =
   | 'money_dispute'    // 金錢糾紛
   | 'harassment'       // 騷擾不當言論
   | 'impersonation'    // 假冒身分
-  | 'malicious_cancel' // 信用瑕疵 / 惡意棄單
-  | 'fraud'            // 詐騙 / 不實商品
-  | 'other';           // 其他
+  | 'malicious_cancel'   // 信用瑕疵 / 惡意棄單
+  | 'fraud'              // 詐騙 / 不實商品
+  | 'sex_change_request' // 生理性別異動申請
+  | 'other';             // 其他
 
 export type ReportStatus =
   | 'pending_review'
@@ -278,6 +290,7 @@ export interface OrderItem {
   payerRole?: 'creator' | 'fulfiller';
   taskExpireAt?: number;
   isFemaleDormOnly?: boolean;
+  sexRestriction?: SexRestriction;
   creatorUid: string;
   creatorName: string;
   creatorRealName?: string;

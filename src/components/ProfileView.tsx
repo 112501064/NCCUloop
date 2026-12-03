@@ -35,7 +35,11 @@ import {
   Upload,
   Star,
   ShieldAlert,
+  Lock,
+  Smartphone,
+  Send,
 } from 'lucide-react';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface ProfileViewProps {
   currentUser: UserProfile;
@@ -45,6 +49,8 @@ interface ProfileViewProps {
   pendingReportsCount?: number;
   onOpenAdminReview?: () => void;
   onUpdateProfile: (updates: Partial<UserProfile>) => void;
+  onRequestSexChange?: (requestedSex: BiologicalSex, reason: string) => Promise<void> | void;
+  onOpenPwaGuide?: () => void;
   onAddTutorSkill: (skill: string) => void;
   onRemoveTutorSkill: (skill: string) => void;
   onAddFollowedTag: (tag: string) => void;
@@ -272,6 +278,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   pendingReportsCount = 0,
   onOpenAdminReview,
   onUpdateProfile,
+  onRequestSexChange,
+  onOpenPwaGuide,
   onAddTutorSkill,
   onRemoveTutorSkill,
   onAddFollowedTag,
@@ -286,23 +294,35 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onLogout,
   lang,
 }) => {
+  const { isInstalled } = usePWAInstall();
   const [isEditingProfile, setIsEditingProfile] = useState<boolean>(false);
   const [editNickname, setEditNickname] = useState<string>(currentUser.nickname || currentUser.name);
   const [editRealName, setEditRealName] = useState<string>(currentUser.realName || '');
-  const [editBiologicalSex, setEditBiologicalSex] = useState<BiologicalSex>(
-    currentUser.biologicalSex || 'female'
+  const [editMajorGrade, setEditMajorGrade] = useState<string>(
+    currentUser.majorGrade || `${currentUser.department || ''}${currentUser.year ? ` ${currentUser.year}` : ''}`.trim()
   );
+  const [editDoubleMajors, setEditDoubleMajors] = useState<string[]>(currentUser.doubleMajors || []);
+  const [editDoubleMajorInput, setEditDoubleMajorInput] = useState<string>('');
+  const [editMinors, setEditMinors] = useState<string[]>(currentUser.minors || []);
+  const [editMinorInput, setEditMinorInput] = useState<string>('');
+  const [editPrograms, setEditPrograms] = useState<string[]>(currentUser.programs || []);
+  const [editProgramInput, setEditProgramInput] = useState<string>('');
   const [editDepartment, setEditDepartment] = useState<string>(currentUser.department);
   const [editYear, setEditYear] = useState<string>(currentUser.year);
   const [editDormLocation, setEditDormLocation] = useState<string>(currentUser.dormLocation);
   const [editZone, setEditZone] = useState<CampusZone>(currentUser.zone);
   const [editBio, setEditBio] = useState<string>(currentUser.bio || '');
 
+  // Sex change admin request modal state
+  const [showSexChangeModal, setShowSexChangeModal] = useState<boolean>(false);
+  const [sexChangeReason, setSexChangeReason] = useState<string>('');
+  const [isSubmittingSexChange, setIsSubmittingSexChange] = useState<boolean>(false);
+
   const [newSkillText, setNewSkillText] = useState<string>('');
   const [newTagText, setNewTagText] = useState<string>('');
 
-  const displayDepartment = useAutoTranslateText(currentUser.department, lang);
-  const displayYear = useAutoTranslateText(currentUser.year, lang);
+  const displayDepartment = useAutoTranslateText(currentUser.majorGrade || currentUser.department, lang);
+  const displayYear = useAutoTranslateText(currentUser.majorGrade ? '' : currentUser.year, lang);
   const displayDormLocation = useAutoTranslateLocation(
     currentUser.dormLocation,
     lang,
@@ -315,7 +335,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const handleOpenEdit = () => {
     setEditNickname(currentUser.nickname || currentUser.name);
     setEditRealName(currentUser.realName || '');
-    setEditBiologicalSex(currentUser.biologicalSex || 'female');
+    setEditMajorGrade(
+      currentUser.majorGrade || `${currentUser.department || ''}${currentUser.year ? ` ${currentUser.year}` : ''}`.trim()
+    );
+    setEditDoubleMajors(currentUser.doubleMajors || []);
+    setEditDoubleMajorInput('');
+    setEditMinors(currentUser.minors || []);
+    setEditMinorInput('');
+    setEditPrograms(currentUser.programs || []);
+    setEditProgramInput('');
     setEditDepartment(currentUser.department);
     setEditYear(currentUser.year);
     setEditDormLocation(currentUser.dormLocation);
@@ -324,23 +352,67 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setIsEditingProfile(true);
   };
 
+  const handleAddTagToList = (
+    raw: string,
+    list: string[],
+    setList: React.Dispatch<React.SetStateAction<string[]>>,
+    setInput: React.Dispatch<React.SetStateAction<string>>,
+    maxCount: number
+  ) => {
+    const clean = raw.trim().slice(0, 48);
+    if (!clean || list.includes(clean) || list.length >= maxCount) return;
+    setList([...list, clean]);
+    setInput('');
+  };
+
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanNick = editNickname.trim() || currentUser.name;
     const cleanReal = editRealName.trim() || currentUser.realName || cleanNick;
+    const cleanMajorGrade = editMajorGrade.trim() || editDepartment.trim() || '未填寫系級';
+
+    const finalDoubles =
+      editDoubleMajorInput.trim() && !editDoubleMajors.includes(editDoubleMajorInput.trim())
+        ? [...editDoubleMajors, editDoubleMajorInput.trim()]
+        : editDoubleMajors;
+    const finalMinors =
+      editMinorInput.trim() && !editMinors.includes(editMinorInput.trim())
+        ? [...editMinors, editMinorInput.trim()]
+        : editMinors;
+    const finalPrograms =
+      editProgramInput.trim() && !editPrograms.includes(editProgramInput.trim())
+        ? [...editPrograms, editProgramInput.trim()]
+        : editPrograms;
+
     onUpdateProfile({
       nickname: cleanNick,
       realName: cleanReal,
       name: cleanNick,
-      biologicalSex: editBiologicalSex,
-      gender: editBiologicalSex,
-      department: editDepartment.trim() || '未填寫系別',
-      year: editYear.trim() || '政大學生',
+      majorGrade: cleanMajorGrade,
+      department: cleanMajorGrade,
+      year: editYear.trim(),
+      doubleMajors: finalDoubles,
+      minors: finalMinors,
+      programs: finalPrograms,
       dormLocation: editDormLocation.trim() || '山下校區',
       zone: editZone,
       bio: editBio.trim(),
     });
     setIsEditingProfile(false);
+  };
+
+  const handleSubmitSexChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onRequestSexChange || !sexChangeReason.trim()) return;
+    const targetSex: BiologicalSex = currentUser.biologicalSex === 'female' ? 'male' : 'female';
+    setIsSubmittingSexChange(true);
+    try {
+      await onRequestSexChange(targetSex, sexChangeReason.trim());
+      setSexChangeReason('');
+      setShowSexChangeModal(false);
+    } finally {
+      setIsSubmittingSexChange(false);
+    }
   };
 
   const handleSubmitSkill = (e: React.FormEvent) => {
@@ -410,33 +482,64 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </h2>
                 <span className="font-mono text-slate-400 text-[11px]">{currentUser.studentId}</span>
                 {currentUser.biologicalSex && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                      currentUser.biologicalSex === 'female'
-                        ? 'bg-rose-50 text-rose-800 border border-rose-200'
-                        : 'bg-sky-50 text-sky-800 border border-sky-200'
-                    }`}
-                  >
-                    {currentUser.biologicalSex === 'female'
-                      ? lang === 'zh'
-                        ? '生理女'
-                        : 'Female'
-                      : lang === 'zh'
-                        ? '生理男'
-                        : 'Male'}
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-stone-100 text-slate-800 border border-stone-300 inline-flex items-center gap-1">
+                    <Lock className="w-2.5 h-2.5 text-slate-500" />
+                    <span>
+                      {currentUser.biologicalSex === 'female'
+                        ? lang === 'zh'
+                          ? '生理女'
+                          : 'Female'
+                        : lang === 'zh'
+                          ? '生理男'
+                          : 'Male'}
+                    </span>
                   </span>
                 )}
               </div>
               {currentUser.realName && (
                 <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                   {lang === 'zh'
-                    ? `本名：${currentUser.realName}（僅雙向解除匿名或女宿實名任務時顯示）`
+                    ? `本名：${currentUser.realName}（僅雙向解除匿名或宿區實名任務時顯示）`
                     : `Real Name: ${currentUser.realName} (shown only on mutual reveal)`}
                 </p>
               )}
               <p className="text-slate-500 text-[11px] mt-0.5 truncate">
-                {displayDepartment} · {displayYear} · {displayDormLocation}
+                {displayDepartment}
+                {displayYear ? ` · ${displayYear}` : ''} · {displayDormLocation}
               </p>
+
+              {/* Academic Badges (Double Major / Minor / Programs) */}
+              {((currentUser.doubleMajors && currentUser.doubleMajors.length > 0) ||
+                (currentUser.minors && currentUser.minors.length > 0) ||
+                (currentUser.programs && currentUser.programs.length > 0)) && (
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {currentUser.doubleMajors?.map((dm) => (
+                    <span
+                      key={`dm_${dm}`}
+                      className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-medium"
+                    >
+                      {lang === 'zh' ? `雙主修：${dm}` : `Double: ${dm}`}
+                    </span>
+                  ))}
+                  {currentUser.minors?.map((mn) => (
+                    <span
+                      key={`mn_${mn}`}
+                      className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-medium"
+                    >
+                      {lang === 'zh' ? `輔系：${mn}` : `Minor: ${mn}`}
+                    </span>
+                  ))}
+                  {currentUser.programs?.map((pg) => (
+                    <span
+                      key={`pg_${pg}`}
+                      className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-medium"
+                    >
+                      {pg}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               <div className="flex items-center gap-1 text-[11px] text-emerald-700 font-bold font-mono mt-1 truncate">
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{currentUser.nccuEmail}</span>
@@ -504,62 +607,56 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
 
-            {/* Required Biological Sex Selector for Dorm Safety */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                {lang === 'zh'
-                  ? '生理性別 (必填 · 用於女宿安全隔離保護)'
-                  : 'Biological Sex (Required · Dorm Safety)'}
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditBiologicalSex('female')}
-                  className={`py-2 rounded-xl border text-xs font-bold cursor-pointer ${
-                    editBiologicalSex === 'female'
-                      ? 'bg-rose-50 border-rose-500 text-rose-900'
-                      : 'bg-slate-50 border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {lang === 'zh' ? '生理女 (Female)' : 'Female'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditBiologicalSex('male')}
-                  className={`py-2 rounded-xl border text-xs font-bold cursor-pointer ${
-                    editBiologicalSex === 'male'
-                      ? 'bg-sky-50 border-sky-500 text-sky-900'
-                      : 'bg-slate-50 border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {lang === 'zh' ? '生理男 (Male)' : 'Male'}
-                </button>
+            {/* Locked Biological Sex (Read-Only + Admin Change Request) */}
+            <div className="p-3 bg-stone-100/90 border border-stone-200 rounded-xl space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-slate-600 shrink-0" />
+                  <div>
+                    <span className="text-[11px] font-bold text-slate-800 block">
+                      {lang === 'zh' ? '生理性別（已鎖定）' : 'Biological Sex (Locked)'}
+                    </span>
+                    <span className="text-[10px] text-slate-500">
+                      {lang === 'zh'
+                        ? '為維護宿舍任務安全，不可自行更改'
+                        : 'Locked for dorm safety; cannot be self-edited'}
+                    </span>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-white border border-stone-300 text-slate-900 font-bold text-xs">
+                  {currentUser.biologicalSex === 'male'
+                    ? lang === 'zh'
+                      ? '生理男'
+                      : 'Biological Male'
+                    : lang === 'zh'
+                      ? '生理女'
+                      : 'Biological Female'}
+                </span>
               </div>
+
+              {onRequestSexChange && (
+                <button
+                  type="button"
+                  onClick={() => setShowSexChangeModal(true)}
+                  className="text-[11px] font-bold text-slate-700 hover:text-slate-900 underline underline-offset-2 cursor-pointer"
+                >
+                  {lang === 'zh' ? '申請變更（聯絡管理員）' : 'Request Change (Contact Admin)'}
+                </button>
+              )}
             </div>
 
+            {/* Academic Background Editing */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  {lang === 'zh' ? '系別 (Department)' : 'Department'}
+                  {lang === 'zh' ? '主修系級 (例：資管三、法律二)' : 'Major & Grade'}
                 </label>
                 <input
                   type="text"
-                  value={editDepartment}
-                  onChange={(e) => setEditDepartment(e.target.value)}
-                  placeholder="例如：法律系、資科系、企管系"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  {lang === 'zh' ? '年級 (Grade)' : 'Grade'}
-                </label>
-                <input
-                  type="text"
-                  value={editYear}
-                  onChange={(e) => setEditYear(e.target.value)}
-                  placeholder="例如：大三、碩一、交換生"
+                  required
+                  value={editMajorGrade}
+                  onChange={(e) => setEditMajorGrade(e.target.value)}
+                  placeholder="例如：資管三、法律二、交換生"
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white mb-1.5"
                 />
                 <div className="flex flex-wrap gap-1">
@@ -567,17 +664,166 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <button
                       key={g}
                       type="button"
-                      onClick={() => setEditYear(g)}
-                      className={`px-2 py-0.5 rounded-lg text-[10px] border cursor-pointer transition-colors ${
-                        editYear === g
-                          ? 'bg-slate-900 text-white border-slate-900 font-bold'
-                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
-                      }`}
+                      onClick={() => {
+                        if (!editMajorGrade.includes(g)) {
+                          setEditMajorGrade((prev) => (prev ? `${prev.replace(/(大一|大二|大三|大四|碩一|碩二|交換生)/g, '').trim()} ${g}`.trim() : g));
+                        }
+                      }}
+                      className="px-2 py-0.5 rounded-lg text-[10px] border bg-white border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
                     >
-                      {g}
+                      + {g}
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  {lang === 'zh' ? '雙主修 (選填 · 可新增多個)' : 'Double Major (Optional)'}
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={editDoubleMajorInput}
+                    onChange={(e) => setEditDoubleMajorInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddTagToList(editDoubleMajorInput, editDoubleMajors, setEditDoubleMajors, setEditDoubleMajorInput, 10);
+                      }
+                    }}
+                    placeholder="輸入系所名稱"
+                    className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleAddTagToList(editDoubleMajorInput, editDoubleMajors, setEditDoubleMajors, setEditDoubleMajorInput, 10)
+                    }
+                    className="px-2.5 py-2 bg-slate-900 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
+                  >
+                    +
+                  </button>
+                </div>
+                {editDoubleMajors.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {editDoubleMajors.map((dm) => (
+                      <span
+                        key={dm}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px]"
+                      >
+                        {dm}
+                        <button
+                          type="button"
+                          onClick={() => setEditDoubleMajors(editDoubleMajors.filter((x) => x !== dm))}
+                          className="text-slate-400 hover:text-slate-800 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  {lang === 'zh' ? '輔系 (選填 · 自由輸入)' : 'Minor (Optional)'}
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={editMinorInput}
+                    onChange={(e) => setEditMinorInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddTagToList(editMinorInput, editMinors, setEditMinors, setEditMinorInput, 10);
+                      }
+                    }}
+                    placeholder="輸入輔系名稱"
+                    className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleAddTagToList(editMinorInput, editMinors, setEditMinors, setEditMinorInput, 10)
+                    }
+                    className="px-2.5 py-2 bg-slate-900 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
+                  >
+                    +
+                  </button>
+                </div>
+                {editMinors.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {editMinors.map((mn) => (
+                      <span
+                        key={mn}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px]"
+                      >
+                        {mn}
+                        <button
+                          type="button"
+                          onClick={() => setEditMinors(editMinors.filter((x) => x !== mn))}
+                          className="text-slate-400 hover:text-slate-800 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  {lang === 'zh' ? '學分學程 / 微學程 (選填)' : 'Programs / Micro-Programs'}
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={editProgramInput}
+                    onChange={(e) => setEditProgramInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddTagToList(editProgramInput, editPrograms, setEditPrograms, setEditProgramInput, 15);
+                      }
+                    }}
+                    placeholder="例：金融科技學程、創意實驗室"
+                    className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleAddTagToList(editProgramInput, editPrograms, setEditPrograms, setEditProgramInput, 15)
+                    }
+                    className="px-2.5 py-2 bg-slate-900 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
+                  >
+                    +
+                  </button>
+                </div>
+                {editPrograms.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {editPrograms.map((pg) => (
+                      <span
+                        key={pg}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px]"
+                      >
+                        {pg}
+                        <button
+                          type="button"
+                          onClick={() => setEditPrograms(editPrograms.filter((x) => x !== pg))}
+                          className="text-emerald-700 hover:text-slate-900 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -928,6 +1174,34 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </p>
       </div>
 
+      {/* Optional PWA Install Card */}
+      {!isInstalled && onOpenPwaGuide && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center shrink-0">
+              <Smartphone className="w-4 h-4 text-emerald-700" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-xs font-bold text-slate-900 truncate">
+                {lang === 'zh' ? '📲 加到手機／iPad 主畫面' : '📲 Add to Home Screen'}
+              </h3>
+              <p className="text-[11px] text-slate-500 truncate">
+                {lang === 'zh'
+                  ? '安裝為獨立 PWA App，獲得全螢幕快速體驗'
+                  : 'Install standalone app on iOS / Android'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenPwaGuide}
+            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-[11px] cursor-pointer shrink-0"
+          >
+            {lang === 'zh' ? '查看安裝教學' : 'Install Guide'}
+          </button>
+        </div>
+      )}
+
       {/* Logout */}
       <div className="pt-2">
         <button
@@ -942,6 +1216,72 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </span>
         </button>
       </div>
+
+      {/* Biological Sex Change Request Modal */}
+      {showSexChangeModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <form
+            onSubmit={handleSubmitSexChange}
+            className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <Lock className="w-4 h-4 text-slate-600" />
+                <span>{lang === 'zh' ? '申請變更生理性別' : 'Request Biological Sex Change'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowSexChangeModal(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-[11px] text-slate-600 leading-relaxed bg-stone-100 border border-stone-200 rounded-xl p-3">
+              {lang === 'zh'
+                ? '為維護宿區任務安全，生理性別一經註冊即鎖定。若註冊時誤選，請說明原因提交管理員人工覆核。'
+                : 'Biological sex is locked after registration for dorm safety. Submit a reason if you selected it by mistake.'}
+            </p>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                {lang === 'zh' ? '申請異動說明 (必填)' : 'Reason for Change (Required)'}
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={sexChangeReason}
+                onChange={(e) => setSexChangeReason(e.target.value)}
+                placeholder={
+                  lang === 'zh'
+                    ? '例：首次建立資料時誤選，申請由管理員協助修正為生理男／生理女。'
+                    : 'Explain why you need admin review...'
+                }
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSexChangeModal(false)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold cursor-pointer"
+              >
+                {lang === 'zh' ? '取消' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmittingSexChange || !sexChangeReason.trim()}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{isSubmittingSexChange ? '...' : lang === 'zh' ? '送出申請' : 'Submit Request'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

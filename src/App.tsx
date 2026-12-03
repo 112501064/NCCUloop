@@ -34,12 +34,14 @@ import {
   TimeOption,
   PostStatus,
   BiologicalSex,
+  SexRestriction,
 } from './types';
 import { DEMO_USERS, INITIAL_POSTS } from './data/mockData';
 import { formatRemainingMinutes } from './utils/formatters';
 import {
   Coordinates,
   isFemaleDormLocationName,
+  isMaleDormLocationName,
   localizeLocationName,
 } from './utils/lbs';
 import { AppHeader } from './components/AppHeader';
@@ -55,6 +57,8 @@ import { PeerProfileModal } from './components/PeerProfileModal';
 import { ReportDisputeModal } from './components/ReportDisputeModal';
 import { AdminReviewModal } from './components/AdminReviewModal';
 import { OnboardingGate } from './components/OnboardingGate';
+import { PwaInstallGuideModal } from './components/PwaInstallGuideModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { CheckCircle2, Trash2, AlertTriangle } from 'lucide-react';
 
 const STORAGE_KEYS = {
@@ -136,7 +140,16 @@ function mapTaskDocToPostItem(
   const price = typeof d.price === 'number' ? d.price : 0;
   const paymentDirection = normalizePaymentDirection(price, d.paymentDirection, d.payerRole);
   const locName = String(d.location || '政大校園');
-  const isFemaleDormOnly = Boolean(d.isFemaleDormOnly || isFemaleDormLocationName(locName));
+  const sexRestriction: SexRestriction =
+    d.sexRestriction === 'none' || d.sexRestriction === 'female' || d.sexRestriction === 'male'
+      ? d.sexRestriction
+      : d.isFemaleDormOnly || isFemaleDormLocationName(locName)
+        ? 'female'
+        : isMaleDormLocationName(locName)
+          ? 'male'
+          : 'none';
+  const isSexRestricted = sexRestriction === 'female' || sexRestriction === 'male';
+  const isFemaleDormOnly = sexRestriction === 'female';
 
   return {
     id: docSnap.id,
@@ -144,9 +157,10 @@ function mapTaskDocToPostItem(
     creatorName: String(d.creatorName || '政大同學'),
     creatorRealName: d.creatorRealName ? String(d.creatorRealName) : undefined,
     creatorTrustScore: typeof d.creatorTrustScore === 'number' ? d.creatorTrustScore : 90,
-    isCreatorAnonymous: isFemaleDormOnly ? false : Boolean(d.isAnonymous),
-    creatorAnonAlias: !isFemaleDormOnly && d.isAnonymous ? '匿名同學' : undefined,
+    isCreatorAnonymous: isSexRestricted ? false : Boolean(d.isAnonymous),
+    creatorAnonAlias: !isSexRestricted && d.isAnonymous ? '匿名同學' : undefined,
     isFemaleDormOnly,
+    sexRestriction,
     category: (d.category as PostCategory) || 'marketplace',
     title: String(d.title || '無標題任務'),
     titleEn: d.titleEn ? String(d.titleEn) : undefined,
@@ -181,7 +195,7 @@ function mapTaskDocToPostItem(
       lng: typeof d.locationLng === 'number' ? d.locationLng : 121.5766,
     },
     locationZone: (d.locationZone as CampusZone) || 'downhill',
-    femaleOnlyRecommended: Boolean(d.femaleOnlyRecommended || isFemaleDormOnly),
+    femaleOnlyRecommended: sexRestriction === 'female' || Boolean(d.femaleOnlyRecommended),
     minTrustScoreRequired: 60,
     createdAt: formatRelativeCreatedAt(createdAtMs, lang),
     expiresAt: formatRemainingMinutes(minsLeft, lang),
@@ -197,7 +211,16 @@ function mapOrderDocToOrderItem(docSnap: QueryDocumentSnapshot<DocumentData>): O
   const taskPrice = typeof d.taskPrice === 'number' ? d.taskPrice : 0;
   const paymentDirection = normalizePaymentDirection(taskPrice, d.paymentDirection, d.payerRole);
   const taskLoc = String(d.taskLocation || '政大校園');
-  const isFemaleDormOnly = Boolean(d.isFemaleDormOnly || isFemaleDormLocationName(taskLoc));
+  const sexRestriction: SexRestriction =
+    d.sexRestriction === 'none' || d.sexRestriction === 'female' || d.sexRestriction === 'male'
+      ? d.sexRestriction
+      : d.isFemaleDormOnly || isFemaleDormLocationName(taskLoc)
+        ? 'female'
+        : isMaleDormLocationName(taskLoc)
+          ? 'male'
+          : 'none';
+  const isSexRestricted = sexRestriction === 'female' || sexRestriction === 'male';
+  const isFemaleDormOnly = sexRestriction === 'female';
 
   return {
     id: docSnap.id,
@@ -221,23 +244,24 @@ function mapOrderDocToOrderItem(docSnap: QueryDocumentSnapshot<DocumentData>): O
           : undefined,
     taskExpireAt: typeof d.taskExpireAt === 'number' ? d.taskExpireAt : undefined,
     isFemaleDormOnly,
+    sexRestriction,
     creatorUid: String(d.creatorUid || ''),
     creatorName: String(d.creatorName || '政大同學'),
     creatorRealName: d.creatorRealName ? String(d.creatorRealName) : undefined,
-    creatorAnonymous: isFemaleDormOnly ? false : Boolean(d.creatorAnonymous),
+    creatorAnonymous: isSexRestricted ? false : Boolean(d.creatorAnonymous),
     creatorAnonAlias: d.creatorAnonAlias ? String(d.creatorAnonAlias) : undefined,
     accepterUid: String(d.accepterUid || ''),
     accepterName: String(d.accepterName || '政大同學'),
     accepterRealName: d.accepterRealName ? String(d.accepterRealName) : undefined,
-    accepterAnonymous: isFemaleDormOnly ? false : Boolean(d.accepterAnonymous),
+    accepterAnonymous: isSexRestricted ? false : Boolean(d.accepterAnonymous),
     accepterAnonAlias: d.accepterAnonAlias ? String(d.accepterAnonAlias) : undefined,
     status: (d.status as OrderItem['status']) || 'pending_approval',
     creatorPaidConfirmed: Boolean(d.creatorPaidConfirmed),
     accepterPaidConfirmed: Boolean(d.accepterPaidConfirmed),
     creatorDoneConfirmed: Boolean(d.creatorDoneConfirmed),
     accepterDoneConfirmed: Boolean(d.accepterDoneConfirmed),
-    revealCreator: isFemaleDormOnly ? true : Boolean(d.revealCreator),
-    revealAccepter: isFemaleDormOnly ? true : Boolean(d.revealAccepter),
+    revealCreator: isSexRestricted ? true : Boolean(d.revealCreator),
+    revealAccepter: isSexRestricted ? true : Boolean(d.revealAccepter),
     completedAtMs: typeof d.completedAtMs === 'number' ? d.completedAtMs : undefined,
     disputeReason: d.disputeReason ? String(d.disputeReason) : undefined,
     disputedByUid: d.disputedByUid ? String(d.disputedByUid) : undefined,
@@ -318,7 +342,7 @@ export default function App() {
     readStorage<UserProfile>(STORAGE_KEYS.USER, DEMO_USERS[0])
   );
 
-  // Firebase Auth state (Supports both @g.nccu.edu.tw AND @nccu.edu.tw)
+  // Firebase Auth state (Strictly @g.nccu.edu.tw ONLY)
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(() => auth.currentUser);
   const [userDocExists, setUserDocExists] = useState<boolean>(false);
   const isFirebaseVerified = Boolean(
@@ -399,6 +423,7 @@ export default function App() {
   const [pendingDeletePost, setPendingDeletePost] = useState<PostItem | null>(null);
   const [isTranscriptModalOpen, setIsTranscriptModalOpen] = useState<boolean>(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState<boolean>(false);
+  const [showPwaGuide, setShowPwaGuide] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Firebase Auth observer
@@ -450,6 +475,12 @@ export default function App() {
             biologicalSex: bioSex || prev.biologicalSex || 'female',
             department: String(u.department || prev.department),
             year: String(u.year || prev.year),
+            majorGrade: u.majorGrade ? String(u.majorGrade) : prev.majorGrade,
+            doubleMajors: Array.isArray(u.doubleMajors)
+              ? u.doubleMajors.map(String)
+              : prev.doubleMajors,
+            minors: Array.isArray(u.minors) ? u.minors.map(String) : prev.minors,
+            programs: Array.isArray(u.programs) ? u.programs.map(String) : prev.programs,
             dormLocation: String(u.dormLocation || prev.dormLocation),
             bio: u.bio !== undefined ? String(u.bio) : prev.bio,
             gender: (u.gender as UserProfile['gender']) || bioSex || prev.gender,
@@ -732,7 +763,7 @@ export default function App() {
 
     const reviewDelta = receivedReviews.reduce((acc, rev) => acc + (rev.scoreDelta || 0), 0);
     const confirmedViolations = reportsAgainstMe.filter(
-      (r) => r.status === 'confirmed_violation'
+      (r) => r.status === 'confirmed_violation' && r.reasonCategory !== 'sex_change_request'
     ).length;
 
     const score = Math.max(0, Math.min(100, 90 + reviewDelta - confirmedViolations * 10));
@@ -751,6 +782,10 @@ export default function App() {
       nickname: (profile.nickname || profile.name).slice(0, 64),
       department: (profile.department || '').slice(0, 64),
       year: (profile.year || '').slice(0, 32),
+      majorGrade: (profile.majorGrade || '').slice(0, 64),
+      doubleMajors: (profile.doubleMajors || []).slice(0, 10),
+      minors: (profile.minors || []).slice(0, 10),
+      programs: (profile.programs || []).slice(0, 10),
       dormLocation: (profile.dormLocation || '').slice(0, 64),
       bio: (profile.bio || '').slice(0, 300),
       zone: profile.zone || 'downhill',
@@ -912,21 +947,37 @@ export default function App() {
     try {
       const existingSnap = await getDoc(userRef);
       if (existingSnap.exists()) {
+        const existingData = existingSnap.data();
+        const immutableSex: BiologicalSex =
+          existingData.biologicalSex === 'male' || existingData.biologicalSex === 'female'
+            ? existingData.biologicalSex
+            : bioSex;
+
         await updateDoc(userRef, {
           nickname: nick,
           realName: real,
-          biologicalSex: bioSex,
+          biologicalSex: immutableSex,
           department: (profile.department || '').slice(0, 64),
           year: (profile.year || '').slice(0, 32),
+          majorGrade: (profile.majorGrade || '').slice(0, 64),
+          doubleMajors: (profile.doubleMajors || []).slice(0, 10),
+          minors: (profile.minors || []).slice(0, 10),
+          programs: (profile.programs || []).slice(0, 10),
           dormLocation: (profile.dormLocation || '').slice(0, 64),
           bio: (profile.bio || '').slice(0, 300),
-          gender: bioSex,
+          gender: immutableSex,
           zone: profile.zone || 'downhill',
           canTutorSubjects: (profile.canTutorSubjects || []).slice(0, 30),
           subscribedTags: (profile.subscribedTags || []).slice(0, 30),
           updatedAt: serverTimestamp(),
         });
         setUserDocExists(true);
+        await syncPublicProfileToFirestore(
+          fbUser.uid,
+          { ...profile, biologicalSex: immutableSex },
+          profile.trustScore ?? 90,
+          profile.helpCount ?? 0
+        );
       } else {
         await setDoc(userRef, {
           uid: fbUser.uid,
@@ -937,6 +988,10 @@ export default function App() {
           biologicalSex: bioSex,
           department: (profile.department || '').slice(0, 64),
           year: (profile.year || '').slice(0, 32),
+          majorGrade: (profile.majorGrade || '').slice(0, 64),
+          doubleMajors: (profile.doubleMajors || []).slice(0, 10),
+          minors: (profile.minors || []).slice(0, 10),
+          programs: (profile.programs || []).slice(0, 10),
           dormLocation: (profile.dormLocation || '').slice(0, 64),
           bio: (profile.bio || '').slice(0, 300),
           gender: bioSex,
@@ -950,14 +1005,13 @@ export default function App() {
           updatedAt: serverTimestamp(),
         });
         setUserDocExists(true);
+        await syncPublicProfileToFirestore(
+          fbUser.uid,
+          { ...profile, biologicalSex: bioSex },
+          profile.trustScore ?? 90,
+          profile.helpCount ?? 0
+        );
       }
-
-      await syncPublicProfileToFirestore(
-        fbUser.uid,
-        { ...profile, biologicalSex: bioSex },
-        profile.trustScore ?? 90,
-        profile.helpCount ?? 0
-      );
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, userPath);
     }
@@ -983,10 +1037,16 @@ export default function App() {
     const qty = Math.max(1, Math.min(20, newPostData.remainingQuota ?? 1));
     const totalQty = Math.max(qty, Math.min(20, newPostData.totalQuota ?? qty));
 
-    const isFemaleDormTask = Boolean(
-      newPostData.isFemaleDormOnly || isFemaleDormLocationName(location)
-    );
-    const isAnonymous = isFemaleDormTask ? false : Boolean(newPostData.isCreatorAnonymous);
+    const sexRestriction: SexRestriction =
+      newPostData.sexRestriction ??
+      (newPostData.isFemaleDormOnly || isFemaleDormLocationName(location)
+        ? 'female'
+        : isMaleDormLocationName(location)
+          ? 'male'
+          : 'none');
+    const isSexRestricted = sexRestriction === 'female' || sexRestriction === 'male';
+    const isFemaleDormTask = sexRestriction === 'female';
+    const isAnonymous = isSexRestricted ? false : Boolean(newPostData.isCreatorAnonymous);
     const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
     const myReal = (currentUser.realName || myNick).slice(0, 64);
 
@@ -1007,6 +1067,7 @@ export default function App() {
         totalQuota: totalQty,
         isAnonymous,
         isFemaleDormOnly: isFemaleDormTask,
+        sexRestriction,
         femaleOnlyRecommended: isFemaleDormTask || Boolean(newPostData.femaleOnlyRecommended),
         tags: (newPostData.tags || ['#政大互助']).slice(0, 10),
         creatorUid: firebaseUser.uid,
@@ -1021,7 +1082,7 @@ export default function App() {
         updatedAt: serverTimestamp(),
       };
 
-      if (isFemaleDormTask || !isAnonymous) {
+      if (isSexRestricted || !isAnonymous) {
         payload.creatorRealName = myReal;
       }
       if (newPostData.titleEn) payload.titleEn = newPostData.titleEn.slice(0, 160);
@@ -1052,12 +1113,13 @@ export default function App() {
       id: newId,
       creatorId: currentUser.id,
       creatorName: myNick,
-      creatorRealName: isFemaleDormTask || !isAnonymous ? myReal : undefined,
+      creatorRealName: isSexRestricted || !isAnonymous ? myReal : undefined,
       creatorGender: currentUser.gender,
       creatorTrustScore: currentUser.trustScore,
       isCreatorAnonymous: isAnonymous,
       creatorAnonAlias: isAnonymous ? '匿名同學' : undefined,
       isFemaleDormOnly: isFemaleDormTask,
+      sexRestriction,
       category: newPostData.category || 'marketplace',
       subcategory: newPostData.subcategory,
       title,
@@ -1150,10 +1212,19 @@ export default function App() {
       updates.paymentDirection || existingPost.paymentDirection,
       updates.payerRole || existingPost.payerRole
     );
-    const isFemaleDormTask = Boolean(
-      updates.isFemaleDormOnly ?? (existingPost.isFemaleDormOnly || isFemaleDormLocationName(location))
-    );
-    const isAnonymous = isFemaleDormTask
+    const sexRestriction: SexRestriction =
+      updates.sexRestriction !== undefined
+        ? updates.sexRestriction
+        : existingPost.sexRestriction !== undefined
+          ? existingPost.sexRestriction
+          : isFemaleDormLocationName(location)
+            ? 'female'
+            : isMaleDormLocationName(location)
+              ? 'male'
+              : 'none';
+    const isSexRestricted = sexRestriction === 'female' || sexRestriction === 'male';
+    const isFemaleDormTask = sexRestriction === 'female';
+    const isAnonymous = isSexRestricted
       ? false
       : Boolean(updates.isCreatorAnonymous ?? existingPost.isCreatorAnonymous);
     const mins =
@@ -1161,6 +1232,8 @@ export default function App() {
         ? updates.remainingMinutes
         : existingPost.remainingMinutes ?? 120;
     const expireAtMs = updates.expireAtMs ?? existingPost.expireAtMs ?? Date.now() + mins * 60000;
+    const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
+    const myReal = (currentUser.realName || myNick).slice(0, 64);
 
     if (isFirebaseVerified && firebaseUser) {
       const patch: Record<string, unknown> = {
@@ -1176,6 +1249,7 @@ export default function App() {
         paymentMethod,
         paymentDirection,
         isFemaleDormOnly: isFemaleDormTask,
+        sexRestriction,
         femaleOnlyRecommended: isFemaleDormTask || Boolean(updates.femaleOnlyRecommended),
         isAnonymous,
         tags: (updates.tags || existingPost.tags).slice(0, 10),
@@ -1184,6 +1258,9 @@ export default function App() {
         expireAt: expireAtMs,
         updatedAt: serverTimestamp(),
       };
+      if (isSexRestricted || !isAnonymous) {
+        patch.creatorRealName = myReal;
+      }
       if (price > 0 && updates.paymentNote?.trim()) {
         patch.paymentNote = updates.paymentNote.trim().slice(0, 200);
       }
@@ -1213,7 +1290,9 @@ export default function App() {
                 paymentMethod,
                 paymentDirection,
                 isFemaleDormOnly: isFemaleDormTask,
+                sexRestriction,
                 isCreatorAnonymous: isAnonymous,
+                creatorRealName: isSexRestricted || !isAnonymous ? myReal : p.creatorRealName,
                 remainingMinutes: mins,
                 expireAtMs,
                 timeRemainingText: formatRemainingMinutes(mins, lang),
@@ -1287,16 +1366,32 @@ export default function App() {
       };
     }
 
-    const isFemaleDormTask = Boolean(
-      post.isFemaleDormOnly || isFemaleDormLocationName(post.locationName)
-    );
-    if (isFemaleDormTask && currentUser.biologicalSex !== 'female') {
+    const effSex: SexRestriction =
+      post.sexRestriction ??
+      (post.isFemaleDormOnly || isFemaleDormLocationName(post.locationName)
+        ? 'female'
+        : isMaleDormLocationName(post.locationName)
+          ? 'male'
+          : 'none');
+    const isSexRestricted = effSex === 'female' || effSex === 'male';
+    const isFemaleDormTask = effSex === 'female';
+
+    if (effSex === 'female' && currentUser.biologicalSex !== 'female') {
       return {
         success: false,
         message:
           lang === 'zh'
-            ? '此為女宿專屬實名任務，僅限生理女性帳號接單。'
-            : 'Female dorm task: only biological female accounts can apply.',
+            ? '此為女宿／生理女性專屬實名任務，僅限生理女性帳號接單。'
+            : 'Restricted task: only biological female accounts can apply.',
+      };
+    }
+    if (effSex === 'male' && currentUser.biologicalSex !== 'male') {
+      return {
+        success: false,
+        message:
+          lang === 'zh'
+            ? '此為男宿／生理男性專屬實名任務，僅限生理男性帳號接單。'
+            : 'Restricted task: only biological male accounts can apply.',
       };
     }
 
@@ -1369,8 +1464,8 @@ export default function App() {
         });
 
         const isNonAnonTask = !post.isCreatorAnonymous;
-        const initialRevealed = isFemaleDormTask || isNonAnonTask;
-        const initialNoticeText = isFemaleDormTask
+        const initialRevealed = isSexRestricted || isNonAnonTask;
+        const initialNoticeText = isSexRestricted
           ? '［接單通知］我已實名申請接單，請雙方確認資料後點擊確認接單！'
           : isNonAnonTask
             ? '［接單通知］我已申請接單，請發布者點擊我的個人檔案與評價審核確認！'
@@ -1386,6 +1481,7 @@ export default function App() {
           paymentMethod,
           paymentDirection,
           isFemaleDormOnly: isFemaleDormTask,
+          sexRestriction: effSex,
           creatorUid: post.creatorId,
           creatorName: post.creatorName.slice(0, 64),
           creatorAnonymous: !initialRevealed,
@@ -1445,6 +1541,7 @@ export default function App() {
                 : undefined,
           taskExpireAt: post.expireAtMs,
           isFemaleDormOnly: isFemaleDormTask,
+          sexRestriction: effSex,
           creatorUid: post.creatorId,
           creatorName: post.creatorName,
           creatorRealName: initialRevealed ? post.creatorRealName || post.creatorName : undefined,
@@ -1503,8 +1600,8 @@ export default function App() {
     );
 
     const isNonAnonTask = !post.isCreatorAnonymous;
-    const initialRevealed = isFemaleDormTask || isNonAnonTask;
-    const initialNoticeText = isFemaleDormTask
+    const initialRevealed = isSexRestricted || isNonAnonTask;
+    const initialNoticeText = isSexRestricted
       ? '［接單通知］我已實名申請接單，請雙方確認資料後點擊確認接單！'
       : isNonAnonTask
         ? '［接單通知］我已申請接單，請發布者點擊我的個人檔案與評價審核確認！'
@@ -1531,6 +1628,7 @@ export default function App() {
             : undefined,
       taskExpireAt: post.expireAtMs,
       isFemaleDormOnly: isFemaleDormTask,
+      sexRestriction: effSex,
       creatorUid: post.creatorId,
       creatorName: post.creatorName,
       creatorRealName: initialRevealed ? post.creatorRealName || post.creatorName : undefined,
@@ -1943,6 +2041,55 @@ export default function App() {
     );
   };
 
+  // Biological Sex Change Request (submitted from ProfileView -> AdminReviewModal)
+  const handleRequestSexChange = async (requestedSex: BiologicalSex, reason: string) => {
+    const cleanReason = reason.trim().slice(0, 800);
+    const description = `[申請變更為:${requestedSex}] ${cleanReason}`;
+    const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        await addDoc(collection(db, 'reports'), {
+          taskId: 'profile_sex_change',
+          taskTitle: '生理性別鎖定異動申請',
+          reporterUid: firebaseUser.uid,
+          reporterEmail: (firebaseUser.email || currentUser.nccuEmail).slice(0, 128),
+          reportedUid: firebaseUser.uid,
+          reportedName: myNick,
+          reasonCategory: 'sex_change_request',
+          description,
+          status: 'pending_review',
+          createdAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, 'reports');
+        return;
+      }
+    } else {
+      const localReq: ReportItem = {
+        id: `rep_${Date.now()}`,
+        taskId: 'profile_sex_change',
+        taskTitle: '生理性別鎖定異動申請',
+        reporterId: currentUser.id,
+        reporterEmail: currentUser.nccuEmail,
+        reportedUserId: currentUser.id,
+        reportedUserName: myNick,
+        reasonCategory: 'sex_change_request',
+        description,
+        status: 'pending_review',
+        createdAt: new Date().toLocaleDateString('zh-TW'),
+        createdAtMs: Date.now(),
+      };
+      setLocalReports((prev) => [localReq, ...prev]);
+    }
+
+    showToast(
+      lang === 'zh'
+        ? '✅ 已送出生理性別異動申請，管理員審核後將為您更新。'
+        : '✅ Biological sex change request submitted for admin review.'
+    );
+  };
+
   // Admin Console Decision Handler
   const handleAdminDecideReport = async (
     report: ReportItem,
@@ -1951,6 +2098,12 @@ export default function App() {
     adminNote: string
   ) => {
     if (!isAdminUser) return;
+
+    const isSexChangeReq = report.reasonCategory === 'sex_change_request';
+    const requestedSexMatch = report.description.match(/\[申請變更為:(male|female)\]/);
+    const parsedTargetSex: BiologicalSex | null = requestedSexMatch
+      ? (requestedSexMatch[1] as BiologicalSex)
+      : null;
 
     if (isFirebaseVerified && firebaseUser) {
       try {
@@ -1963,6 +2116,35 @@ export default function App() {
         });
 
         if (
+          isSexChangeReq &&
+          decision === 'confirmed_violation' &&
+          parsedTargetSex &&
+          report.reportedUserId &&
+          /^[a-zA-Z0-9_\-]+$/.test(report.reportedUserId)
+        ) {
+          await updateDoc(doc(db, 'users', report.reportedUserId), {
+            biologicalSex: parsedTargetSex,
+            updatedAt: serverTimestamp(),
+          }).catch(() => undefined);
+
+          const pubRef = doc(db, 'public_profiles', report.reportedUserId);
+          const pubSnap = await getDoc(pubRef).catch(() => null);
+          if (pubSnap && pubSnap.exists()) {
+            await updateDoc(pubRef, {
+              biologicalSex: parsedTargetSex,
+              updatedAt: serverTimestamp(),
+            }).catch(() => undefined);
+          }
+
+          if (report.reportedUserId === currentUser.id) {
+            setCurrentUser((prev) => ({
+              ...prev,
+              biologicalSex: parsedTargetSex,
+              gender: parsedTargetSex,
+            }));
+          }
+        } else if (
+          !isSexChangeReq &&
           decision === 'confirmed_violation' &&
           report.reportedUserId &&
           /^[a-zA-Z0-9_\-]+$/.test(report.reportedUserId)
@@ -2009,6 +2191,28 @@ export default function App() {
             : r
         )
       );
+      if (isSexChangeReq && decision === 'confirmed_violation' && parsedTargetSex) {
+        if (report.reportedUserId === currentUser.id) {
+          setCurrentUser((prev) => ({
+            ...prev,
+            biologicalSex: parsedTargetSex,
+            gender: parsedTargetSex,
+          }));
+        }
+      }
+    }
+
+    if (isSexChangeReq) {
+      showToast(
+        decision === 'confirmed_violation'
+          ? lang === 'zh'
+            ? '✅ 已核准生理性別變更申請並更新該帳號資料。'
+            : '✅ Biological sex change approved.'
+          : lang === 'zh'
+            ? '✅ 已駁回該筆生理性別變更申請。'
+            : '✅ Biological sex change request rejected.'
+      );
+      return;
     }
 
     showToast(
@@ -2303,13 +2507,18 @@ export default function App() {
 
   const myPosts = posts.filter((p) => p.creatorId === currentUser.id);
 
-  // Flash / Urgent active count (respects female-dorm isolation)
+  // Flash / Urgent active count (respects bidirectional sex isolation)
   const flashCount = posts.filter((p) => {
-    const isFemaleDormTask = Boolean(
-      p.isFemaleDormOnly || isFemaleDormLocationName(p.locationName)
-    );
-    if (isFemaleDormTask && currentUser.biologicalSex !== 'female' && p.creatorId !== currentUser.id) {
-      return false;
+    const effSex: SexRestriction =
+      p.sexRestriction ??
+      (p.isFemaleDormOnly || isFemaleDormLocationName(p.locationName)
+        ? 'female'
+        : isMaleDormLocationName(p.locationName)
+          ? 'male'
+          : 'none');
+    if (p.creatorId !== currentUser.id) {
+      if (effSex === 'female' && currentUser.biologicalSex !== 'female') return false;
+      if (effSex === 'male' && currentUser.biologicalSex !== 'male') return false;
     }
     const isDelisted =
       p.status === 'expired' ||
@@ -2375,6 +2584,7 @@ export default function App() {
             };
             setCurrentUser(nextUser);
             setIsOnboarded(true);
+            setShowPwaGuide(true);
             void syncUserToFirestore(nextUser);
             showToast(
               lang === 'zh'
@@ -2387,6 +2597,7 @@ export default function App() {
               ? () => {
                   setCurrentUser(DEMO_USERS[0]);
                   setIsOnboarded(true);
+                  setShowPwaGuide(true);
                   showToast(
                     lang === 'zh'
                       ? '⚡ 已以測試帳號（政大巧芸）快速登入'
@@ -2404,6 +2615,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900">
+      <OfflineIndicator lang={lang} />
+
       {/* Toast notification banner */}
       {toastMessage && (
         <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 text-xs flex items-center gap-2 max-w-sm w-full mx-4 animate-in fade-in slide-in-from-bottom-2 duration-150">
@@ -2488,6 +2701,8 @@ export default function App() {
             pendingReportsCount={pendingReportsCount}
             onOpenAdminReview={() => setIsAdminModalOpen(true)}
             onUpdateProfile={handleUpdateProfile}
+            onRequestSexChange={handleRequestSexChange}
+            onOpenPwaGuide={() => setShowPwaGuide(true)}
             onAddTutorSkill={handleAddTutorSkill}
             onRemoveTutorSkill={handleRemoveTutorSkill}
             onAddFollowedTag={handleAddFollowedTag}
@@ -2694,6 +2909,14 @@ export default function App() {
         currentUser={currentUser}
         onVerifiedSuccess={handleTranscriptVerifiedSuccess}
       />
+
+      {/* Post-Onboarding & Profile PWA Install Guide Modal */}
+      {showPwaGuide && (
+        <PwaInstallGuideModal
+          lang={lang}
+          onDismiss={() => setShowPwaGuide(false)}
+        />
+      )}
     </div>
   );
 }

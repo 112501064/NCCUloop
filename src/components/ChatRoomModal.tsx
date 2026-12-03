@@ -17,6 +17,7 @@ import {
   ReviewItem,
   PaymentDirection,
   Language,
+  SexRestriction,
 } from '../types';
 import { I18N } from '../data/i18n';
 import {
@@ -25,7 +26,7 @@ import {
   localizeChatMessageText,
   localizeTimeString,
 } from '../utils/formatters';
-import { isFemaleDormLocationName } from '../utils/lbs';
+import { isFemaleDormLocationName, isMaleDormLocationName } from '../utils/lbs';
 import { useAutoTranslateText, useAutoTranslateLocation } from '../hooks/useAutoTranslate';
 import {
   X,
@@ -44,6 +45,7 @@ import {
   Siren,
   XCircle,
   IdCard,
+  CalendarPlus,
 } from 'lucide-react';
 
 interface ChatRoomModalProps {
@@ -71,6 +73,50 @@ interface ChatRoomModalProps {
 
 const REVIEW_QUICK_TAGS_ZH = ['準時面交', '回覆迅速', '親切友善', '守信用', '說明清楚'];
 const REVIEW_QUICK_TAGS_EN = ['Punctual', 'Fast Reply', 'Friendly', 'Reliable', 'Clear Info'];
+
+function formatGCalUtc(ms: number): string {
+  return new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function buildGoogleCalendarUrl(
+  order: OrderItem,
+  lang: Language,
+  isFreeOrder: boolean,
+  paymentLabel: string
+): string {
+  const now = Date.now();
+  let startMs = now;
+  let endMs = now + 30 * 60000;
+  if (order.taskExpireAt && order.taskExpireAt > now) {
+    endMs = order.taskExpireAt;
+    startMs = Math.max(now, order.taskExpireAt - 30 * 60000);
+    if (endMs <= startMs) {
+      endMs = startMs + 30 * 60000;
+    }
+  }
+  const dates = `${formatGCalUtc(startMs)}/${formatGCalUtc(endMs)}`;
+  const text = `[NCCU Loop] ${order.taskTitle}`;
+  const location = `國立政治大學 ${order.taskLocation}`;
+  const priceText = isFreeOrder
+    ? lang === 'zh'
+      ? '0 元免費互助'
+      : 'Free Mutual Aid'
+    : `NT$ ${order.taskPrice} (${paymentLabel})`;
+  const currentHref = typeof window !== 'undefined' ? window.location.href : '';
+  const details =
+    lang === 'zh'
+      ? `政大圈圈 NCCU Loop 校園任務行程\n任務項目：${order.taskTitle}\n金額／付款方式：${priceText}\n平台連結：${currentHref}`
+      : `NCCU Loop Campus Task\nTask: ${order.taskTitle}\nPayment: ${priceText}\nLink: ${currentHref}`;
+
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text,
+    dates,
+    location,
+    details,
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
 
 const ChatMessageBubble: React.FC<{
   msg: OrderMessage;
@@ -152,13 +198,18 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const isCreator = currentUser.id === order.creatorUid;
-  const isFemaleDormOrder = Boolean(
-    order.isFemaleDormOnly || isFemaleDormLocationName(order.taskLocation)
-  );
+  const effSex: SexRestriction =
+    order.sexRestriction ??
+    (order.isFemaleDormOnly || isFemaleDormLocationName(order.taskLocation)
+      ? 'female'
+      : isMaleDormLocationName(order.taskLocation)
+        ? 'male'
+        : 'none');
+  const isDormRestricted = effSex === 'female' || effSex === 'male';
   const isNonAnonymousTask = !order.creatorAnonymous;
-  // Revealed when non-anonymous task, female-dorm real-ID task, or mutual consent completed
+  // Revealed when non-anonymous task, dorm/sex-restricted real-ID task, or mutual consent completed
   const bothRevealed = Boolean(
-    isFemaleDormOrder ||
+    isDormRestricted ||
       isNonAnonymousTask ||
       (order.revealCreator === true && order.revealAccepter === true)
   );
@@ -407,7 +458,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   };
 
   const handleConsentReveal = async () => {
-    if (isFemaleDormOrder || bothRevealed) return;
+    if (isDormRestricted || bothRevealed) return;
     const myNick = currentUser.nickname || currentUser.name;
     const myReal = currentUser.realName || myNick;
     const patch: Partial<OrderItem> = isCreator
@@ -793,10 +844,10 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   <span className="flex items-center gap-1 text-emerald-700 font-bold">
                     <UserCheck className="w-3.5 h-3.5" />
                     <span>
-                      {isFemaleDormOrder
+                      {isDormRestricted
                         ? lang === 'zh'
-                          ? '女宿實名保護'
-                          : 'Female Dorm Real-ID'
+                          ? '宿區實名保護'
+                          : 'Dorm Real-ID Protected'
                         : t.revealedStatus}
                     </span>
                   </span>
@@ -866,16 +917,33 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               )}
             </div>
           )}
+          {/* One-Click Google Calendar Export when Order is In Progress */}
+          {order.status === 'in_progress' && (
+            <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 text-[11px]">
+              <span className="text-slate-600 font-medium truncate">
+                {lang === 'zh' ? '訂單已成立 · 可一鍵同步行事曆' : 'Confirmed · Sync to your calendar'}
+              </span>
+              <a
+                href={buildGoogleCalendarUrl(order, lang, isFreeOrder, paymentLabel)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              >
+                <CalendarPlus className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{lang === 'zh' ? '📅 加入 Google 行事曆' : '📅 Add to Google Calendar'}</span>
+              </a>
+            </div>
+          )}
         </div>
 
         {/* Clean Message Thread Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/50">
           <div className="text-center my-1">
             <span className="text-[10px] text-slate-400 bg-slate-100 px-3 py-1 rounded-full font-mono">
-              {isFemaleDormOrder
+              {isDormRestricted
                 ? lang === 'zh'
-                  ? '女宿實名專屬聊天室 · 保障住宿安全'
-                  : 'Female Dorm Real-ID Protected Chat'
+                  ? '宿區實名專屬聊天室 · 保障住宿安全'
+                  : 'Dorm Real-ID Protected Chat'
                 : bothRevealed
                   ? lang === 'zh'
                     ? '1-on-1 即時聊天室 · 點擊上方「查看檔案」可查閱對方評價'

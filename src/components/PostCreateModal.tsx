@@ -8,9 +8,14 @@ import {
   PaymentDirection,
   TimeOption,
   Language,
+  SexRestriction,
 } from '../types';
 import { I18N } from '../data/i18n';
-import { isFemaleDormLocationName, localizeLocationName } from '../utils/lbs';
+import {
+  isFemaleDormLocationName,
+  isMaleDormLocationName,
+  localizeLocationName,
+} from '../utils/lbs';
 import {
   X,
   MapPin,
@@ -67,16 +72,17 @@ function computePresetDeadline(preset: '30m' | '1h' | '2h' | 'tonight' | 'tomorr
 }
 
 const PRESET_LOCATIONS = [
-  { name: '總圖書館', zone: 'downhill' as CampusZone, lat: 24.9866, lng: 121.5766, isFemaleDorm: false },
-  { name: '商學院', zone: 'downhill' as CampusZone, lat: 24.9866, lng: 121.5754, isFemaleDorm: false },
-  { name: '達賢圖書館', zone: 'downhill' as CampusZone, lat: 24.9849, lng: 121.5727, isFemaleDorm: false },
-  { name: '莊敬外舍', zone: 'dorms' as CampusZone, lat: 24.9888, lng: 121.5722, isFemaleDorm: true },
-  { name: '莊敬一～三舍(女宿)', zone: 'dorms' as CampusZone, lat: 24.9872, lng: 121.5761, isFemaleDorm: true },
-  { name: '自強十舍(女宿區)', zone: 'dorms' as CampusZone, lat: 24.9815, lng: 121.5812, isFemaleDorm: true },
-  { name: '山下校門口', zone: 'downhill' as CampusZone, lat: 24.9877, lng: 121.5759, isFemaleDorm: false },
-  { name: '麥側', zone: 'off_campus' as CampusZone, lat: 24.9881, lng: 121.5772, isFemaleDorm: false },
-  { name: '綜院', zone: 'downhill' as CampusZone, lat: 24.9862, lng: 121.5755, isFemaleDorm: false },
-  { name: '山上綜合大樓', zone: 'uphill' as CampusZone, lat: 24.9825, lng: 121.5795, isFemaleDorm: false },
+  { name: '總圖書館', zone: 'downhill' as CampusZone, lat: 24.9866, lng: 121.5766, isFemaleDorm: false, isMaleDorm: false },
+  { name: '商學院', zone: 'downhill' as CampusZone, lat: 24.9866, lng: 121.5754, isFemaleDorm: false, isMaleDorm: false },
+  { name: '達賢圖書館', zone: 'downhill' as CampusZone, lat: 24.9849, lng: 121.5727, isFemaleDorm: false, isMaleDorm: false },
+  { name: '莊敬外舍', zone: 'dorms' as CampusZone, lat: 24.9888, lng: 121.5722, isFemaleDorm: true, isMaleDorm: false },
+  { name: '莊敬一～三舍(女宿)', zone: 'dorms' as CampusZone, lat: 24.9872, lng: 121.5761, isFemaleDorm: true, isMaleDorm: false },
+  { name: '自強十舍(女宿區)', zone: 'dorms' as CampusZone, lat: 24.9815, lng: 121.5812, isFemaleDorm: true, isMaleDorm: false },
+  { name: '自強一～九舍(男宿)', zone: 'dorms' as CampusZone, lat: 24.9818, lng: 121.5810, isFemaleDorm: false, isMaleDorm: true },
+  { name: '山下校門口', zone: 'downhill' as CampusZone, lat: 24.9877, lng: 121.5759, isFemaleDorm: false, isMaleDorm: false },
+  { name: '麥側', zone: 'off_campus' as CampusZone, lat: 24.9881, lng: 121.5772, isFemaleDorm: false, isMaleDorm: false },
+  { name: '綜院', zone: 'downhill' as CampusZone, lat: 24.9862, lng: 121.5755, isFemaleDorm: false, isMaleDorm: false },
+  { name: '山上綜合大樓', zone: 'uphill' as CampusZone, lat: 24.9825, lng: 121.5795, isFemaleDorm: false, isMaleDorm: false },
 ];
 
 export const PostCreateModal: React.FC<PostCreateModalProps> = ({
@@ -111,7 +117,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     toDatetimeLocalValue(computePresetDeadline('2h'))
   );
   const [isAnonymous, setIsAnonymous] = useState<boolean>(false);
-  const [isFemaleDormOnly, setIsFemaleDormOnly] = useState<boolean>(false);
+  const [sexRestriction, setSexRestriction] = useState<SexRestriction>('none');
   const [isRefining, setIsRefining] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
@@ -151,11 +157,15 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           ? editingPost.expireAtMs
           : Date.now() + (editingPost.remainingMinutes ?? 120) * 60000;
       setDeadlineValue(toDatetimeLocalValue(new Date(expMs)));
-      const fDorm = Boolean(
-        editingPost.isFemaleDormOnly || isFemaleDormLocationName(editingPost.locationName)
-      );
-      setIsFemaleDormOnly(fDorm);
-      setIsAnonymous(fDorm ? false : Boolean(editingPost.isCreatorAnonymous));
+      const initialRestriction: SexRestriction =
+        editingPost.sexRestriction ??
+        (editingPost.isFemaleDormOnly || isFemaleDormLocationName(editingPost.locationName)
+          ? 'female'
+          : isMaleDormLocationName(editingPost.locationName)
+            ? 'male'
+            : 'none');
+      setSexRestriction(initialRestriction);
+      setIsAnonymous(initialRestriction !== 'none' ? false : Boolean(editingPost.isCreatorAnonymous));
     } else {
       setCategory('leftovers');
       setTitle('');
@@ -173,7 +183,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       setPaymentDirection('accepter_pays');
       setTimeOption('2h');
       setDeadlineValue(toDatetimeLocalValue(computePresetDeadline('2h')));
-      setIsFemaleDormOnly(false);
+      setSexRestriction('none');
       setIsAnonymous(false);
     }
   }, [isOpen, editingPost]);
@@ -181,15 +191,15 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   if (!isOpen) return null;
   const t = I18N[lang];
   const isMaleUser = currentUser.biologicalSex === 'male';
+  const isFemaleUser = currentUser.biologicalSex === 'female';
 
   const currentLocName = isCustomLoc
     ? customLocationName.trim() || '政大校園'
     : selectedLocName;
-  const effectiveFemaleDormOnly =
-    !isMaleUser && (isFemaleDormOnly || isFemaleDormLocationName(currentLocName));
 
-  // Enforce mandatory real-name whenever task is female-dorm-only
-  const effectiveAnonymous = effectiveFemaleDormOnly ? false : isAnonymous;
+  // Enforce mandatory real-name ONLY when sexRestriction is female or male (and allow freely resetting to 'none')
+  const hasSexRestriction = sexRestriction !== 'none';
+  const effectiveAnonymous = hasSexRestriction ? false : isAnonymous;
 
   const handleSelectCategory = (newCat: PostCategory) => {
     if (lockCoreFields) return;
@@ -210,10 +220,12 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     setDeadlineValue(toDatetimeLocalValue(computePresetDeadline(preset)));
   };
 
-  const handleToggleFemaleDorm = (checked: boolean) => {
-    if (lockCoreFields || isMaleUser) return;
-    setIsFemaleDormOnly(checked);
-    if (checked) {
+  const handleSelectSexRestriction = (nextVal: SexRestriction) => {
+    if (lockCoreFields) return;
+    if (nextVal === 'female' && isMaleUser) return;
+    if (nextVal === 'male' && isFemaleUser) return;
+    setSexRestriction(nextVal);
+    if (nextVal !== 'none') {
       setIsAnonymous(false);
     }
   };
@@ -316,14 +328,15 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       const payload: Partial<PostItem> = {
         creatorId: currentUser.id,
         creatorName: currentUser.nickname || currentUser.name,
-        creatorRealName: effectiveFemaleDormOnly
+        creatorRealName: hasSexRestriction
           ? currentUser.realName || currentUser.nickname || currentUser.name
           : undefined,
         creatorGender: currentUser.gender,
         creatorTrustScore: currentUser.trustScore,
         isCreatorAnonymous: effectiveAnonymous,
-        isFemaleDormOnly: effectiveFemaleDormOnly,
-        femaleOnlyRecommended: effectiveFemaleDormOnly,
+        isFemaleDormOnly: sexRestriction === 'female',
+        sexRestriction,
+        femaleOnlyRecommended: sexRestriction === 'female',
         category,
         title:
           title.trim() ||
@@ -388,9 +401,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   };
 
   const showQuotaSelector = category === 'leftovers' || category === 'group_buy';
-  const visiblePresetLocations = isMaleUser
-    ? PRESET_LOCATIONS.filter((l) => !l.isFemaleDorm)
-    : PRESET_LOCATIONS;
+  const visiblePresetLocations = PRESET_LOCATIONS.filter((l) => {
+    if (isMaleUser && l.isFemaleDorm) return false;
+    if (isFemaleUser && l.isMaleDorm) return false;
+    return true;
+  });
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
@@ -592,8 +607,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   onClick={() => {
                     setIsCustomLoc(false);
                     setSelectedLocName(loc.name);
-                    if (loc.isFemaleDorm) {
-                      setIsFemaleDormOnly(true);
+                    if (loc.isFemaleDorm && !isMaleUser) {
+                      setSexRestriction('female');
+                      setIsAnonymous(false);
+                    } else if (loc.isMaleDorm && !isFemaleUser) {
+                      setSexRestriction('male');
                       setIsAnonymous(false);
                     }
                   }}
@@ -626,9 +644,13 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 onChange={(e) => {
                   const val = e.target.value;
                   if (isMaleUser && isFemaleDormLocationName(val)) return;
+                  if (isFemaleUser && isMaleDormLocationName(val)) return;
                   setCustomLocationName(val);
-                  if (isFemaleDormLocationName(val)) {
-                    setIsFemaleDormOnly(true);
+                  if (isFemaleDormLocationName(val) && !isMaleUser) {
+                    setSexRestriction('female');
+                    setIsAnonymous(false);
+                  } else if (isMaleDormLocationName(val) && !isFemaleUser) {
+                    setSexRestriction('male');
                     setIsAnonymous(false);
                   }
                 }}
@@ -841,47 +863,90 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             )}
           </fieldset>
 
-          {/* Female Dorm Safety Lock + Anonymous Toggle */}
-          <div className="space-y-2 pt-1 border-t border-slate-100">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-              {lang === 'zh' ? '安全規範與隱私設定' : 'Safety & Privacy'}
+          {/* Bidirectional Sex Restriction (Neutral Styling) + Anonymous Toggle */}
+          <div className="space-y-2.5 pt-1 border-t border-slate-100">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+              {lang === 'zh' ? '安全規範與接單對象設定' : 'Safety & Eligibility Settings'}
             </span>
 
-            {!isMaleUser && (
-              <div className="flex items-center justify-between p-2.5 bg-rose-50/70 border border-rose-200 rounded-xl">
-                <div className="flex items-center gap-2">
-                  <Lock className="w-4 h-4 text-rose-600 shrink-0" />
-                  <div>
-                    <span className="font-bold text-rose-950 block text-xs">
-                      {t.femaleReminder}
-                    </span>
-                    <span className="text-[11px] text-rose-700">
-                      {lang === 'zh'
-                        ? '僅生理女帳號可見與接單，並強制實名（禁止匿名）'
-                        : 'Visible & claimable only by biological females; real-name required'}
-                    </span>
-                  </div>
+            <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl space-y-2">
+              <div className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-slate-700 shrink-0" />
+                <div>
+                  <span className="font-bold text-slate-900 block text-xs">
+                    {t.femaleReminder}
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    {lang === 'zh'
+                      ? '選擇對象限制可即時過濾大廳顯示，編輯時亦可隨時改回「不限」'
+                      : 'Controls campus visibility; can be switched back to Open to All when editing'}
+                  </span>
                 </div>
-                <input
-                  type="checkbox"
-                  disabled={lockCoreFields}
-                  checked={effectiveFemaleDormOnly}
-                  onChange={(e) => handleToggleFemaleDorm(e.target.checked)}
-                  className="accent-rose-600 w-4 h-4 cursor-pointer"
-                />
               </div>
-            )}
 
-            {effectiveFemaleDormOnly && (
-              <div className="p-2.5 bg-rose-100/80 border border-rose-300 rounded-xl text-[11px] text-rose-950 font-semibold flex items-center gap-2">
-                <Lock className="w-3.5 h-3.5 text-rose-700 shrink-0" />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                {(
+                  [
+                    {
+                      id: 'none' as SexRestriction,
+                      zh: '不限（全校開放）',
+                      en: 'Open to All',
+                      disabled: false,
+                    },
+                    {
+                      id: 'female' as SexRestriction,
+                      zh: '限生理女接單（女宿安全規範）',
+                      en: 'Female Only (Dorm Safety)',
+                      disabled: isMaleUser,
+                    },
+                    {
+                      id: 'male' as SexRestriction,
+                      zh: '限生理男接單（男宿安全規範）',
+                      en: 'Male Only (Dorm Safety)',
+                      disabled: isFemaleUser,
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const selected = sexRestriction === opt.id;
+                  const disabled = lockCoreFields || opt.disabled;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => handleSelectSexRestriction(opt.id)}
+                      className={`p-2 rounded-xl border text-[11px] text-left transition-all flex items-center gap-1.5 ${
+                        disabled
+                          ? 'opacity-45 cursor-not-allowed bg-slate-100 border-slate-200 text-slate-400'
+                          : selected
+                            ? 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs cursor-pointer'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 cursor-pointer'
+                      }`}
+                    >
+                      {opt.id !== 'none' && (
+                        <Lock
+                          className={`w-3 h-3 shrink-0 ${
+                            selected ? 'text-emerald-400' : 'text-slate-500'
+                          }`}
+                        />
+                      )}
+                      <span className="leading-snug">{lang === 'zh' ? opt.zh : opt.en}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {hasSexRestriction && (
+              <div className="p-2.5 bg-stone-100 border border-stone-300 rounded-xl text-[11px] text-slate-800 font-semibold flex items-center gap-2">
+                <Lock className="w-3.5 h-3.5 text-slate-700 shrink-0" />
                 <span>{t.femaleLockNotice}</span>
               </div>
             )}
 
             <div
               className={`flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-xl ${
-                effectiveFemaleDormOnly ? 'opacity-50' : ''
+                hasSexRestriction ? 'opacity-50' : ''
               }`}
             >
               <div className="flex items-center gap-2">
@@ -891,10 +956,10 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                     {t.anonymousToggle}
                   </span>
                   <span className="text-[11px] text-slate-500">
-                    {effectiveFemaleDormOnly
+                    {hasSexRestriction
                       ? lang === 'zh'
-                        ? '女宿專屬任務已強制鎖定關閉匿名'
-                        : 'Disabled for female dorm safety tasks'
+                        ? '宿區實名限制任務已強制關閉匿名（改回「不限」即可恢復）'
+                        : 'Disabled for sex-restricted tasks (switch back to Open to All to enable)'
                       : lang === 'zh'
                         ? '卡片將隱藏您的暱稱並顯示「🛡️ 匿名防護中」'
                         : 'Masks your nickname on the lobby card'}
@@ -903,7 +968,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               </div>
               <input
                 type="checkbox"
-                disabled={lockCoreFields || effectiveFemaleDormOnly}
+                disabled={lockCoreFields || hasSexRestriction}
                 checked={effectiveAnonymous}
                 onChange={(e) => setIsAnonymous(e.target.checked)}
                 className="accent-slate-900 w-4 h-4 cursor-pointer disabled:cursor-not-allowed"

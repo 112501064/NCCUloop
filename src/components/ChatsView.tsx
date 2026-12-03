@@ -1,8 +1,8 @@
 import React from 'react';
-import { OrderItem, UserProfile, Language } from '../types';
+import { OrderItem, UserProfile, Language, SexRestriction } from '../types';
 import { I18N } from '../data/i18n';
 import { formatPaymentMethodLabel, formatRemainingMinutes } from '../utils/formatters';
-import { isFemaleDormLocationName } from '../utils/lbs';
+import { isFemaleDormLocationName, isMaleDormLocationName } from '../utils/lbs';
 import {
   useAutoTranslateText,
   useAutoTranslateLocation,
@@ -24,12 +24,17 @@ const OrderListCard: React.FC<{
 }> = ({ order, currentUser, onSelect, lang }) => {
   const t = I18N[lang];
   const isCreator = order.creatorUid === currentUser.id;
-  const isFemaleDormOrder = Boolean(
-    order.isFemaleDormOnly || isFemaleDormLocationName(order.taskLocation)
-  );
+  const effSex: SexRestriction =
+    order.sexRestriction ??
+    (order.isFemaleDormOnly || isFemaleDormLocationName(order.taskLocation)
+      ? 'female'
+      : isMaleDormLocationName(order.taskLocation)
+        ? 'male'
+        : 'none');
+  const isDormRestricted = effSex === 'female' || effSex === 'male';
   const isNonAnonymousTask = !order.creatorAnonymous;
   const bothRevealed = Boolean(
-    isFemaleDormOrder ||
+    isDormRestricted ||
       isNonAnonymousTask ||
       (order.revealCreator === true && order.revealAccepter === true)
   );

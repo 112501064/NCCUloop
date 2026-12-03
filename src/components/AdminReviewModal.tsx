@@ -43,6 +43,8 @@ function getCategoryLabel(cat: DisputeCategory, lang: Language): string {
       return lang === 'zh' ? '金錢糾紛' : 'Payment Dispute';
     case 'impersonation':
       return lang === 'zh' ? '假冒身分' : 'Impersonation';
+    case 'sex_change_request':
+      return lang === 'zh' ? '生理性別異動申請' : 'Biological Sex Change Request';
     default:
       return lang === 'zh' ? '其他爭議' : 'Other';
   }
@@ -354,13 +356,21 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                       }`}
                     >
                       {selectedReport.status === 'confirmed_violation'
-                        ? lang === 'zh'
-                          ? '已確認違規（-10分）'
-                          : 'Confirmed (-10 pts)'
-                        : selectedReport.status === 'dismissed'
+                        ? selectedReport.reasonCategory === 'sex_change_request'
                           ? lang === 'zh'
-                            ? '已駁回檢舉'
-                            : 'Dismissed'
+                            ? '已核准性別異動'
+                            : 'Sex Change Approved'
+                          : lang === 'zh'
+                            ? '已確認違規（-10分）'
+                            : 'Confirmed (-10 pts)'
+                        : selectedReport.status === 'dismissed'
+                          ? selectedReport.reasonCategory === 'sex_change_request'
+                            ? lang === 'zh'
+                              ? '已駁回異動申請'
+                              : 'Request Rejected'
+                            : lang === 'zh'
+                              ? '已駁回檢舉'
+                              : 'Dismissed'
                           : lang === 'zh'
                             ? '待審核 (Pending)'
                             : 'Pending Review'}
@@ -515,7 +525,13 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                       >
                         <XCircle className="w-3.5 h-3.5 text-slate-500" />
                         <span>
-                          {lang === 'zh' ? '駁回檢舉（不扣分）' : 'Dismiss Report'}
+                          {selectedReport.reasonCategory === 'sex_change_request'
+                            ? lang === 'zh'
+                              ? '駁回異動申請'
+                              : 'Reject Request'
+                            : lang === 'zh'
+                              ? '駁回檢舉（不扣分）'
+                              : 'Dismiss Report'}
                         </span>
                       </button>
 
@@ -523,13 +539,21 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                         type="button"
                         disabled={isDeciding}
                         onClick={() => void handleDecision('confirmed_violation')}
-                        className="px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                        className={`px-4 py-2 text-white rounded-xl font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50 ${
+                          selectedReport.reasonCategory === 'sex_change_request'
+                            ? 'bg-emerald-700 hover:bg-emerald-800'
+                            : 'bg-rose-700 hover:bg-rose-800'
+                        }`}
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>
-                          {lang === 'zh'
-                            ? '確認違規（扣 10 分信任指數）'
-                            : 'Confirm Violation (-10 Trust)'}
+                          {selectedReport.reasonCategory === 'sex_change_request'
+                            ? lang === 'zh'
+                              ? '核准變更生理性別'
+                              : 'Approve Sex Change'
+                            : lang === 'zh'
+                              ? '確認違規（扣 10 分信任指數）'
+                              : 'Confirm Violation (-10 Trust)'}
                         </span>
                       </button>
                     </div>

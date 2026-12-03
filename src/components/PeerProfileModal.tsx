@@ -7,10 +7,11 @@ import {
   PublicProfileItem,
   ReviewItem,
   Language,
+  SexRestriction,
 } from '../types';
 import { DEMO_USERS } from '../data/mockData';
 import { localizeReviewTag } from '../utils/formatters';
-import { isFemaleDormLocationName } from '../utils/lbs';
+import { isFemaleDormLocationName, isMaleDormLocationName } from '../utils/lbs';
 import {
   useAutoTranslateText,
   useAutoTranslateArray,
@@ -110,12 +111,17 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
 
   const isCreator = currentUser.id === order.creatorUid;
   const peerUid = isCreator ? order.accepterUid : order.creatorUid;
-  const isFemaleDormOrder = Boolean(
-    order.isFemaleDormOnly || isFemaleDormLocationName(order.taskLocation)
-  );
+  const effSex: SexRestriction =
+    order.sexRestriction ??
+    (order.isFemaleDormOnly || isFemaleDormLocationName(order.taskLocation)
+      ? 'female'
+      : isMaleDormLocationName(order.taskLocation)
+        ? 'male'
+        : 'none');
+  const isDormRestricted = effSex === 'female' || effSex === 'male';
   const isNonAnonymousTask = !order.creatorAnonymous;
   const bothRevealed = Boolean(
-    isFemaleDormOrder ||
+    isDormRestricted ||
       isNonAnonymousTask ||
       (order.revealCreator === true && order.revealAccepter === true)
   );
@@ -144,6 +150,10 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
               biologicalSex: demoPeer.biologicalSex,
               department: demoPeer.department,
               year: demoPeer.year,
+              majorGrade: demoPeer.majorGrade,
+              doubleMajors: demoPeer.doubleMajors,
+              minors: demoPeer.minors,
+              programs: demoPeer.programs,
               dormLocation: demoPeer.dormLocation,
               zone: demoPeer.zone,
               bio: demoPeer.bio,
@@ -192,6 +202,10 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                 : undefined,
             department: String(d.department || '政大學生'),
             year: String(d.year || '在校生'),
+            majorGrade: d.majorGrade ? String(d.majorGrade) : undefined,
+            doubleMajors: Array.isArray(d.doubleMajors) ? d.doubleMajors.map(String) : undefined,
+            minors: Array.isArray(d.minors) ? d.minors.map(String) : undefined,
+            programs: Array.isArray(d.programs) ? d.programs.map(String) : undefined,
             dormLocation: d.dormLocation ? String(d.dormLocation) : undefined,
             bio: d.bio ? String(d.bio) : undefined,
             canTutorSubjects: Array.isArray(d.canTutorSubjects)
@@ -398,9 +412,40 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                         {peerDisplayName}
                       </h4>
                       <p className="text-[11px] text-slate-600 truncate">
-                        {displayDept}
-                        {displayYear ? ` · ${displayYear}` : ''}
+                        {peerProfile?.majorGrade
+                          ? peerProfile.majorGrade
+                          : `${displayDept}${displayYear ? ` · ${displayYear}` : ''}`}
                       </p>
+                      {(peerProfile?.doubleMajors?.length ||
+                        peerProfile?.minors?.length ||
+                        peerProfile?.programs?.length) ? (
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {(peerProfile.doubleMajors || []).map((dm, idx) => (
+                            <span
+                              key={`dm-${idx}`}
+                              className="px-1.5 py-0.5 rounded bg-white border border-emerald-200 text-[10px] text-slate-700 font-medium"
+                            >
+                              {lang === 'zh' ? `雙主修：${dm}` : `2nd: ${dm}`}
+                            </span>
+                          ))}
+                          {(peerProfile.minors || []).map((mn, idx) => (
+                            <span
+                              key={`mn-${idx}`}
+                              className="px-1.5 py-0.5 rounded bg-white border border-emerald-200 text-[10px] text-slate-700 font-medium"
+                            >
+                              {lang === 'zh' ? `輔系：${mn}` : `Minor: ${mn}`}
+                            </span>
+                          ))}
+                          {(peerProfile.programs || []).map((pg, idx) => (
+                            <span
+                              key={`pg-${idx}`}
+                              className="px-1.5 py-0.5 rounded bg-white border border-emerald-200 text-[10px] text-slate-700 font-medium"
+                            >
+                              {pg}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 

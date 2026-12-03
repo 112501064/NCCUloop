@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { PostItem, OrderItem, UserProfile, Language } from '../types';
+import { PostItem, OrderItem, UserProfile, Language, SexRestriction } from '../types';
 import {
   calculateHaversineDistanceMeters,
   formatDistance,
   isFemaleDormLocationName,
+  isMaleDormLocationName,
 } from '../utils/lbs';
 import {
   formatPaymentMethodLabel,
@@ -86,10 +87,17 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const isEmergency = post.category === 'emergency';
   const isLeftovers = post.category === 'leftovers';
   const isGroupBuy = post.category === 'group_buy';
-  const isFemaleDormTask = Boolean(
-    post.isFemaleDormOnly || isFemaleDormLocationName(post.locationName)
-  );
-  const isBlockedBySex = isFemaleDormTask && currentUser.biologicalSex !== 'female';
+  const effSex: SexRestriction =
+    post.sexRestriction ??
+    (post.isFemaleDormOnly || isFemaleDormLocationName(post.locationName)
+      ? 'female'
+      : isMaleDormLocationName(post.locationName)
+        ? 'male'
+        : 'none');
+  const isSexRestricted = effSex === 'female' || effSex === 'male';
+  const isBlockedBySex =
+    (effSex === 'female' && currentUser.biologicalSex !== 'female') ||
+    (effSex === 'male' && currentUser.biologicalSex !== 'male');
 
   // STRICT QUOTA GUARD: Only leftovers & group_buy show quota blocks (NEVER emergency SOS!)
   const showQuotaPanel =
@@ -168,13 +176,21 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               {isEmergency && <Siren className="w-3 h-3" />}
               <span>{categoryBadgeLabel}</span>
             </span>
-            {isFemaleDormTask && (
-              <span className="text-[10px] bg-rose-500/25 text-rose-100 border border-rose-300/40 px-2 py-0.5 rounded font-semibold flex items-center gap-1">
+            {isSexRestricted && (
+              <span className="text-[10px] bg-slate-800 text-slate-100 border border-slate-600 px-2 py-0.5 rounded font-semibold flex items-center gap-1">
                 <Lock className="w-2.5 h-2.5" />
-                <span>{lang === 'zh' ? '女宿實名專屬' : 'Female Dorm · Real-ID'}</span>
+                <span>
+                  {effSex === 'female'
+                    ? lang === 'zh'
+                      ? '限生理女 · 實名專屬'
+                      : 'Bio Female · Real-ID'
+                    : lang === 'zh'
+                      ? '限生理男 · 實名專屬'
+                      : 'Bio Male · Real-ID'}
+                </span>
               </span>
             )}
-            {post.isCreatorAnonymous === true && !isFemaleDormTask && (
+            {post.isCreatorAnonymous === true && !isSexRestricted && (
               <span className="text-[10px] bg-slate-800 text-slate-200 border border-slate-700 px-2 py-0.5 rounded font-semibold">
                 {lang === 'zh' ? '🛡️ 匿名防護中' : '🛡️ Anonymous'}
               </span>
@@ -209,7 +225,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-bold text-slate-900 text-sm">
-                {isFemaleDormTask
+                {isSexRestricted
                   ? post.creatorRealName
                     ? `${post.creatorName}（${post.creatorRealName}）`
                     : post.creatorName
@@ -219,7 +235,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       : 'Anonymous Member'
                     : post.creatorName}
               </span>
-              {post.isCreatorAnonymous === true && !isFemaleDormTask && (
+              {post.isCreatorAnonymous === true && !isSexRestricted && (
                 <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold border border-slate-200">
                   {lang === 'zh' ? '🛡️ 匿名防護中' : '🛡️ Anonymous'}
                 </span>
@@ -246,11 +262,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             </div>
           )}
 
-          {/* Female Dorm Safety Policy Banner */}
-          {isFemaleDormTask && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-rose-950 text-xs font-semibold">
-              <Lock className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>{t.femaleLockNotice}</span>
+          {/* Dorm / Biological Sex Safety Policy Banner (Strictly Neutral Styling) */}
+          {isSexRestricted && (
+            <div className="p-3 bg-stone-100 border border-stone-300 rounded-xl flex items-center gap-2 text-slate-800 text-xs font-semibold">
+              <Lock className="w-4 h-4 text-slate-600 shrink-0" />
+              <span>{effSex === 'female' ? t.femaleLockNotice : t.maleLockNotice}</span>
             </div>
           )}
 
@@ -330,9 +346,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             )}
           </div>
 
-          {post.femaleOnlyRecommended && !isFemaleDormTask && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-rose-900 text-xs">
-              <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+          {post.femaleOnlyRecommended && !isSexRestricted && (
+            <div className="p-2.5 bg-stone-100 border border-stone-200 rounded-xl flex items-center gap-2 text-slate-800 text-xs">
+              <ShieldAlert className="w-4 h-4 text-slate-600 shrink-0" />
               <span>
                 {lang === 'zh'
                   ? '提醒標籤：發布者勾選「建議女性接單」。'
@@ -402,8 +418,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 <span>{lang === 'zh' ? '進入專屬 1-on-1 聊天室' : 'Open Order Chat'}</span>
               </button>
             ) : isBlockedBySex ? (
-              <span className="px-3 py-2 bg-rose-100 text-rose-800 font-bold rounded-xl text-[11px]">
-                {lang === 'zh' ? '僅限生理女性接單' : 'Biological Female Only'}
+              <span className="px-3 py-2 bg-stone-200 text-slate-800 border border-stone-300 font-bold rounded-xl text-[11px]">
+                {effSex === 'female'
+                  ? lang === 'zh'
+                    ? '僅限生理女性接單'
+                    : 'Biological Female Only'
+                  : lang === 'zh'
+                    ? '僅限生理男性接單'
+                    : 'Biological Male Only'}
               </span>
             ) : post.status === 'open' && !isSoldOut ? (
               <button

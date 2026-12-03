@@ -12,6 +12,7 @@ export interface CampusLandmark {
   zone: CampusZone;
   coordinates: Coordinates;
   isFemaleDorm?: boolean;
+  isMaleDorm?: boolean;
 }
 
 export const NCCU_LANDMARKS: CampusLandmark[] = [
@@ -61,6 +62,14 @@ export const NCCU_LANDMARKS: CampusLandmark[] = [
     isFemaleDorm: true,
   },
   {
+    id: 'ziqiang_male_dorms',
+    name: '自強一～九舍(男宿)',
+    nameEn: 'Ziqiang Dorms 1-9 (Male)',
+    zone: 'dorms',
+    coordinates: { lat: 24.9818, lng: 121.5810 },
+    isMaleDorm: true,
+  },
+  {
     id: 'main_gate',
     name: '山下校門口',
     nameEn: 'Main Gate',
@@ -92,6 +101,12 @@ export const NCCU_LOCATION_BILINGUAL_MAP: Record<string, string> = {
   '莊敬一～三舍(女宿)': 'Zhuangjing Dorms 1-3 (Female)',
   '自強十舍(女宿區)': 'Ziqiang Dorm 10 (Female Wing)',
   自強十舍女宿區: 'Ziqiang Dorm 10 (Female Wing)',
+  '自強一～九舍(男宿)': 'Ziqiang Dorms 1-9 (Male)',
+  自強五舍: 'Ziqiang Dorm 5 (Male)',
+  自強六舍: 'Ziqiang Dorm 6 (Male)',
+  自強七舍: 'Ziqiang Dorm 7 (Male)',
+  自強八舍: 'Ziqiang Dorm 8 (Male)',
+  自強九舍: 'Ziqiang Dorm 9 (Male)',
   自強舍: 'Ziqiang Dorms',
   '舍區（自強舍群 自五/六/七/十舍）': 'Ziqiang Dorms',
   山下校門口: 'Main Gate',
@@ -153,6 +168,21 @@ export function isFemaleDormLocationName(locationName: string): boolean {
     normalized.includes('莊敬外舍') ||
     normalized.includes('莊敬舍') ||
     normalized.includes('自強十舍')
+  );
+}
+
+export function isMaleDormLocationName(locationName: string): boolean {
+  const normalized = locationName.trim();
+  return (
+    normalized.includes('男宿') ||
+    normalized.includes('自強一') ||
+    normalized.includes('自強二') ||
+    normalized.includes('自強三') ||
+    normalized.includes('自強五') ||
+    normalized.includes('自強六') ||
+    normalized.includes('自強七') ||
+    normalized.includes('自強八') ||
+    normalized.includes('自強九')
   );
 }
 

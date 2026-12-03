@@ -73,9 +73,7 @@ export const APP_CONFIG: AppConfig = {
 
 export const ADMIN_EMAILS: string[] = [
   '112501064@g.nccu.edu.tw',
-  'admin@nccu.edu.tw',
   'admin@g.nccu.edu.tw',
-  'ncculoop.admin@nccu.edu.tw',
 ];
 
 export function isAdminEmail(email?: string | null): boolean {
@@ -86,6 +84,6 @@ export function isAdminEmail(email?: string | null): boolean {
 export function isAllowedNccuEmail(email?: string | null): boolean {
   if (!email) return false;
   const lower = email.trim().toLowerCase();
-  return lower.endsWith('@g.nccu.edu.tw') || lower.endsWith('@nccu.edu.tw');
+  return lower.endsWith('@g.nccu.edu.tw');
 }
 

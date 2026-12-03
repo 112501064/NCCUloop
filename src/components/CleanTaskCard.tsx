@@ -1,9 +1,10 @@
 import React from 'react';
-import { PostItem, UserProfile, Language } from '../types';
+import { PostItem, UserProfile, Language, SexRestriction } from '../types';
 import {
   calculateHaversineDistanceMeters,
   formatDistance,
   isFemaleDormLocationName,
+  isMaleDormLocationName,
 } from '../utils/lbs';
 import { formatRemainingMinutes } from '../utils/formatters';
 import {
@@ -90,9 +91,14 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
     (post.category === 'leftovers' || post.category === 'group_buy') &&
     post.remainingQuota !== undefined;
 
-  const isFemaleDormTask = Boolean(
-    post.isFemaleDormOnly || isFemaleDormLocationName(post.locationName)
-  );
+  const effSex: SexRestriction =
+    post.sexRestriction ??
+    (post.isFemaleDormOnly || isFemaleDormLocationName(post.locationName)
+      ? 'female'
+      : isMaleDormLocationName(post.locationName)
+        ? 'male'
+        : 'none');
+  const isSexRestricted = effSex === 'female' || effSex === 'male';
 
   const displayTime =
     post.remainingMinutes !== undefined
@@ -140,14 +146,22 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
             </span>
           )}
 
-          {isFemaleDormTask && (
-            <span className="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-800 font-bold text-[10px] border border-rose-200 inline-flex items-center gap-1">
-              <Lock className="w-2.5 h-2.5" />
-              <span>{lang === 'zh' ? '女宿實名專屬' : 'Female Dorm · Real-ID'}</span>
+          {isSexRestricted && (
+            <span className="px-2 py-0.5 rounded-lg bg-stone-100 text-slate-800 font-bold text-[10px] border border-stone-300 inline-flex items-center gap-1">
+              <Lock className="w-2.5 h-2.5 text-slate-600" />
+              <span>
+                {effSex === 'female'
+                  ? lang === 'zh'
+                    ? '限生理女 · 實名'
+                    : 'Bio Female · Real-ID'
+                  : lang === 'zh'
+                    ? '限生理男 · 實名'
+                    : 'Bio Male · Real-ID'}
+              </span>
             </span>
           )}
 
-          {post.isCreatorAnonymous === true && !isFemaleDormTask ? (
+          {post.isCreatorAnonymous === true && !isSexRestricted ? (
             <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-semibold text-[10px] border border-slate-200">
               {lang === 'zh' ? '🛡️ 匿名防護中' : '🛡️ Anonymous'}
             </span>
@@ -155,7 +169,7 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
             <span className="px-2 py-0.5 rounded-lg bg-slate-50 text-slate-700 font-medium text-[11px] border border-slate-200/80 inline-flex items-center gap-1 max-w-[115px] truncate">
               <User className="w-3 h-3 text-slate-400 shrink-0" />
               <span className="truncate">
-                {isFemaleDormTask && post.creatorRealName
+                {isSexRestricted && post.creatorRealName
                   ? `${post.creatorName}（${post.creatorRealName}）`
                   : post.creatorName}
               </span>

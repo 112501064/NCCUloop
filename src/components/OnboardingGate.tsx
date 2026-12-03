@@ -12,6 +12,10 @@ import {
   ShieldCheck,
   AlertCircle,
   Loader2,
+  Lock,
+  Plus,
+  X,
+  GraduationCap,
 } from 'lucide-react';
 
 interface OnboardingGateProps {
@@ -24,6 +28,16 @@ interface OnboardingGateProps {
 const isDemoEnabled =
   import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO === 'true';
 
+const MAJOR_GRADE_PRESETS = [
+  '資管一', '資管二', '資管三', '資管四',
+  '法律一', '法律二', '法律三', '法律四',
+  '企管一', '企管二', '企管三', '企管四',
+  '國貿三', '經濟三', '財管二', '資科三',
+  '外交二', '新聞三', '英文二', '碩一', '碩二',
+];
+
+const PROGRAM_SUGGESTIONS = ['金融科技學程', '創意實驗室', '人工智慧微學程', '大數據分析學程'];
+
 export const OnboardingGate: React.FC<OnboardingGateProps> = ({
   onComplete,
   onQuickDemoLogin,
@@ -32,16 +46,23 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
 }) => {
   const [step, setStep] = useState<number>(1);
 
-  // Step 1: Firebase Google Authentication (@g.nccu.edu.tw or @nccu.edu.tw)
+  // Step 1: Firebase Google Authentication (Strictly @g.nccu.edu.tw ONLY)
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string>('');
   const [verifiedUid, setVerifiedUid] = useState<string>('');
   const [verifiedEmail, setVerifiedEmail] = useState<string>('');
   const [verifiedAvatar, setVerifiedAvatar] = useState<string>('');
 
-  // Step 2: Basic Profile (Nickname + Real Name + Required Biological Sex)
+  // Step 2: Profile + Academic Background + Immutable Biological Sex Lock
   const [nickname, setNickname] = useState<string>('');
   const [realName, setRealName] = useState<string>('');
+  const [majorGrade, setMajorGrade] = useState<string>('');
+  const [doubleMajors, setDoubleMajors] = useState<string[]>([]);
+  const [doubleMajorInput, setDoubleMajorInput] = useState<string>('');
+  const [minors, setMinors] = useState<string[]>([]);
+  const [minorInput, setMinorInput] = useState<string>('');
+  const [programs, setPrograms] = useState<string[]>([]);
+  const [programInput, setProgramInput] = useState<string>('');
   const [selectedZone, setSelectedZone] = useState<CampusZone>('downhill');
   const [biologicalSex, setBiologicalSex] = useState<BiologicalSex | null>(null);
 
@@ -61,8 +82,8 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
         await signOut(auth);
         setAuthError(
           lang === 'zh'
-            ? '僅限政大校園信箱 (@g.nccu.edu.tw 或 @nccu.edu.tw) 登入使用'
-            : 'Only @g.nccu.edu.tw or @nccu.edu.tw accounts are allowed.'
+            ? '請使用政大 Google 教育帳號 @g.nccu.edu.tw 登入，確保一人一號實名安全。'
+            : 'Only @g.nccu.edu.tw accounts are allowed.'
         );
         return;
       }
@@ -101,14 +122,40 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
     }
   };
 
+  const addChip = (
+    rawValue: string,
+    list: string[],
+    setList: React.Dispatch<React.SetStateAction<string[]>>,
+    setInput: React.Dispatch<React.SetStateAction<string>>,
+    maxCount: number
+  ) => {
+    const clean = rawValue.trim().slice(0, 48);
+    if (!clean || list.includes(clean) || list.length >= maxCount) return;
+    setList([...list, clean]);
+    setInput('');
+  };
+
   const handleVerifyStep2 = () => {
-    if (!nickname.trim() || !realName.trim() || !biologicalSex) return;
+    if (!nickname.trim() || !realName.trim() || !majorGrade.trim() || !biologicalSex) return;
     setStep(3);
   };
 
   const handleFinish = (withPayment: boolean) => {
     const emailPrefix = verifiedEmail.split('@')[0] || 'nccu_member';
     const sex: BiologicalSex = biologicalSex || 'female';
+    const cleanMajorGrade = majorGrade.trim().slice(0, 64);
+
+    // Include any un-submitted text typed into doubleMajor/minor/program inputs cleanly
+    const finalDoubleMajors = doubleMajorInput.trim() && !doubleMajors.includes(doubleMajorInput.trim())
+      ? [...doubleMajors, doubleMajorInput.trim()]
+      : doubleMajors;
+    const finalMinors = minorInput.trim() && !minors.includes(minorInput.trim())
+      ? [...minors, minorInput.trim()]
+      : minors;
+    const finalPrograms = programInput.trim() && !programs.includes(programInput.trim())
+      ? [...programs, programInput.trim()]
+      : programs;
+
     onComplete({
       id: verifiedUid || undefined,
       nccuEmail: verifiedEmail,
@@ -120,6 +167,12 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
       avatar: verifiedAvatar || undefined,
       biologicalSex: sex,
       gender: sex,
+      department: cleanMajorGrade,
+      year: '',
+      majorGrade: cleanMajorGrade,
+      doubleMajors: finalDoubleMajors,
+      minors: finalMinors,
+      programs: finalPrograms,
       zone: selectedZone,
       trustScore: 90,
       helpCount: 0,
@@ -186,8 +239,8 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
       </header>
 
       {/* Center Card Gate */}
-      <main className="w-full max-w-md my-auto py-6">
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 sm:p-8 space-y-6">
+      <main className="w-full max-w-md my-auto py-4">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 sm:p-7 space-y-5">
           <div className="text-center space-y-2">
             <div className="flex justify-center mb-1">
               <NccuLoopLogo size="lg" />
@@ -216,7 +269,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
             ))}
           </div>
 
-          {/* STEP 1: Firebase Google Authentication (@g.nccu.edu.tw or @nccu.edu.tw) */}
+          {/* STEP 1: Firebase Google Authentication (Strictly @g.nccu.edu.tw ONLY) */}
           {step === 1 && (
             <div className="space-y-5 pt-1 animate-in fade-in duration-150">
               <div className="space-y-1">
@@ -228,8 +281,8 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                 </h2>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
                   {lang === 'zh'
-                    ? '請使用 @g.nccu.edu.tw 或 @nccu.edu.tw 帳號登入，確保校園安全互助環境。'
-                    : 'Please sign in with your @g.nccu.edu.tw or @nccu.edu.tw account.'}
+                    ? '請使用政大 Google 教育帳號 @g.nccu.edu.tw 登入，確保一人一號實名安全'
+                    : 'Please sign in with your @g.nccu.edu.tw Google Education account to ensure one-account real-name safety.'}
                 </p>
               </div>
 
@@ -237,8 +290,8 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                 <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
                 <span>
                   {lang === 'zh'
-                    ? '支援政大學生 (@g.nccu.edu.tw) 與教職員 (@nccu.edu.tw) 信箱驗證，外部帳號無法進入。'
-                    : 'Supports verified @g.nccu.edu.tw student and @nccu.edu.tw faculty/staff accounts.'}
+                    ? '僅開放 @g.nccu.edu.tw 網域登入，外部與其他網域信箱皆無法進入。'
+                    : 'Restricted strictly to verified @g.nccu.edu.tw accounts.'}
                 </span>
               </div>
 
@@ -274,8 +327,8 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                   <span>
                     {isSigningIn
                       ? lang === 'zh'
-                        ? '正在驗證政大 Google 帳號...'
-                        : 'Verifying NCCU Google Account...'
+                        ? '正在驗證 @g.nccu.edu.tw 帳號...'
+                        : 'Verifying @g.nccu.edu.tw Account...'
                       : lang === 'zh'
                         ? '使用政大 Google 帳號登入 (Sign in with NCCU)'
                         : 'Sign in with NCCU Google Account'}
@@ -292,7 +345,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
             </div>
           )}
 
-          {/* STEP 2: Basic Profile Setup (Nickname + Real Name + Required Biological Sex) */}
+          {/* STEP 2: Profile + Academic Background + Immutable Biological Sex */}
           {step === 2 && (
             <div className="space-y-4 pt-1 animate-in fade-in duration-150">
               <div className="space-y-1">
@@ -300,7 +353,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                   STEP 2 / 3
                 </span>
                 <h2 className="text-base font-bold text-slate-900">
-                  {lang === 'zh' ? '建立個人檔案' : 'Create Profile'}
+                  {lang === 'zh' ? '建立個人與學籍檔案' : 'Create Profile & Academic Info'}
                 </h2>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-mono font-semibold text-emerald-800">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -339,24 +392,228 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
               </div>
               <p className="text-[10px] text-slate-400 -mt-2">
                 {lang === 'zh'
-                  ? '平時大廳與個人主頁僅顯示「暱稱」；唯有雙方同意解除匿名或女宿實名任務時，才顯示「暱稱（本名）」。'
-                  : 'Only your nickname is shown publicly unless both parties consent or for female-dorm safety tasks.'}
+                  ? '平時大廳與個人主頁僅顯示「暱稱」；唯有雙方同意解除匿名或宿區實名任務時，才顯示「暱稱（本名）」。'
+                  : 'Only your nickname is shown publicly unless both consent or for dorm real-ID tasks.'}
               </p>
 
-              {/* Required Biological Sex */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-700">
-                    {lang === 'zh' ? '生理性別 (必填 · 用於宿舍安全防護)' : 'Biological Sex (Required)'}
+              {/* Academic Background Section */}
+              <div className="p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <GraduationCap className="w-4 h-4 text-emerald-700" />
+                  <span>{lang === 'zh' ? '學籍背景設定' : 'Academic Background'}</span>
+                </div>
+
+                {/* 1. Required Major + Grade (Dropdown preset + manual input) */}
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold text-slate-700">
+                    {lang === 'zh' ? '主修系級 (必填 · 支援選擇或手動輸入)' : 'Major & Grade (Required)'}
                   </label>
-                  <span className="text-[10px] text-rose-600 font-semibold">
-                    {lang === 'zh' ? '女宿任務隔離依據' : 'For dorm safety'}
-                  </span>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={majorGrade}
+                      onChange={(e) => setMajorGrade(e.target.value)}
+                      placeholder={lang === 'zh' ? '例：資管三、法律二、交換生' : 'e.g. MIS Junior'}
+                      className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    />
+                    <select
+                      aria-label={lang === 'zh' ? '快速選擇主修系級' : 'Quick select major & grade'}
+                      value={MAJOR_GRADE_PRESETS.includes(majorGrade) ? majorGrade : ''}
+                      onChange={(e) => {
+                        if (e.target.value) setMajorGrade(e.target.value);
+                      }}
+                      className="bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
+                    >
+                      <option value="">{lang === 'zh' ? '快速選擇' : 'Presets'}</option>
+                      {MAJOR_GRADE_PRESETS.map((preset) => (
+                        <option key={preset} value={preset}>
+                          {preset}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* 2. Double Major (Optional multi-tag manual input) */}
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    {lang === 'zh' ? '雙主修 (選填 · 可手動新增多個)' : 'Double Major (Optional)'}
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={doubleMajorInput}
+                      onChange={(e) => setDoubleMajorInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addChip(doubleMajorInput, doubleMajors, setDoubleMajors, setDoubleMajorInput, 10);
+                        }
+                      }}
+                      placeholder={lang === 'zh' ? '自由輸入雙主修系所（如：法律系）' : 'e.g. Law'}
+                      className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        addChip(doubleMajorInput, doubleMajors, setDoubleMajors, setDoubleMajorInput, 10)
+                      }
+                      disabled={!doubleMajorInput.trim()}
+                      className="px-2.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>{lang === 'zh' ? '加入' : 'Add'}</span>
+                    </button>
+                  </div>
+                  {doubleMajors.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {doubleMajors.map((item) => (
+                        <span
+                          key={item}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-800 text-[11px] font-medium"
+                        >
+                          <span>{item}</span>
+                          <button
+                            type="button"
+                            onClick={() => setDoubleMajors(doubleMajors.filter((x) => x !== item))}
+                            className="text-slate-400 hover:text-slate-800 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Minor (Optional manual input) */}
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    {lang === 'zh' ? '輔系 (選填 · 支援自由輸入)' : 'Minor (Optional)'}
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={minorInput}
+                      onChange={(e) => setMinorInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addChip(minorInput, minors, setMinors, setMinorInput, 10);
+                        }
+                      }}
+                      placeholder={lang === 'zh' ? '自由輸入輔系名稱（如：日文系）' : 'e.g. Japanese'}
+                      className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => addChip(minorInput, minors, setMinors, setMinorInput, 10)}
+                      disabled={!minorInput.trim()}
+                      className="px-2.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>{lang === 'zh' ? '加入' : 'Add'}</span>
+                    </button>
+                  </div>
+                  {minors.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {minors.map((item) => (
+                        <span
+                          key={item}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-800 text-[11px] font-medium"
+                        >
+                          <span>{item}</span>
+                          <button
+                            type="button"
+                            onClick={() => setMinors(minors.filter((x) => x !== item))}
+                            className="text-slate-400 hover:text-slate-800 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 4. Academic Programs / Micro-programs (Optional multi-tag) */}
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    {lang === 'zh' ? '學分學程 / 微學程 (選填 · 可新增多個標籤)' : 'Credit / Micro-Programs (Optional)'}
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={programInput}
+                      onChange={(e) => setProgramInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addChip(programInput, programs, setPrograms, setProgramInput, 15);
+                        }
+                      }}
+                      placeholder={lang === 'zh' ? '例：金融科技學程、創意實驗室' : 'e.g. FinTech Program'}
+                      className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => addChip(programInput, programs, setPrograms, setProgramInput, 15)}
+                      disabled={!programInput.trim()}
+                      className="px-2.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>{lang === 'zh' ? '加入' : 'Add'}</span>
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {PROGRAM_SUGGESTIONS.filter((s) => !programs.includes(s)).map((sug) => (
+                      <button
+                        key={sug}
+                        type="button"
+                        onClick={() => setPrograms([...programs, sug])}
+                        className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-900 hover:border-slate-300 text-[10px] cursor-pointer"
+                      >
+                        + {sug}
+                      </button>
+                    ))}
+                  </div>
+                  {programs.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {programs.map((item) => (
+                        <span
+                          key={item}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-medium"
+                        >
+                          <span>{item}</span>
+                          <button
+                            type="button"
+                            onClick={() => setPrograms(programs.filter((x) => x !== item))}
+                            className="text-emerald-700 hover:text-slate-900 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Required Biological Sex (Neutral styling + Lock notice) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-slate-700 flex items-center gap-1">
+                    <Lock className="w-3.5 h-3.5 text-slate-500" />
+                    <span>
+                      {lang === 'zh' ? '生理性別 (必填 · 送出後鎖定)' : 'Biological Sex (Required · Locked)'}
+                    </span>
+                  </label>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {[
-                    { id: 'female', zh: '生理女', en: 'Female' },
-                    { id: 'male', zh: '生理男', en: 'Male' },
+                    { id: 'female', zh: '生理女', en: 'Biological Female' },
+                    { id: 'male', zh: '生理男', en: 'Biological Male' },
                   ].map((g) => (
                     <button
                       key={g.id}
@@ -372,41 +629,14 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                     </button>
                   ))}
                 </div>
-              </div>
-
-              {/* Language Capsule Buttons */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-700">
-                  {lang === 'zh' ? '系統語言偏好' : 'Language Preference'}
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (lang !== 'zh') onToggleLang();
-                    }}
-                    className={`py-2 px-3 rounded-xl border text-xs font-medium cursor-pointer transition-all ${
-                      lang === 'zh'
-                        ? 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    繁體中文
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (lang !== 'en') onToggleLang();
-                    }}
-                    className={`py-2 px-3 rounded-xl border text-xs font-medium cursor-pointer transition-all ${
-                      lang === 'en'
-                        ? 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    English
-                  </button>
-                </div>
+                <p className="text-[11px] text-slate-600 bg-stone-100 border border-stone-200 rounded-xl px-3 py-2 flex items-center gap-1.5 font-medium">
+                  <Lock className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                  <span>
+                    {lang === 'zh'
+                      ? '為維護宿舍任務安全，送出後將鎖定無法自行更改'
+                      : 'Locked upon submission for dorm safety; cannot be changed by yourself later.'}
+                  </span>
+                </p>
               </div>
 
               {/* Campus Zone Capsules */}
@@ -447,7 +677,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                 </button>
                 <button
                   type="button"
-                  disabled={!nickname.trim() || !realName.trim() || !biologicalSex}
+                  disabled={!nickname.trim() || !realName.trim() || !majorGrade.trim() || !biologicalSex}
                   onClick={handleVerifyStep2}
                   className="flex-1 py-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
                 >
@@ -542,7 +772,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
       <footer className="w-full max-w-4xl flex items-center justify-between py-2 text-[11px] text-slate-400">
         <span>© 2026 {APP_CONFIG.appNameEn} · National Chengchi University</span>
         <div className="flex items-center gap-3">
-          <span>{lang === 'zh' ? '政大校園實名驗證' : 'Verified NCCU Account'}</span>
+          <span>{lang === 'zh' ? '政大 @g.nccu.edu.tw 實名驗證' : 'Verified @g.nccu.edu.tw Account'}</span>
           {isDemoEnabled && onQuickDemoLogin && (
             <button
               type="button"

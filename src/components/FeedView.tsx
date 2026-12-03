@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PostItem, UserProfile, Language, CampusZone } from '../types';
+import { PostItem, UserProfile, Language, CampusZone, SexRestriction } from '../types';
 import { CleanTaskCard } from './CleanTaskCard';
 import {
   calculateHaversineDistanceMeters,
@@ -7,6 +7,7 @@ import {
   formatDistance,
   localizeLocationName,
   isFemaleDormLocationName,
+  isMaleDormLocationName,
   MANUAL_CAMPUS_AREAS,
   Coordinates,
 } from '../utils/lbs';
@@ -113,12 +114,21 @@ export const FeedView: React.FC<FeedViewProps> = ({
       (p.remainingQuota !== undefined && p.remainingQuota <= 0);
     if (isDelisted) return false;
 
-    // STRICT BIOLOGICAL SEX ISOLATION FOR FEMALE DORMS
-    const isFemaleTask = Boolean(
-      p.isFemaleDormOnly || isFemaleDormLocationName(p.locationName)
-    );
-    if (isFemaleTask && currentUser.biologicalSex !== 'female') {
-      return false;
+    // STRICT BIDIRECTIONAL BIOLOGICAL SEX ISOLATION FOR DORM/RESTRICTED TASKS
+    const effSex: SexRestriction =
+      p.sexRestriction ??
+      (p.isFemaleDormOnly || isFemaleDormLocationName(p.locationName)
+        ? 'female'
+        : isMaleDormLocationName(p.locationName)
+          ? 'male'
+          : 'none');
+    if (p.creatorId !== currentUser.id) {
+      if (effSex === 'female' && currentUser.biologicalSex !== 'female') {
+        return false;
+      }
+      if (effSex === 'male' && currentUser.biologicalSex !== 'male') {
+        return false;
+      }
     }
 
     if (mode === 'flash') {
