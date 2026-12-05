@@ -74,6 +74,7 @@ import { FeatureOnboardingModal } from './components/FeatureOnboardingModal';
 import { PwaInstallGuideModal } from './components/PwaInstallGuideModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ContextualFeatureTip } from './components/ContextualFeatureTip';
+import { SplashScreen, SPLASH_SESSION_KEY } from './components/SplashScreen';
 import { CheckCircle2, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
 
 const STORAGE_KEYS = {
@@ -635,6 +636,13 @@ export default function App() {
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState<boolean>(false);
   const [showFeatureTour, setShowFeatureTour] = useState<boolean>(false);
   const [showPwaGuide, setShowPwaGuide] = useState<boolean>(false);
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.sessionStorage.getItem(SPLASH_SESSION_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [firestorePublicProfiles, setFirestorePublicProfiles] = useState<
@@ -669,7 +677,7 @@ export default function App() {
     document.documentElement.classList.toggle('dark', resolvedDarkMode);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', resolvedDarkMode ? '#0B1120' : '#F8FAFC');
+      metaTheme.setAttribute('content', resolvedDarkMode ? '#090D16' : '#F9FAFB');
     }
   }, [resolvedDarkMode]);
 
@@ -4133,23 +4141,18 @@ export default function App() {
       r.status === 'frozen_escrow'
   ).length;
 
-  // Prevent flashing OnboardingGate while checking Firebase Auth session + Firestore profile
-  if (authCheckLoading && !isOnboarded) {
-    return (
-      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col items-center justify-center p-6 text-slate-600 dark:text-slate-300 font-sans gap-3">
-        <Loader2 className="w-7 h-7 animate-spin text-emerald-700 dark:text-emerald-400" />
-        <p className="text-xs font-semibold">
-          {lang === 'zh' ? '政大圈圈帳號驗證與同步中...' : 'Verifying NCCU Loop session...'}
-        </p>
-      </div>
-    );
-  }
-
-  // Mandatory Onboarding Gate
-  if (!isOnboarded) {
-    return (
-      <MotionConfig reducedMotion="user">
-        <div className="relative bg-[#F8FAFC] dark:bg-[#0B1120] min-h-screen">
+  return (
+    <MotionConfig reducedMotion="user">
+      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
+      {authCheckLoading && !isOnboarded ? (
+        <div className="min-h-screen ambient-mesh-bg flex flex-col items-center justify-center p-6 text-slate-600 dark:text-slate-300 font-sans gap-3">
+          <Loader2 className="w-7 h-7 animate-spin text-emerald-700 dark:text-emerald-400" />
+          <p className="text-xs font-semibold">
+            {lang === 'zh' ? '政大圈圈帳號驗證與同步中...' : 'Verifying NCCU Loop session...'}
+          </p>
+        </div>
+      ) : !isOnboarded ? (
+        <div className="relative ambient-mesh-bg min-h-screen">
           {toastMessage && (
             <motion.div
               initial={{ opacity: 0, y: -10, scale: 0.96 }}
@@ -4244,13 +4247,8 @@ export default function App() {
           onToggleLang={handleToggleLang}
         />
         </div>
-      </MotionConfig>
-    );
-  }
-
-  return (
-    <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col font-sans text-slate-900 dark:text-slate-50 transition-colors">
+      ) : (
+      <div className="min-h-screen ambient-mesh-bg flex flex-col font-sans text-slate-900 dark:text-slate-50 transition-colors">
         <OfflineIndicator lang={lang} />
 
         {/* Toast notification banner */}
@@ -4660,6 +4658,7 @@ export default function App() {
           />
         )}
       </div>
+      )}
     </MotionConfig>
   );
 }

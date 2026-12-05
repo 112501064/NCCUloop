@@ -14,7 +14,7 @@ import {
   useAutoTranslateText,
 } from '../hooks/useAutoTranslate';
 import { I18N } from '../data/i18n';
-import { ArrowRight, Crosshair, Loader2, MapPin, X } from 'lucide-react';
+import { ArrowRight, Loader2, MapPin, X } from 'lucide-react';
 import { motion, AnimatePresence, type PanInfo } from 'motion/react';
 import { LIQUID_GLASS_CARD, SPRING_PHYSICS, TACTILE_SPRING } from '../utils/glass';
 
@@ -222,6 +222,9 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'granted' | 'denied'>(
     'idle'
   );
+  const [gpsDenyReason, setGpsDenyReason] = useState<'none' | 'permission_denied' | 'unavailable'>(
+    'none'
+  );
 
   const visiblePosts = useMemo(
     () => posts.filter((p) => matchesMapZone(p, zoneFilter)),
@@ -234,10 +237,12 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   );
 
   const requestGpsLocation = (silent: boolean) => {
-    if (!navigator.geolocation) {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsDenyReason('unavailable');
       setGpsStatus('denied');
       return;
     }
+    setGpsDenyReason('none');
     setGpsStatus('locating');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -246,6 +251,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           lng: pos.coords.longitude,
         };
         setUserGpsCoords(coords);
+        setGpsDenyReason('none');
         setGpsStatus('granted');
         const nearest = findNearestLandmark(coords);
         onUpdateLocationRef.current(
@@ -260,7 +266,10 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           });
         }
       },
-      () => {
+      (err) => {
+        const isPermissionDenied =
+          err?.code === 1 || (typeof err?.PERMISSION_DENIED === 'number' && err.code === err.PERMISSION_DENIED);
+        setGpsDenyReason(isPermissionDenied ? 'permission_denied' : 'unavailable');
         setGpsStatus('denied');
       },
       { enableHighAccuracy: true, timeout: 8000 }
@@ -426,13 +435,12 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   };
 
   const handleRecenterToUser = () => {
+    // Trigger geolocation synchronously within the click handler so iOS Safari displays the OS permission prompt
+    requestGpsLocation(false);
     if (userGpsCoords && mapInstanceRef.current) {
       mapInstanceRef.current.flyTo([userGpsCoords.lat, userGpsCoords.lng], 17, {
         duration: 0.6,
       });
-      requestGpsLocation(false);
-    } else {
-      requestGpsLocation(false);
     }
   };
 
@@ -471,6 +479,31 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
         </span>
       </div>
 
+      {/* Friendly Liquid Glass Location Guidance Banner when Denied / Unavailable */}
+      {gpsStatus === 'denied' && (
+        <div
+          role="status"
+          className={`relative rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs text-slate-700 dark:text-slate-200 overflow-hidden ${LIQUID_GLASS_CARD}`}
+        >
+          <p className="leading-relaxed">
+            {gpsDenyReason === 'unavailable'
+              ? lang === 'zh'
+                ? '📍 暫時無法取得 GPS 定位訊號，目前為您顯示政大校區中心地圖。'
+                : '📍 Unable to read GPS signal right now; showing NCCU campus center.'
+              : lang === 'zh'
+                ? '📍 尚未開啟定位權限，請至手機『設定 > 隱私權 > 定位服務』或瀏覽器網址列左側開啟位置權限，目前為您顯示政大校區中心地圖。'
+                : '📍 Location permission is off. Please enable Location Services in device Settings or browser permissions; showing NCCU campus center.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => requestGpsLocation(false)}
+            className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-900/90 dark:bg-white/15 text-white text-[11px] font-bold shrink-0 cursor-pointer hover:bg-slate-800 dark:hover:bg-white/25 transition-colors"
+          >
+            {lang === 'zh' ? '重新定位' : 'Retry'}
+          </button>
+        </div>
+      )}
+
       {/* Interactive CartoDB Campus Map */}
       <div className="relative w-full h-[calc(100dvh-215px)] min-h-[420px] max-h-[680px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-2xs">
         <div ref={mapContainerRef} className="w-full h-full z-10" />
@@ -491,36 +524,29 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           </span>
         </div>
 
-        {/* GPS Denied Quiet Fallback Hint */}
-        {gpsStatus === 'denied' && !selectedPost && (
-          <div
-            className={`absolute bottom-4 left-3 z-[420] max-w-[230px] rounded-2xl px-3 py-2 text-[11px] text-slate-700 dark:text-slate-200 overflow-hidden ${LIQUID_GLASS_CARD}`}
-          >
-            {lang === 'zh'
-              ? '未取得 GPS 權限，目前顯示政大校區中心視野。'
-              : 'Location access denied; showing NCCU campus center.'}
-          </div>
-        )}
-
-        {/* Bottom-Right Floating "Back to My Location" Button */}
+        {/* Bottom-Right Floating Liquid Glass "Locate Me" Button */}
         <motion.button
           type="button"
           whileTap={{ scale: 0.94 }}
           transition={TACTILE_SPRING}
           onClick={handleRecenterToUser}
-          aria-label={lang === 'zh' ? '回到我的位置' : 'Back to my location'}
-          className={`absolute right-3 z-[440] min-h-[44px] px-3.5 py-2 rounded-2xl text-slate-900 dark:text-slate-50 flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-[bottom] duration-200 overflow-hidden ${LIQUID_GLASS_CARD} ${
+          aria-label={lang === 'zh' ? '定位我的位置' : 'Locate my position'}
+          className={`absolute right-3 z-[440] min-h-[44px] px-4 py-2 rounded-2xl text-slate-900 dark:text-slate-50 flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-[bottom] duration-200 overflow-hidden ${LIQUID_GLASS_CARD} ${
             selectedPost ? 'bottom-[146px]' : 'bottom-4'
           }`}
         >
           {gpsStatus === 'locating' ? (
-            <Loader2 className="w-4 h-4 text-sky-600 dark:text-sky-400 animate-spin" />
+            <>
+              <Loader2 className="w-4 h-4 text-sky-600 dark:text-sky-400 animate-spin" />
+              <span className="whitespace-nowrap">
+                {lang === 'zh' ? '定位中...' : 'Locating...'}
+              </span>
+            </>
           ) : (
-            <Crosshair className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            <span className="whitespace-nowrap">
+              {lang === 'zh' ? '🎯 定位我的位置' : '🎯 Locate Me'}
+            </span>
           )}
-          <span className="whitespace-nowrap">
-            {lang === 'zh' ? '回到我的位置' : 'My Location'}
-          </span>
         </motion.button>
 
         {/* Bottom Draggable Liquid Glass Preview Sheet on Pin Tap */}

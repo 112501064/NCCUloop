@@ -9,52 +9,109 @@ interface ContextualFeatureTipProps {
   onDismiss: (tipKey: TipKey) => void;
 }
 
+interface TipBullet {
+  icon: string;
+  zh: string;
+  en: string;
+}
+
 interface TipCopy {
   titleZh: string;
   titleEn: string;
-  bodyZh: string;
-  bodyEn: string;
+  bullets: TipBullet[];
   containerPositionClass: string;
   pointerClass?: string;
 }
 
 const TIP_CONTENT: Record<TipKey, TipCopy> = {
   map: {
-    titleZh: '📍 政大校園即時地圖',
-    titleEn: '📍 Live NCCU Campus Map',
-    bodyZh:
-      '開啟定位即可查看你身邊（總圖、麥側、山上宿舍）的即時互助任務，點擊地圖標記點可預覽任務詳情。',
-    bodyEn:
-      "Enable location to discover nearby mutual-aid tasks around the Main Library, McDonald's side, and uphill dorms. Tap any map pin to preview details.",
+    titleZh: '📍 地點（校園地圖）',
+    titleEn: '📍 Campus Map',
+    bullets: [
+      {
+        icon: '🛰️',
+        zh: '開啟定位，即時查看政大周邊互助距離',
+        en: 'Enable location to see real-time distances around NCCU',
+      },
+      {
+        icon: '📌',
+        zh: '點擊地圖上的玻璃氣泡，預覽任務詳情',
+        en: 'Tap any glass map pin to preview task details',
+      },
+      {
+        icon: '🔒',
+        zh: '宿舍任務自動依生理性別過濾，安全隱私',
+        en: 'Dorm tasks auto-filter by biological sex for privacy',
+      },
+    ],
     containerPositionClass: 'items-end justify-center pb-24 px-4 sm:pb-28',
   },
   post: {
-    titleZh: '🎡 滑動輪盤快速分類',
-    titleEn: '🎡 Quick Category Wheel',
-    bodyZh:
-      '透過上方滾動輪盤切換 7 大任務類型；若勾選「限生理女／生理男接單」，系統將自動啟用宿舍隔離與實名守護。',
-    bodyEn:
-      'Spin the wheel above to switch across 7 task categories. Enabling biological-sex restrictions automatically activates dorm isolation and verified-identity protection.',
+    titleZh: '＋ 發布任務',
+    titleEn: '+ Post Task',
+    bullets: [
+      {
+        icon: '🎡',
+        zh: '滑動上方輪盤，快速切換 7 大任務分類',
+        en: 'Spin the wheel above to switch 7 task categories',
+      },
+      {
+        icon: '📦',
+        zh: '支援多份數設定，領取後自動扣減名額',
+        en: 'Set multi-portion quotas that deduct automatically',
+      },
+      {
+        icon: '🛡️',
+        zh: '勾選限生理女／生理男接單，自動啟用實名保護',
+        en: 'Sex-restricted tasks auto-enable Real-ID protection',
+      },
+    ],
     containerPositionClass: 'items-start justify-center pt-28 sm:pt-32 px-4',
   },
   chatRoom: {
-    titleZh: '✨ 工具收納在右上角「•••」',
-    titleEn: '✨ Tools Tucked Under "•••"',
-    bodyZh:
-      '查看任務詳情、對方檔案、一鍵加入 Google 行事曆、申請解除匿名與舉報功能，皆整合在右上角選單中。',
-    bodyEn:
-      'View task details, inspect peer profiles, add to Google Calendar, request identity reveal, or submit a report—all inside the top-right menu.',
+    titleZh: '💬 聊天室',
+    titleEn: '💬 Chat Room',
+    bullets: [
+      {
+        icon: '•••',
+        zh: '所有工具（任務內容、對方檔案）皆收在右上角',
+        en: 'Task details and peer profiles live in top-right •••',
+      },
+      {
+        icon: '📅',
+        zh: '一鍵將面交時間與政大地標匯入 Google 行事曆',
+        en: 'Add meetup time & landmark to Phone or Google Calendar',
+      },
+      {
+        icon: '🔓',
+        zh: '日常匿名互動，雙方皆同意才揭露真實身分',
+        en: 'Stay anonymous until both parties agree to reveal IDs',
+      },
+    ],
     containerPositionClass: 'items-start justify-end pt-16 sm:pt-20 px-4',
     pointerClass:
       'absolute -top-2 right-5 w-3.5 h-3.5 rotate-45 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-l border-t border-white/60 dark:border-white/15',
   },
   profile: {
-    titleZh: '🛡️ 你的政大信用名片',
-    titleEn: '🛡️ Your NCCU Trust Card',
-    bodyZh:
-      '點擊上方「信任指數」或「星等」可查看詳細評價紀錄；下方選單可管理歷史任務與聯繫 AI 客服小幫手。',
-    bodyEn:
-      'Tap your Trust Score or Star Rating above to inspect review history. Use the menu below to manage past tasks or reach the AI Support Assistant.',
+    titleZh: '👤 個人主頁',
+    titleEn: '👤 Profile',
+    bullets: [
+      {
+        icon: '⭐',
+        zh: '點擊「信任指數」或「星等」查看歷史評價明細',
+        en: 'Tap Trust Score or Star Rating to view review history',
+      },
+      {
+        icon: '📋',
+        zh: '所有發布與接單紀錄統一收整於「我的任務管理」',
+        en: 'All posted & claimed orders are organized in My Tasks',
+      },
+      {
+        icon: '💬',
+        zh: '遇到問題可隨時透過「意見回饋」聯繫 AI 客服與管理員',
+        en: 'Reach the AI assistant or admins anytime via Feedback',
+      },
+    ],
     containerPositionClass: 'items-start justify-center pt-44 sm:pt-48 px-4',
   },
 };
@@ -77,7 +134,6 @@ export const ContextualFeatureTip: React.FC<ContextualFeatureTipProps> = ({
 
   const copy = tipKey ? TIP_CONTENT[tipKey] : null;
   const title = copy ? (lang === 'zh' ? copy.titleZh : copy.titleEn) : '';
-  const body = copy ? (lang === 'zh' ? copy.bodyZh : copy.bodyEn) : '';
   const buttonLabel = lang === 'zh' ? '知道了' : 'Got it';
 
   return (
@@ -105,13 +161,27 @@ export const ContextualFeatureTip: React.FC<ContextualFeatureTipProps> = ({
           >
             {copy.pointerClass && <span aria-hidden="true" className={copy.pointerClass} />}
 
-            <div className="space-y-2">
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50 tracking-tight text-balance">
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50 tracking-tight text-balance">
                 {title}
               </h3>
-              <p className="text-[13px] text-slate-700 dark:text-slate-300 leading-relaxed">
-                {body}
-              </p>
+
+              <ul className="space-y-2.5">
+                {copy.bullets.map((item, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-start gap-2.5 text-[12.5px] text-slate-700 dark:text-slate-200 leading-snug"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0 w-6 text-center text-[13px] font-bold leading-snug"
+                    >
+                      {item.icon}
+                    </span>
+                    <span className="flex-1">{lang === 'zh' ? item.zh : item.en}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <motion.button

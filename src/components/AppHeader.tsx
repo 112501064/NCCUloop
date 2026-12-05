@@ -23,11 +23,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     <header className={`sticky top-0 z-30 border-b transition-colors ${LIQUID_GLASS_SURFACE}`}>
       <div className="max-w-4xl mx-auto px-4 h-13 flex items-center justify-between gap-4">
         {/* Brand */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <NccuLoopLogo size="sm" className="shrink-0" />
-          <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0">
-            {lang === 'zh' ? '政大圈圈' : APP_CONFIG.appNameEn}
-          </span>
+        <div className="flex items-center min-w-0">
+          <NccuLoopLogo size="sm" layout="row" showWordmark className="shrink-0" />
         </div>
 
         {/* Minimal Right Controls: Notification Bell + Bilingual Toggle */}

@@ -36,7 +36,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col items-center justify-center p-5 overflow-y-auto transition-colors">
+    <div className="fixed inset-0 z-50 ambient-mesh-bg flex flex-col items-center justify-center p-5 overflow-y-auto transition-colors">
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}

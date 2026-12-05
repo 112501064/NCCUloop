@@ -38,6 +38,7 @@ import {
   localizeTimeString,
 } from '../utils/formatters';
 import { isFemaleDormLocationName, isMaleDormLocationName } from '../utils/lbs';
+import { buildGoogleCalendarUrl, downloadOrderIcsFile } from '../utils/calendar';
 import { useAutoTranslateText, useAutoTranslateLocation } from '../hooks/useAutoTranslate';
 import {
   X,
@@ -54,6 +55,7 @@ import {
   XCircle,
   IdCard,
   CalendarPlus,
+  ChevronDown,
   ClipboardList,
   Users,
   ChevronLeft,
@@ -95,50 +97,6 @@ interface ChatRoomModalProps {
 
 const REVIEW_QUICK_TAGS_ZH = ['準時面交', '回覆迅速', '親切友善', '守信用', '說明清楚'];
 const REVIEW_QUICK_TAGS_EN = ['Punctual', 'Fast Reply', 'Friendly', 'Reliable', 'Clear Info'];
-
-function formatGCalUtc(ms: number): string {
-  return new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-}
-
-function buildGoogleCalendarUrl(
-  order: OrderItem,
-  lang: Language,
-  isFreeOrder: boolean,
-  paymentLabel: string
-): string {
-  const now = Date.now();
-  let startMs = now;
-  let endMs = now + 30 * 60000;
-  if (order.taskExpireAt && order.taskExpireAt > now) {
-    endMs = order.taskExpireAt;
-    startMs = Math.max(now, order.taskExpireAt - 30 * 60000);
-    if (endMs <= startMs) {
-      endMs = startMs + 30 * 60000;
-    }
-  }
-  const dates = `${formatGCalUtc(startMs)}/${formatGCalUtc(endMs)}`;
-  const text = `[NCCU Loop] ${order.taskTitle}`;
-  const location = `國立政治大學 ${order.taskLocation}`;
-  const priceText = isFreeOrder
-    ? lang === 'zh'
-      ? '0 元免費互助'
-      : 'Free Mutual Aid'
-    : `NT$ ${order.taskPrice} (${paymentLabel})`;
-  const currentHref = typeof window !== 'undefined' ? window.location.href : '';
-  const details =
-    lang === 'zh'
-      ? `政大圈圈 NCCU Loop 校園任務行程\n任務項目：${order.taskTitle}\n金額／付款方式：${priceText}\n平台連結：${currentHref}`
-      : `NCCU Loop Campus Task\nTask: ${order.taskTitle}\nPayment: ${priceText}\nLink: ${currentHref}`;
-
-  const params = new URLSearchParams({
-    action: 'TEMPLATE',
-    text,
-    dates,
-    location,
-    details,
-  });
-  return `https://calendar.google.com/calendar/render?${params.toString()}`;
-}
 
 const ChatMessageBubble: React.FC<{
   msg: OrderMessage;
@@ -226,6 +184,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const [isSending, setIsSending] = useState<boolean>(false);
   const [isDeclining, setIsDeclining] = useState<boolean>(false);
   const [showMoreSheet, setShowMoreSheet] = useState<boolean>(false);
+  const [showCalendarOptions, setShowCalendarOptions] = useState<boolean>(false);
   const [showNoFaultCancelConfirm, setShowNoFaultCancelConfirm] = useState<boolean>(false);
   const [isNoFaultCancelling, setIsNoFaultCancelling] = useState<boolean>(false);
   const [showTaskInfoModal, setShowTaskInfoModal] = useState<boolean>(false);
@@ -310,8 +269,15 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   }, [isOpen, messages.length, order.id, onMarkOrderRead]);
 
   useEffect(() => {
+    if (!showMoreSheet) {
+      setShowCalendarOptions(false);
+    }
+  }, [showMoreSheet]);
+
+  useEffect(() => {
     if (!isOpen) {
       setShowMoreSheet(false);
+      setShowCalendarOptions(false);
       setShowTaskInfoModal(false);
       setShowNoFaultCancelConfirm(false);
       setShowAdjustDealModal(false);
@@ -1320,16 +1286,66 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                     </button>
                   )}
 
-                  <a
-                    href={buildGoogleCalendarUrl(order, lang, isFreeOrder, paymentLabel)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setShowMoreSheet(false)}
-                    className="w-full min-h-[50px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                  >
-                    <CalendarPlus className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                    <span>{lang === 'zh' ? '📅 加入 Google 行事曆' : '📅 Add to Google Calendar'}</span>
-                  </a>
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowCalendarOptions((prev) => !prev)}
+                      aria-expanded={showCalendarOptions}
+                      className="w-full min-h-[50px] px-5 flex items-center justify-between gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3">
+                        <CalendarPlus className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                        <span>{lang === 'zh' ? '📅 加入行事曆' : '📅 Add to Calendar'}</span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                          showCalendarOptions ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {showCalendarOptions && (
+                      <div className="bg-slate-900/[0.03] dark:bg-white/[0.04] divide-y divide-slate-200/50 dark:divide-white/10 border-t border-slate-200/50 dark:border-white/10">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            downloadOrderIcsFile(order, lang, isFreeOrder, paymentLabel);
+                            setShowCalendarOptions(false);
+                            setShowMoreSheet(false);
+                            onShowToast(
+                              lang === 'zh'
+                                ? '📅 已下載手機行事曆檔（.ics），請點選「加入」匯入行程'
+                                : '📅 Calendar file (.ics) downloaded — tap Add to import.'
+                            );
+                          }}
+                          className="w-full min-h-[48px] pl-12 pr-5 flex items-center gap-2.5 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                        >
+                          <span>
+                            {lang === 'zh'
+                              ? '📱 加入手機本機行事曆（Apple / 內建日曆）'
+                              : '📱 Add to Phone Calendar (Apple / Built-in)'}
+                          </span>
+                        </button>
+
+                        <a
+                          href={buildGoogleCalendarUrl(order, lang, isFreeOrder, paymentLabel)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => {
+                            setShowCalendarOptions(false);
+                            setShowMoreSheet(false);
+                          }}
+                          className="w-full min-h-[48px] pl-12 pr-5 flex items-center gap-2.5 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                        >
+                          <span>
+                            {lang === 'zh'
+                              ? '🌐 加入 Google 行事曆'
+                              : '🌐 Add to Google Calendar'}
+                          </span>
+                        </a>
+                      </div>
+                    )}
+                  </div>
 
                   {canRequestReveal && (
                     <button

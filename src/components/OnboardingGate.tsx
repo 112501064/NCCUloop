@@ -5,6 +5,7 @@ import { auth, db, googleProvider } from '../firebase';
 import { UserProfile, Language, CampusZone, BiologicalSex, SeenTipsMap } from '../types';
 import { APP_CONFIG, isAllowedNccuEmail } from '../config/appConfig';
 import { NccuLoopLogo } from './NccuLoopLogo';
+import { LIQUID_GLASS_CARD } from '../utils/glass';
 import {
   CheckCircle2,
   ArrowRight,
@@ -287,19 +288,16 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-900 text-slate-900 dark:text-slate-50 flex flex-col justify-between items-center p-4 sm:p-6 font-sans relative transition-colors">
+    <div className="min-h-screen ambient-mesh-bg text-slate-900 dark:text-slate-50 flex flex-col justify-between items-center p-4 sm:p-6 font-sans relative transition-colors">
       {/* Top Bar with fixed Bilingual Toggle */}
       <header className="w-full max-w-4xl flex items-center justify-between py-2">
-        <div className="flex items-center gap-3">
-          <NccuLoopLogo size="sm" />
-          <span className="font-bold text-slate-900 dark:text-slate-50 text-sm tracking-tight hidden sm:inline">
-            {lang === 'zh' ? '政大圈圈' : APP_CONFIG.appNameEn}
-          </span>
+        <div className="flex items-center">
+          <NccuLoopLogo size="sm" layout="row" showWordmark />
         </div>
 
         <button
           onClick={onToggleLang}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/60 dark:border-white/15 bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl hover:bg-white/90 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
           title="切換語言 / Toggle Language"
         >
           <Globe className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
@@ -309,17 +307,11 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
 
       {/* Center Card Gate */}
       <main className="w-full max-w-md my-auto py-4">
-        <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-sm p-6 sm:p-7 space-y-5">
-          <div className="text-center space-y-2">
-            <div className="flex justify-center mb-1">
-              <NccuLoopLogo size="lg" />
+        <div className={`relative rounded-3xl p-6 sm:p-7 space-y-5 overflow-hidden ${LIQUID_GLASS_CARD}`}>
+          <div className="text-center pt-1 pb-1">
+            <div className="flex justify-center">
+              <NccuLoopLogo size="lg" layout="column" showWordmark />
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-              {lang === 'zh' ? '政大圈圈' : APP_CONFIG.appNameEn}
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
-              {lang === 'zh' ? APP_CONFIG.tagline : APP_CONFIG.taglineEn}
-            </p>
           </div>
 
           {/* Stepper Indicator */}
