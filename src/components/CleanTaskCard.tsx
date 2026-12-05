@@ -58,44 +58,49 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
 
   const categoryConfig: Record<string, { label: string; bg: string; text: string }> = {
     leftovers: {
-      label: lang === 'zh' ? '即時剩食 🍱' : 'Leftovers 🍱',
-      bg: 'bg-amber-100',
+      label: lang === 'zh' ? '即時剩食' : 'Food Sharing',
+      bg: 'bg-amber-50 border border-amber-200/80',
       text: 'text-amber-900',
     },
     emergency: {
-      label: lang === 'zh' ? '緊急求救 🆘' : 'SOS Rescue 🆘',
-      bg: 'bg-rose-100',
-      text: 'text-rose-900',
+      label: lang === 'zh' ? '緊急求救' : 'SOS / Urgent',
+      bg: 'bg-rose-50 border border-rose-200/80',
+      text: 'text-rose-800',
     },
-    traffic: {
-      label: lang === 'zh' ? '交通 🚗' : 'Traffic 🚗',
-      bg: 'bg-sky-100',
-      text: 'text-sky-900',
+    lost_found: {
+      label: lang === 'zh' ? '失物招領' : 'Lost & Found',
+      bg: 'bg-stone-100 border border-stone-200',
+      text: 'text-slate-800',
     },
     marketplace: {
-      label: lang === 'zh' ? '二手市集 📦' : 'Market 📦',
-      bg: 'bg-emerald-100',
-      text: 'text-emerald-900',
+      label: lang === 'zh' ? '二手用品' : 'Second-hand',
+      bg: 'bg-slate-100 border border-slate-200',
+      text: 'text-slate-800',
     },
-    tutor: {
-      label: lang === 'zh' ? '家教伴讀 🎓' : 'Tutoring 🎓',
-      bg: 'bg-purple-100',
-      text: 'text-purple-900',
-    },
-    rental: {
-      label: lang === 'zh' ? '租房轉租 🏠' : 'Rental 🏠',
-      bg: 'bg-indigo-100',
-      text: 'text-indigo-900',
-    },
-    skill: {
-      label: lang === 'zh' ? '技能教學 💡' : 'Skill 💡',
-      bg: 'bg-teal-100',
-      text: 'text-teal-900',
+    traffic: {
+      label: lang === 'zh' ? '交通共乘' : 'Carpool / Ride',
+      bg: 'bg-slate-100 border border-slate-200',
+      text: 'text-slate-800',
     },
     group_buy: {
-      label: lang === 'zh' ? '揪團預購 🛒' : 'Group Buy 🛒',
-      bg: 'bg-cyan-100',
-      text: 'text-cyan-900',
+      label: lang === 'zh' ? '揪團' : 'Hangout / Group',
+      bg: 'bg-slate-100 border border-slate-200',
+      text: 'text-slate-800',
+    },
+    tutor: {
+      label: lang === 'zh' ? '家教伴讀' : 'Tutoring & Study',
+      bg: 'bg-slate-100 border border-slate-200',
+      text: 'text-slate-800',
+    },
+    rental: {
+      label: lang === 'zh' ? '二手用品' : 'Second-hand',
+      bg: 'bg-slate-100 border border-slate-200',
+      text: 'text-slate-800',
+    },
+    skill: {
+      label: lang === 'zh' ? '家教伴讀' : 'Tutoring & Study',
+      bg: 'bg-slate-100 border border-slate-200',
+      text: 'text-slate-800',
     },
   };
 

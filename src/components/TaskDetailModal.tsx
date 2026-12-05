@@ -21,6 +21,7 @@ import {
   isPostExpired,
   localizeTimeString,
 } from '../utils/formatters';
+import { getCategoryLabel } from '../utils/categories';
 import {
   useAutoTranslateText,
   useAutoTranslateLocation,
@@ -164,19 +165,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     }
   };
 
-  const categoryBadgeLabel = isEmergency
-    ? lang === 'zh'
-      ? '🆘 緊急求救'
-      : '🆘 EMERGENCY SOS'
-    : isLeftovers
-      ? lang === 'zh'
-        ? '🍱 即時剩食'
-        : '🍱 LEFTOVERS'
-      : isGroupBuy
-        ? lang === 'zh'
-          ? '🛒 揪團預購'
-          : '🛒 GROUP BUY'
-        : post.category.toUpperCase();
+  const categoryBadgeLabel = getCategoryLabel(post.category, lang);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">

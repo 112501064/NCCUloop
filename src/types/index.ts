@@ -17,14 +17,15 @@ export interface CampusLocation {
 }
 
 export type PostCategory =
-  | 'leftovers'   // 即時剩食 🍱
-  | 'emergency'   // 緊急求救 🆘
-  | 'traffic'     // 交通 🚗
-  | 'marketplace' // 二手市集 📦
-  | 'rental'      // 租房轉租 🏠
-  | 'tutor'       // 家教伴讀 🎓
-  | 'skill'       // 技能教學 💡
-  | 'group_buy';  // 揪團預購 🛒
+  | 'leftovers'   // 即時剩食
+  | 'emergency'   // 緊急求救
+  | 'lost_found'  // 失物招領
+  | 'traffic'     // 交通共乘
+  | 'marketplace' // 二手用品
+  | 'rental'      // 租房轉租 (legacy)
+  | 'tutor'       // 家教伴讀
+  | 'skill'       // 技能教學 (legacy)
+  | 'group_buy';  // 揪團
 
 export type EmergencySubcategory =
   | 'sanitary_pad'    // 衛生棉救援

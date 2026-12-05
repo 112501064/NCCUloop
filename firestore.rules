@@ -131,7 +131,7 @@ service cloud.firestore {
         && (!('titleEn' in data) || (data.titleEn is string && data.titleEn.size() <= 160))
         && data.description is string && data.description.size() <= 2000
         && (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 2000))
-        && data.category in ['leftovers', 'emergency', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy']
+        && data.category in ['leftovers', 'emergency', 'lost_found', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy']
         && data.location is string && data.location.size() >= 1 && data.location.size() <= 100
         && (!('locationZone' in data) || (data.locationZone in ['downhill', 'uphill', 'dorms', 'off_campus']))
         && (!('locationLat' in data) || data.locationLat is number)
@@ -186,7 +186,7 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.taskId)
-        && (!('taskCategory' in data) || (data.taskCategory in ['leftovers', 'emergency', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy']))
+        && (!('taskCategory' in data) || (data.taskCategory in ['leftovers', 'emergency', 'lost_found', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy']))
         && data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 160
         && (!('taskTitleEn' in data) || (data.taskTitleEn is string && data.taskTitleEn.size() <= 160))
         && data.taskLocation is string && data.taskLocation.size() >= 1 && data.taskLocation.size() <= 100
@@ -253,7 +253,7 @@ service cloud.firestore {
         && isValidId(data.orderId)
         && isValidId(data.taskId)
         && (!('taskTitle' in data) || (data.taskTitle is string && data.taskTitle.size() <= 160))
-        && data.taskCategory in ['leftovers', 'emergency', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy']
+        && data.taskCategory in ['leftovers', 'emergency', 'lost_found', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy']
         && (!('paymentDirection' in data) || (data.paymentDirection in ['creator_pays', 'accepter_pays', 'free']))
         && isValidId(data.reviewerUid)
         && data.reviewerUid == request.auth.uid

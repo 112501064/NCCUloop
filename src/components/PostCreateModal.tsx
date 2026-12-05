@@ -30,6 +30,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { formatRemainingMinutes } from '../utils/formatters';
+import { getCategoryMeta, normalizeToPrimaryCategory } from '../utils/categories';
+import { CategoryWheelPicker } from './CategoryWheelPicker';
 
 interface PostCreateModalProps {
   isOpen: boolean;
@@ -208,6 +210,14 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   const handleSelectCategory = (newCat: PostCategory) => {
     if (lockCoreFields) return;
     setCategory(newCat);
+    if (newCat === 'lost_found') {
+      setPriceType('free');
+      setRewardAmount(0);
+      setPaymentMethod('free_aid');
+      setPaymentDirection('free');
+      setPaymentNote('');
+      return;
+    }
     if (newCat === 'emergency' || newCat === 'tutor' || newCat === 'skill') {
       setPaymentDirection('creator_pays');
     } else {
@@ -268,6 +278,19 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             ? `【取餐地點】${targetLoc}\n【餐點份數】共 ${quotaCount} 份\n【餐點資訊】${currentDesc}`
             : `【取餐地點】${targetLoc}\n【餐點份數】共 ${quotaCount} 份\n【惜食說明】活動剛結束多出乾淨餐點，歡迎政大同學免費自取！`
         );
+      } else if (category === 'lost_found') {
+        if (!lockCoreFields) {
+          setTitle(
+            currentTitle
+              ? `【失物招領】${currentTitle.replace(/【.*?】/g, '')}`
+              : `【失物招領】${targetLoc} 協尋／拾獲物品`
+          );
+        }
+        setDescription(
+          currentDesc
+            ? `【發現／遺失地點】${targetLoc}\n【物品特徵】${currentDesc}\n【聯絡方式】請於聊天室確認細節歸還`
+            : `【發現／遺失地點】${targetLoc}\n【物品特徵】請補充顏色、品牌或明顯外觀特徵，方便同學核對領回。`
+        );
       } else {
         if (!lockCoreFields) {
           setTitle(
@@ -326,8 +349,10 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       const mins = Math.max(5, Math.min(10080, Math.round((expireAtMs - Date.now()) / 60000)));
       const isQuotaCategory = category === 'leftovers' || category === 'group_buy';
 
+      const isLostFound = category === 'lost_found';
+      const effectivePriceType = isLostFound ? 'free' : priceType;
       const effectiveDirection: PaymentDirection =
-        priceType === 'free' ? 'free' : paymentDirection;
+        effectivePriceType === 'free' ? 'free' : paymentDirection;
 
       const payload: Partial<PostItem> = {
         creatorId: currentUser.id,
@@ -348,7 +373,9 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             ? `${locName} 多出 ${quotaCount} 份餐點歡迎自取`
             : category === 'emergency'
               ? `${locName} 急需校園支援`
-              : `${locName} 校園互助任務`),
+              : category === 'lost_found'
+                ? `${locName} 失物招領協尋`
+                : `${locName} 校園互助任務`),
         titleEn: titleEn || undefined,
         description:
           description.trim() || '詳細交涉細節請點選申請接單後於 1-on-1 聊天室溝通。',
@@ -358,18 +385,20 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             ? '#緊急求救'
             : category === 'leftovers'
               ? '#即時剩食'
-              : category === 'group_buy'
-                ? '#揪團預購'
-                : '#校園互助',
+              : category === 'lost_found'
+                ? '#失物招領'
+                : category === 'group_buy'
+                  ? '#揪團'
+                  : '#校園互助',
           `#${locName.split('（')[0]}`,
-          priceType === 'free' ? '#免費互助' : `#NT$${rewardAmount}`,
+          effectivePriceType === 'free' ? '#免費互助' : `#NT$${rewardAmount}`,
         ],
-        rewardAmount: priceType === 'free' ? 0 : Number(rewardAmount),
+        rewardAmount: effectivePriceType === 'free' ? 0 : Number(rewardAmount),
         isNegotiable: false,
-        escrowDeposit: priceType === 'free' ? 0 : Number(rewardAmount),
-        paymentMethod: priceType === 'free' ? 'free_aid' : paymentMethod,
+        escrowDeposit: effectivePriceType === 'free' ? 0 : Number(rewardAmount),
+        paymentMethod: effectivePriceType === 'free' ? 'free_aid' : paymentMethod,
         paymentDirection: effectiveDirection,
-        paymentNote: priceType === 'free' ? undefined : paymentNote.trim() || undefined,
+        paymentNote: effectivePriceType === 'free' ? undefined : paymentNote.trim() || undefined,
         payerRole:
           effectiveDirection === 'creator_pays'
             ? 'creator'
@@ -445,37 +474,22 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             </div>
           )}
 
-          {/* Category tabs */}
+          {/* Category Picker Wheel (7 Core Categories) */}
           <div>
-            <label className="block text-slate-700 font-bold mb-1.5">
-              {lang === 'zh' ? '選擇服務類別' : 'Category'}
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: 'leftovers', label: '🍱 即時剩食', labelEn: '🍱 Leftovers' },
-                { id: 'emergency', label: '🆘 緊急求救', labelEn: '🆘 Emergency SOS' },
-                { id: 'traffic', label: '🚗 交通共乘', labelEn: '🚗 Traffic' },
-                { id: 'marketplace', label: '📦 二手用品', labelEn: '📦 Marketplace' },
-                { id: 'group_buy', label: '🛒 揪團預購', labelEn: '🛒 Group Buy' },
-                { id: 'tutor', label: '🎓 家教伴讀', labelEn: '🎓 Tutoring' },
-              ].map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  disabled={lockCoreFields || isEditing}
-                  onClick={() => handleSelectCategory(cat.id as PostCategory)}
-                  className={`py-2 px-2.5 rounded-xl border text-center font-medium transition-colors ${
-                    lockCoreFields || isEditing ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'
-                  } ${
-                    category === cat.id
-                      ? 'bg-emerald-50 border-emerald-600 text-emerald-950 font-bold shadow-2xs'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  {lang === 'zh' ? cat.label : cat.labelEn}
-                </button>
-              ))}
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-slate-700 font-bold">
+                {lang === 'zh' ? '選擇任務分類' : 'Category'}
+              </label>
+              <span className="text-[11px] text-slate-400">
+                {lang === 'zh' ? '滑動或點擊輪盤切換' : 'Scroll or tap to select'}
+              </span>
             </div>
+            <CategoryWheelPicker
+              value={normalizeToPrimaryCategory(category)}
+              onChange={(cat) => handleSelectCategory(cat)}
+              disabled={lockCoreFields || isEditing}
+              lang={lang}
+            />
           </div>
 
           {/* Dynamic Multi-Quota Selector for Leftovers & Group Buy */}
@@ -559,8 +573,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               onChange={(e) => setTitle(e.target.value)}
               placeholder={
                 lang === 'zh'
-                  ? '輸入標題（例：總圖門口多出 3 份便當自取）...'
-                  : 'Enter task title...'
+                  ? getCategoryMeta(category).defaultTitlePlaceholderZh
+                  : getCategoryMeta(category).defaultTitlePlaceholderEn
               }
               className="w-full bg-slate-50 disabled:opacity-60 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-700"
             />
@@ -719,43 +733,62 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             </div>
           </fieldset>
 
-          {/* Pricing & Payment Direction */}
-          <fieldset
-            disabled={lockCoreFields}
-            className="p-3.5 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-3 disabled:opacity-60"
-          >
-            <div className="flex items-center justify-between">
-              <label className="font-bold text-slate-900 flex items-center gap-1">
-                <Wallet className="w-3.5 h-3.5 text-emerald-700" />
-                <span>{lang === 'zh' ? '價格與交易付款方向' : 'Price & Payment Direction'}</span>
-              </label>
-              <div className="flex gap-1 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setPriceType('free')}
-                  className={`px-2.5 py-1 rounded-lg cursor-pointer transition-all ${
-                    priceType === 'free'
-                      ? 'bg-emerald-700 text-white font-bold shadow-2xs'
-                      : 'text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {lang === 'zh' ? '0 元免費互助' : 'Free Aid'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPriceType('fixed')}
-                  className={`px-2.5 py-1 rounded-lg cursor-pointer transition-all ${
-                    priceType === 'fixed'
-                      ? 'bg-slate-900 text-white font-bold shadow-2xs'
-                      : 'text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {lang === 'zh' ? '自訂金額' : 'Paid'}
-                </button>
+          {/* Pricing & Payment Direction (Hidden & auto-free for Lost & Found) */}
+          {category === 'lost_found' ? (
+            <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-slate-700">
+                <Wallet className="w-4 h-4 text-slate-600 shrink-0" />
+                <div>
+                  <div className="font-bold text-xs text-slate-900">
+                    {lang === 'zh'
+                      ? '失物招領專屬設定：0 元免費互助'
+                      : 'Lost & Found: Free Mutual Aid (NT$ 0)'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {lang === 'zh'
+                      ? '已自動略過付款設定，請確實填寫物品特徵與政大地標即可發布。'
+                      : 'Payment options hidden automatically — just describe the item & campus spot.'}
+                  </div>
+                </div>
               </div>
             </div>
+          ) : (
+            <fieldset
+              disabled={lockCoreFields}
+              className="p-3.5 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-3 disabled:opacity-60"
+            >
+              <div className="flex items-center justify-between">
+                <label className="font-bold text-slate-900 flex items-center gap-1">
+                  <Wallet className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>{lang === 'zh' ? '價格與交易付款方向' : 'Price & Payment Direction'}</span>
+                </label>
+                <div className="flex gap-1 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setPriceType('free')}
+                    className={`px-2.5 py-1 rounded-lg cursor-pointer transition-all ${
+                      priceType === 'free'
+                        ? 'bg-emerald-700 text-white font-bold shadow-2xs'
+                        : 'text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {lang === 'zh' ? '0 元免費互助' : 'Free Aid'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPriceType('fixed')}
+                    className={`px-2.5 py-1 rounded-lg cursor-pointer transition-all ${
+                      priceType === 'fixed'
+                        ? 'bg-slate-900 text-white font-bold shadow-2xs'
+                        : 'text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {lang === 'zh' ? '自訂金額' : 'Paid'}
+                  </button>
+                </div>
+              </div>
 
-            {priceType === 'fixed' ? (
+              {priceType === 'fixed' ? (
               <div className="space-y-3 pt-1">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-600 text-xs">
@@ -857,15 +890,16 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   />
                 </div>
               </div>
-            ) : (
-              <div className="text-xs text-emerald-900 bg-emerald-50/80 p-2.5 rounded-xl border border-emerald-200/80">
-                ❤️{' '}
-                {lang === 'zh'
-                  ? '本任務為 0 元免費互助/贈送，面交後雙方確認完成即可！'
-                  : 'Free mutual aid — no payment needed!'}
-              </div>
-            )}
-          </fieldset>
+              ) : (
+                <div className="text-xs text-emerald-900 bg-emerald-50/80 p-2.5 rounded-xl border border-emerald-200/80">
+                  ❤️{' '}
+                  {lang === 'zh'
+                    ? '本任務為 0 元免費互助/贈送，面交後雙方確認完成即可！'
+                    : 'Free mutual aid — no payment needed!'}
+                </div>
+              )}
+            </fieldset>
+          )}
 
           {/* Bidirectional Sex Restriction (Neutral Styling) + Anonymous Toggle */}
           <div className="space-y-2.5 pt-1 border-t border-slate-100">

@@ -374,7 +374,12 @@ function calculateScoreDelta(
   paymentDirection?: PaymentDirection
 ): number {
   if (rating >= 4) {
-    if (category === 'emergency' || category === 'leftovers' || paymentDirection === 'free') {
+    if (
+      category === 'emergency' ||
+      category === 'leftovers' ||
+      category === 'lost_found' ||
+      paymentDirection === 'free'
+    ) {
       return 2;
     }
     return 1;
@@ -3200,17 +3205,24 @@ export default function App() {
     }
   };
 
-  // Campus Location update from FeedView
-  const handleUpdateLocation = (coords: Coordinates, areaLabel: string, zone: CampusZone) => {
+  // Campus Location update from FeedView / CampusMapView
+  const handleUpdateLocation = (
+    coords: Coordinates,
+    areaLabel: string,
+    zone: CampusZone,
+    silent: boolean = false
+  ) => {
     setCurrentZone(zone);
     setCurrentUser((prev) => ({
       ...prev,
       currentCoordinates: coords,
       zone,
     }));
-    showToast(
-      lang === 'zh' ? `📍 已更新目前位置：${areaLabel}` : `📍 Location updated: ${areaLabel}`
-    );
+    if (!silent) {
+      showToast(
+        lang === 'zh' ? `📍 已更新目前位置：${areaLabel}` : `📍 Location updated: ${areaLabel}`
+      );
+    }
   };
 
   // Quick Task Management (ProfileView): +NT$10 Boost
