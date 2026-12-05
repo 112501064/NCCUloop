@@ -224,14 +224,46 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
   lang,
 }) => {
   const t = I18N[lang];
+  const [chatFilter, setChatFilter] = React.useState<'all' | 'pending' | 'active'>('all');
 
   const userOrders = orders.filter(
     (o) => o.creatorUid === currentUser.id || o.accepterUid === currentUser.id
   );
 
+  const getOrderPriority = (o: OrderItem): number => {
+    const isPending = o.status === 'pending_approval' || o.status === 'pending_confirm';
+    if (isPending && o.creatorUid === currentUser.id) return 0;
+    if (isPending) return 1;
+    if (o.status === 'in_progress' || o.status === 'under_review') return 2;
+    return 3;
+  };
+
+  const sortedOrders = [...userOrders].sort((a, b) => {
+    const pDiff = getOrderPriority(a) - getOrderPriority(b);
+    if (pDiff !== 0) return pDiff;
+    return (b.updatedAtMs ?? b.createdAtMs ?? 0) - (a.updatedAtMs ?? a.createdAtMs ?? 0);
+  });
+
+  const pendingCount = sortedOrders.filter(
+    (o) => o.status === 'pending_approval' || o.status === 'pending_confirm'
+  ).length;
+  const activeCount = sortedOrders.filter(
+    (o) => o.status === 'in_progress' || o.status === 'under_review'
+  ).length;
+
+  const displayedOrders = sortedOrders.filter((o) => {
+    if (chatFilter === 'pending') {
+      return o.status === 'pending_approval' || o.status === 'pending_confirm';
+    }
+    if (chatFilter === 'active') {
+      return o.status === 'in_progress' || o.status === 'under_review';
+    }
+    return true;
+  });
+
   return (
-    <div className="space-y-4 pb-24">
-      <div className="flex items-center justify-between">
+    <div className="space-y-3.5 pb-24">
+      <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
           <MessageSquare className="w-4 h-4 text-emerald-700" />
           <span>{t.activeChatsTitle}</span>
@@ -239,23 +271,62 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
             {userOrders.length}
           </span>
         </h2>
-        <span className="text-xs text-slate-500">
-          {lang === 'zh' ? '即時私訊對話' : 'Real-time 1-on-1 Chat'}
+        <span className="text-[11px] text-slate-500 whitespace-nowrap">
+          {lang === 'zh'
+            ? `${pendingCount} 待審核 · ${activeCount} 進行中`
+            : `${pendingCount} pending · ${activeCount} active`}
         </span>
       </div>
 
-      {userOrders.length === 0 ? (
+      {userOrders.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+          {[
+            { id: 'all' as const, label: lang === 'zh' ? '全部' : 'All' },
+            {
+              id: 'pending' as const,
+              label: lang === 'zh' ? `待審核申請 (${pendingCount})` : `Pending (${pendingCount})`,
+            },
+            {
+              id: 'active' as const,
+              label: lang === 'zh' ? `進行中訂單 (${activeCount})` : `Active (${activeCount})`,
+            },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setChatFilter(tab.id)}
+              className={`min-h-[36px] px-3 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 font-semibold border transition-colors cursor-pointer ${
+                chatFilter === tab.id
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {displayedOrders.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3">
           <div className="w-12 h-12 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto">
             <MessageSquare className="w-6 h-6" />
           </div>
           <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-            {t.noActiveChats}
+            {chatFilter === 'pending'
+              ? lang === 'zh'
+                ? '目前沒有待審核的接單申請。'
+                : 'No pending approval requests right now.'
+              : chatFilter === 'active'
+                ? lang === 'zh'
+                  ? '目前沒有進行中的訂單聊天室。'
+                  : 'No active order chats right now.'
+                : t.noActiveChats}
           </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {userOrders.map((order) => (
+          {displayedOrders.map((order) => (
             <OrderListCard
               key={order.id}
               order={order}

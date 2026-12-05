@@ -40,7 +40,7 @@ import {
   SexRestriction,
 } from './types';
 import { DEMO_USERS, INITIAL_POSTS } from './data/mockData';
-import { formatRemainingMinutes, isPostExpired } from './utils/formatters';
+import { formatRemainingMinutes } from './utils/formatters';
 import {
   Coordinates,
   isFemaleDormLocationName,
@@ -499,8 +499,8 @@ export default function App() {
     return set;
   }, [orders, currentUser.id]);
 
-  // Bottom Navigation tabs: 'feed' | 'flash' | 'chats' | 'profile'
-  const [currentNavTab, setCurrentNavTab] = useState<AppNavTab>('feed');
+  // Bottom Navigation tabs: 'tasks' | 'locations' | 'post' | 'chats' | 'profile'
+  const [currentNavTab, setCurrentNavTab] = useState<AppNavTab>('tasks');
   const [currentZone, setCurrentZone] = useState<CampusZone>('downhill');
 
   // Modals state
@@ -3449,7 +3449,7 @@ export default function App() {
     setActiveChatOrderId(null);
     setReviewModalOrderId(null);
     setSelectedDetailPostId(null);
-    setCurrentNavTab('feed');
+    setCurrentNavTab('tasks');
     setIsOnboarded(false);
     showToast(
       lang === 'zh'
@@ -3489,29 +3489,6 @@ export default function App() {
   }, [activeChatOrder, givenReviews]);
 
   const myPosts = posts.filter((p) => p.creatorId === currentUser.id);
-
-  // Flash / Urgent active count (respects bidirectional sex isolation)
-  const flashCount = posts.filter((p) => {
-    const effSex: SexRestriction =
-      p.sexRestriction ??
-      (p.isFemaleDormOnly || isFemaleDormLocationName(p.locationName)
-        ? 'female'
-        : isMaleDormLocationName(p.locationName)
-          ? 'male'
-          : 'none');
-    if (p.creatorId !== currentUser.id) {
-      if (effSex === 'female' && currentUser.biologicalSex !== 'female') return false;
-      if (effSex === 'male' && currentUser.biologicalSex !== 'male') return false;
-    }
-    const isDelisted =
-      isPostExpired(p, nowTick, underReviewTaskIds.has(p.id)) ||
-      p.status === 'completed' ||
-      p.status === 'closed' ||
-      p.status === 'refunded' ||
-      p.status === 'cancelled' ||
-      (p.remainingQuota !== undefined && p.remainingQuota <= 0);
-    return !isDelisted && (p.category === 'leftovers' || p.category === 'emergency');
-  }).length;
 
   // Active chats count from live orders
   const activeChatsCount = orders.filter(
@@ -3611,15 +3588,6 @@ export default function App() {
 
       {/* Minimalist Top App Header */}
       <AppHeader
-        currentZone={currentZone}
-        onZoneChange={(zone) => {
-          setCurrentZone(zone);
-          showToast(
-            lang === 'zh'
-              ? `已切換至：${zone === 'downhill' ? '山下校區' : '山上校區'}`
-              : `Switched to: ${zone === 'downhill' ? 'Downhill Campus' : 'Uphill Campus'}`
-          );
-        }}
         unreadNotificationsCount={unreadNotificationsCount}
         onOpenNotifications={() => setIsNotificationsModalOpen(true)}
         lang={lang}
@@ -3628,7 +3596,7 @@ export default function App() {
 
       {/* Main App Content Viewport */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-4">
-        {currentNavTab === 'feed' && (
+        {currentNavTab === 'tasks' && (
           <FeedView
             posts={posts}
             currentUser={currentUser}
@@ -3638,18 +3606,13 @@ export default function App() {
             underReviewTaskIds={underReviewTaskIds}
             myActiveOrderTaskIds={myActiveOrderTaskIds}
             onSelectPost={(post) => setSelectedDetailPostId(post.id)}
-            onOpenCreatePost={() => {
-              setEditingPost(null);
-              setIsCreateModalOpen(true);
-            }}
-            onOpenOnboarding={() => setCurrentNavTab('profile')}
             onUpdateLocation={handleUpdateLocation}
-            mode="feed"
+            mode="tasks"
             lang={lang}
           />
         )}
 
-        {currentNavTab === 'flash' && (
+        {currentNavTab === 'locations' && (
           <FeedView
             posts={posts}
             currentUser={currentUser}
@@ -3659,13 +3622,8 @@ export default function App() {
             underReviewTaskIds={underReviewTaskIds}
             myActiveOrderTaskIds={myActiveOrderTaskIds}
             onSelectPost={(post) => setSelectedDetailPostId(post.id)}
-            onOpenCreatePost={() => {
-              setEditingPost(null);
-              setIsCreateModalOpen(true);
-            }}
-            onOpenOnboarding={() => setCurrentNavTab('profile')}
             onUpdateLocation={handleUpdateLocation}
-            mode="flash"
+            mode="locations"
             lang={lang}
           />
         )}
@@ -3745,7 +3703,6 @@ export default function App() {
           setIsCreateModalOpen(true);
         }}
         activeChatsCount={activeChatsCount}
-        flashCount={flashCount}
         lang={lang}
       />
 

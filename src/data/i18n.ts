@@ -10,9 +10,11 @@ export const I18N = {
     allZones: '全校區',
 
     // Core Tabs
-    tabFeed: '大廳',
-    tabFlash: '快閃/急件',
-    tabChats: '訊息',
+    tabTasks: '任務',
+    tabLocations: '地點',
+    tabFeed: '任務',
+    tabFlash: '地點',
+    tabChats: '聊天',
     tabPost: '發布',
     tabProfile: '個人',
 
@@ -91,9 +93,11 @@ export const I18N = {
     allZones: 'All Zones',
 
     // Core Tabs
-    tabFeed: 'Feed',
-    tabFlash: 'Flash',
-    tabChats: 'Chats',
+    tabTasks: 'Tasks',
+    tabLocations: 'Locations',
+    tabFeed: 'Tasks',
+    tabFlash: 'Locations',
+    tabChats: 'Chat',
     tabPost: 'Post',
     tabProfile: 'Profile',
 

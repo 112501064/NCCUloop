@@ -16,15 +16,12 @@ import {
   localizeLocationName,
   isFemaleDormLocationName,
   isMaleDormLocationName,
-  MANUAL_CAMPUS_AREAS,
   Coordinates,
 } from '../utils/lbs';
 import { getCachedTranslation, isPostExpired } from '../utils/formatters';
 import { I18N } from '../data/i18n';
 import {
   MapPin,
-  Zap,
-  Sparkles,
   Navigation,
   Loader2,
   Search,
@@ -33,6 +30,14 @@ import {
   RotateCcw,
 } from 'lucide-react';
 
+export type LocationZoneFilter = 'nearby' | 'downhill' | 'uphill_dorms' | 'zhinan';
+export type TaskCategoryFilter =
+  | 'all'
+  | 'emergency'
+  | 'errand_market'
+  | 'leftovers_group'
+  | 'tutor_traffic';
+
 interface FeedViewProps {
   posts: PostItem[];
   currentUser: UserProfile;
@@ -40,14 +45,48 @@ interface FeedViewProps {
   ratingStatsByUid?: Record<string, RatingStats>;
   nowMs?: number;
   onSelectPost: (post: PostItem) => void;
-  onOpenCreatePost: () => void;
-  onOpenOnboarding: () => void;
   onUpdateLocation: (coords: Coordinates, areaLabel: string, zone: CampusZone) => void;
   underReviewTaskIds?: Set<string>;
   myActiveOrderTaskIds?: Set<string>;
-  mode?: 'feed' | 'flash';
+  mode?: 'tasks' | 'locations';
   lang: Language;
 }
+
+const DOWNHILL_KEYWORDS = [
+  '總圖',
+  '中正圖書',
+  '商院',
+  '商學院',
+  '商館',
+  '達賢',
+  '麥側',
+  '校門口',
+  '山下',
+  '行政',
+  '綜院',
+  '綜合院館',
+  '季陶',
+  '果夫',
+  '百年',
+  '藝文',
+  '水岸',
+];
+
+const UPHILL_DORM_KEYWORDS = ['自強', '莊敬', '山上', '宿舍', '女宿', '男宿', '舍區'];
+
+const ZHINAN_KEYWORDS = [
+  '指南',
+  '政大一街',
+  '政大二街',
+  '麥側',
+  '商圈',
+  '木柵',
+  '道南',
+  '校門口',
+  '康是美',
+  '全家',
+  '7-11',
+];
 
 export const FeedView: React.FC<FeedViewProps> = ({
   posts,
@@ -59,19 +98,18 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onUpdateLocation,
   underReviewTaskIds,
   myActiveOrderTaskIds,
-  mode = 'feed',
+  mode = 'tasks',
   lang,
 }) => {
   const t = I18N[lang];
 
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [activeFilter, setActiveFilter] = useState<string>('all');
-  const [flashSubFilter, setFlashSubFilter] = useState<'all' | 'leftovers' | 'emergency'>('all');
+  const [activeFilter, setActiveFilter] = useState<TaskCategoryFilter>('all');
+  const [locationFilter, setLocationFilter] = useState<LocationZoneFilter>('nearby');
   const [availableOnly, setAvailableOnly] = useState<boolean>(false);
-  const [sortBy, setSortBy] = useState<'latest' | 'closest'>('closest');
+  const [sortBy, setSortBy] = useState<'latest' | 'closest'>('latest');
   const [isLocating, setIsLocating] = useState<boolean>(false);
   const [geoStatus, setGeoStatus] = useState<'idle' | 'gps' | 'denied'>('idle');
-  const [manualAreaId, setManualAreaId] = useState<'downhill' | 'uphill' | 'zhinan'>('downhill');
 
   const nearest = findNearestLandmark(currentUser.currentCoordinates);
 
@@ -104,46 +142,36 @@ export const FeedView: React.FC<FeedViewProps> = ({
     );
   };
 
-  const handleSelectManualArea = (areaId: 'downhill' | 'uphill' | 'zhinan') => {
-    const area = MANUAL_CAMPUS_AREAS.find((a) => a.id === areaId);
-    if (!area) return;
-    setManualAreaId(areaId);
-    setGeoStatus('idle');
-    onUpdateLocation(
-      area.coordinates,
-      lang === 'zh' ? area.labelZh : area.labelEn,
-      area.zone
-    );
-  };
-
-  const matchesFollowedTag = (post: PostItem) => {
-    if (!currentUser.subscribedTags || currentUser.subscribedTags.length === 0) return false;
-    const haystack = [
-      post.title,
-      post.titleEn || '',
-      getCachedTranslation(post.title) || '',
-      post.description,
-      post.descriptionEn || '',
-      getCachedTranslation(post.description) || '',
-      post.locationName,
-      post.locationNameEn || '',
-      ...post.tags,
-    ]
-      .join(' ')
-      .toLowerCase();
-
-    return currentUser.subscribedTags.some((rawTag) => {
-      const clean = rawTag.replace(/^#/, '').trim().toLowerCase();
-      if (!clean) return false;
-      return haystack.includes(clean);
-    });
-  };
-
   const searchTerms = searchQuery
     .trim()
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean);
+
+  const matchesLocationZone = (post: PostItem, zoneFilter: LocationZoneFilter): boolean => {
+    if (zoneFilter === 'nearby') return true;
+    const locText = `${post.locationName} ${post.locationNameEn || ''}`.toLowerCase();
+    if (zoneFilter === 'downhill') {
+      return (
+        post.locationZone === 'downhill' ||
+        DOWNHILL_KEYWORDS.some((kw) => locText.includes(kw.toLowerCase()))
+      );
+    }
+    if (zoneFilter === 'uphill_dorms') {
+      return (
+        post.locationZone === 'dorms' ||
+        post.locationZone === 'uphill' ||
+        UPHILL_DORM_KEYWORDS.some((kw) => locText.includes(kw.toLowerCase()))
+      );
+    }
+    if (zoneFilter === 'zhinan') {
+      return (
+        post.locationZone === 'off_campus' ||
+        ZHINAN_KEYWORDS.some((kw) => locText.includes(kw.toLowerCase()))
+      );
+    }
+    return true;
+  };
 
   const filtered = posts.filter((p) => {
     const isPausedByReview = Boolean(underReviewTaskIds?.has(p.id));
@@ -173,7 +201,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
       }
     }
 
-    // Stackable availability toggle: only tasks I can currently claim
     if (availableOnly) {
       const isClaimable =
         p.creatorId !== currentUser.id &&
@@ -184,7 +211,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
       if (!isClaimable) return false;
     }
 
-    // Case-insensitive multi-field keyword matching (ZH/EN title, description, location, tags)
     if (searchTerms.length > 0) {
       const haystack = [
         p.title,
@@ -206,15 +232,11 @@ export const FeedView: React.FC<FeedViewProps> = ({
       }
     }
 
-    if (mode === 'flash') {
-      const isFlashTask = p.category === 'leftovers' || p.category === 'emergency';
-      if (!isFlashTask) return false;
-      if (flashSubFilter === 'all') return true;
-      return p.category === flashSubFilter;
+    if (mode === 'locations') {
+      return matchesLocationZone(p, locationFilter);
     }
 
     if (activeFilter === 'all') return true;
-    if (activeFilter === 'recommended') return matchesFollowedTag(p);
     if (activeFilter === 'emergency') return p.category === 'emergency';
     if (activeFilter === 'errand_market') {
       return p.category === 'marketplace' || p.category === 'rental';
@@ -236,39 +258,42 @@ export const FeedView: React.FC<FeedViewProps> = ({
     ),
   }));
 
-  if (sortBy === 'closest') {
+  if (mode === 'locations' || sortBy === 'closest') {
     postsWithDistance.sort((a, b) => a.distanceMeters - b.distanceMeters);
   } else {
     postsWithDistance.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
   }
 
-  const filterButtons =
-    mode === 'flash'
-      ? [
-          { id: 'all', label: lang === 'zh' ? '⚡ 全部急件' : '⚡ All Flash' },
-          { id: 'leftovers', label: lang === 'zh' ? '🍱 限時剩食' : '🍱 Leftovers' },
-          { id: 'emergency', label: lang === 'zh' ? '🆘 緊急求救' : '🆘 Emergency' },
-        ]
-      : [
-          { id: 'all', label: lang === 'zh' ? '全部' : 'All' },
-          { id: 'emergency', label: lang === 'zh' ? '🆘 緊急求救' : '🆘 Emergency' },
-          { id: 'errand_market', label: lang === 'zh' ? '🛍️ 代買/跑腿' : '🛍️ Errands & Market' },
-          {
-            id: 'leftovers_group',
-            label: lang === 'zh' ? '🍱 剩食/團購' : '🍱 Leftovers & Group Buy',
-          },
-          { id: 'tutor_traffic', label: lang === 'zh' ? '🎓 課業/共乘' : '🎓 Study & Ride' },
-          { id: 'recommended', label: lang === 'zh' ? '✨ 追蹤推薦' : '✨ For You' },
-        ];
+  const categoryButtons: { id: TaskCategoryFilter; label: string }[] = [
+    { id: 'all', label: lang === 'zh' ? '全部' : 'All' },
+    { id: 'emergency', label: lang === 'zh' ? '🚨 緊急求救' : '🚨 Emergency' },
+    { id: 'errand_market', label: lang === 'zh' ? '代買跑腿' : 'Errands & Market' },
+    { id: 'leftovers_group', label: lang === 'zh' ? '剩食團購' : 'Leftovers & Group' },
+    { id: 'tutor_traffic', label: lang === 'zh' ? '課業共乘' : 'Study & Ride' },
+  ];
 
-  const currentFilterValue = mode === 'flash' ? flashSubFilter : activeFilter;
+  const locationButtons: { id: LocationZoneFilter; label: string }[] = [
+    { id: 'nearby', label: lang === 'zh' ? '📍 離我最近' : '📍 Nearest' },
+    {
+      id: 'downhill',
+      label: lang === 'zh' ? '山下校區（總圖/商院/麥側）' : 'Downhill (Library/Commerce/McD)',
+    },
+    {
+      id: 'uphill_dorms',
+      label: lang === 'zh' ? '山上宿舍區（自強十舍/莊敬外舍）' : 'Uphill & Dorms (Ziqiang/Zhuangjing)',
+    },
+    { id: 'zhinan', label: lang === 'zh' ? '指南路商圈' : 'Zhinan Rd. Area' },
+  ];
+
   const hasActiveFilters =
-    searchQuery.trim().length > 0 || currentFilterValue !== 'all' || availableOnly;
+    searchQuery.trim().length > 0 ||
+    (mode === 'tasks' ? activeFilter !== 'all' : locationFilter !== 'nearby') ||
+    availableOnly;
 
   const handleResetFilters = () => {
     setSearchQuery('');
     setActiveFilter('all');
-    setFlashSubFilter('all');
+    setLocationFilter('nearby');
     setAvailableOnly(false);
   };
 
@@ -279,226 +304,191 @@ export const FeedView: React.FC<FeedViewProps> = ({
   );
 
   return (
-    <div className="space-y-4 pb-24">
-      {/* Campus Geolocation & Landmark Distance Bar */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
-              <MapPin className="w-4 h-4 text-emerald-700" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
-                <span>{lang === 'zh' ? '📍 校園定位' : '📍 Campus Location'}</span>
-                <span className="font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md text-[11px] tabular-nums">
-                  {lang === 'zh'
-                    ? `距${nearestLabel} ${formatDistance(nearest.distanceMeters)}`
-                    : `${formatDistance(nearest.distanceMeters)} from ${nearestLabel}`}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                {geoStatus === 'gps'
-                  ? lang === 'zh'
-                    ? '已啟用即時定位，自動計算各政大地標距離'
-                    : 'Live location active across NCCU landmarks'
-                  : geoStatus === 'denied'
-                    ? lang === 'zh'
-                      ? '未授權瀏覽器定位，請直接點選下方校區位置'
-                      : 'Location permission declined; select campus area below'
-                    : lang === 'zh'
-                      ? '可點擊右側取得即時定位，或手動選擇所在校區'
-                      : 'Tap locate for live GPS or pick a campus area'}
-              </p>
-            </div>
+    <div className="space-y-3.5 pb-24">
+      {mode === 'tasks' ? (
+        <>
+          {/* Clean Top Search Bar */}
+          <div className="relative flex items-center">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                lang === 'zh'
+                  ? '搜尋任務標題、內容或政大地標（如：總圖、麥側、教科書）...'
+                  : 'Search tasks, details, or NCCU landmarks...'
+              }
+              className="w-full min-h-[44px] bg-white border border-slate-200 focus:border-slate-400 rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 shadow-2xs focus:outline-none transition-colors"
+            />
+            {searchQuery.length > 0 && (
+              <button
+                type="button"
+                aria-label={lang === 'zh' ? '清除搜尋' : 'Clear search'}
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleRequestGeolocation}
-            disabled={isLocating}
-            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
-          >
-            {isLocating ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Navigation className="w-3.5 h-3.5 text-emerald-400" />
-            )}
-            <span>
-              {isLocating
-                ? lang === 'zh'
-                  ? '定位中...'
-                  : 'Locating...'
-                : lang === 'zh'
-                  ? '更新目前位置'
-                  : 'Use My Location'}
-            </span>
-          </button>
-        </div>
-
-        {/* Manual Zone Selector Fallback */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] text-slate-400 mr-0.5">
-              {lang === 'zh' ? '手動切換區域：' : 'Campus Area:'}
-            </span>
-            {MANUAL_CAMPUS_AREAS.map((area) => (
+          {/* Minimalist Horizontal Category Capsules */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+            {categoryButtons.map((btn) => (
               <button
-                key={area.id}
+                key={btn.id}
                 type="button"
-                onClick={() => handleSelectManualArea(area.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
-                  geoStatus !== 'gps' && manualAreaId === area.id
-                    ? 'bg-emerald-700 text-white border-emerald-700 font-bold'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                onClick={() => setActiveFilter(btn.id)}
+                className={`min-h-[40px] px-3.5 py-2 rounded-full text-xs whitespace-nowrap shrink-0 transition-all cursor-pointer font-semibold border ${
+                  activeFilter === btn.id
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                {lang === 'zh' ? area.labelZh : area.labelEn}
+                {btn.label}
               </button>
             ))}
           </div>
 
-          <span className="font-mono text-emerald-800 font-semibold text-[11px] tabular-nums">
-            {postsWithDistance.length} {lang === 'zh' ? '則進行中任務' : 'live tasks'}
-          </span>
-        </div>
-      </div>
-
-      {/* Flash Mode Header Banner */}
-      {mode === 'flash' && (
-        <div className="bg-amber-50/80 border border-amber-200/90 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
-              <Zap className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-xs font-bold text-amber-950 truncate">
-                {lang === 'zh' ? '快閃剩食 & 緊急求救專區' : 'Flash Leftovers & Urgent SOS'}
-              </h2>
-              <p className="text-[11px] text-amber-800 truncate">
-                {lang === 'zh'
-                  ? '優先匯集限時剩食與即時校園緊急救援'
-                  : 'Time-limited leftover shares & immediate campus help requests'}
-              </p>
-            </div>
-          </div>
-          <span className="text-[11px] font-mono font-bold text-amber-900 bg-white px-2.5 py-1 rounded-lg border border-amber-200 shrink-0 tabular-nums">
-            {postsWithDistance.length} {lang === 'zh' ? '筆急件' : 'urgent'}
-          </span>
-        </div>
-      )}
-
-      {/* Live Multi-Field Search Bar */}
-      <div className="relative flex items-center">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={
-            lang === 'zh'
-              ? '搜尋任務標題、內容或政大地標（如：總圖、麥側、教科書）...'
-              : 'Search task title, details, or NCCU landmarks (e.g. Library, Textbook)...'
-          }
-          className="w-full min-h-[44px] bg-white border border-slate-200 focus:border-slate-400 rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 shadow-2xs focus:outline-none transition-colors"
-        />
-        {searchQuery.length > 0 && (
-          <button
-            type="button"
-            aria-label={lang === 'zh' ? '清除搜尋' : 'Clear search'}
-            onClick={() => setSearchQuery('')}
-            className="absolute right-2 w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
-      </div>
-
-      {/* Multi-Dimensional Category Filters & Availability + Sort Controls */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-          {filterButtons.map((btn) => (
-            <button
-              key={btn.id}
-              type="button"
-              onClick={() => {
-                if (mode === 'flash') {
-                  setFlashSubFilter(btn.id as 'all' | 'leftovers' | 'emergency');
-                } else {
-                  setActiveFilter(btn.id);
-                }
-              }}
-              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs whitespace-nowrap shrink-0 transition-all cursor-pointer font-semibold border ${
-                currentFilterValue === btn.id
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {btn.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setAvailableOnly((prev) => !prev)}
-            className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-              availableOnly
-                ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>{lang === 'zh' ? '僅顯示可接單' : 'Claimable Only'}</span>
-          </button>
-
-          <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 text-[11px] shrink-0">
-            <button
-              type="button"
-              onClick={() => setSortBy('closest')}
-              className={`min-h-[30px] px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-                sortBy === 'closest' ? 'bg-emerald-700 text-white font-bold' : 'text-slate-500'
-              }`}
-            >
-              {t.pillClosest}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSortBy('latest')}
-              className={`min-h-[30px] px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-                sortBy === 'latest' ? 'bg-slate-900 text-white font-bold' : 'text-slate-500'
-              }`}
-            >
-              {t.pillLatest}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Synced Followed Tags Strip */}
-      {mode === 'feed' && activeFilter === 'recommended' && (
-        <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span className="flex items-center gap-1 font-bold text-emerald-900 mr-1">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-            {lang === 'zh' ? '目前追蹤關鍵字：' : 'Active Followed Tags:'}
-          </span>
-          {currentUser.subscribedTags.length > 0 ? (
-            currentUser.subscribedTags.map((tg) => (
-              <span
-                key={tg}
-                className="px-2 py-0.5 bg-white border border-emerald-200 text-emerald-800 rounded-md font-mono"
-              >
-                {tg}
-              </span>
-            ))
-          ) : (
-            <span className="text-slate-500">
-              {lang === 'zh'
-                ? '尚未設定追蹤標籤，請至「個人」頁面新增！'
-                : 'No followed tags yet. Add some in Profile!'}
+          {/* Subtle Single-Line Count & Inline Controls */}
+          <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-slate-500">
+            <span className="font-mono font-semibold text-slate-600 tabular-nums">
+              {postsWithDistance.length} {lang === 'zh' ? '則進行中任務' : 'live tasks'}
             </span>
-          )}
-        </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAvailableOnly((prev) => !prev)}
+                className={`min-h-[32px] px-2.5 py-1 rounded-lg font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  availableOnly
+                    ? 'bg-emerald-700 text-white font-semibold'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                <SlidersHorizontal className="w-3 h-3" />
+                <span>{lang === 'zh' ? '僅顯示可接單' : 'Claimable'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSortBy((prev) => (prev === 'latest' ? 'closest' : 'latest'))}
+                className="min-h-[32px] px-2.5 py-1 rounded-lg font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {sortBy === 'latest' ? t.pillLatest : t.pillClosest}
+              </button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          {/* Dedicated Locations View: 4 Quick Campus Area Switchers */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+            {locationButtons.map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                onClick={() => setLocationFilter(btn.id)}
+                className={`min-h-[40px] px-3.5 py-2 rounded-full text-xs whitespace-nowrap shrink-0 transition-all cursor-pointer font-semibold border ${
+                  locationFilter === btn.id
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Compact Slim LBS Status & GPS Locate Strip */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-2xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <MapPin className="w-4 h-4 text-emerald-700 shrink-0" />
+              <div className="min-w-0 flex items-center gap-1.5 flex-wrap text-xs">
+                <span className="font-mono font-semibold text-emerald-800 tabular-nums truncate">
+                  {lang === 'zh'
+                    ? `距${nearestLabel} ${formatDistance(nearest.distanceMeters)}`
+                    : `${formatDistance(nearest.distanceMeters)} from ${nearestLabel}`}
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  {geoStatus === 'gps'
+                    ? lang === 'zh'
+                      ? '· 已啟用 GPS'
+                      : '· Live GPS'
+                    : geoStatus === 'denied'
+                      ? lang === 'zh'
+                        ? '· 預設政大座標'
+                        : '· Default campus coords'
+                      : ''}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleRequestGeolocation}
+              disabled={isLocating}
+              className="min-h-[36px] px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors whitespace-nowrap"
+            >
+              {isLocating ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Navigation className="w-3.5 h-3.5 text-emerald-400" />
+              )}
+              <span>
+                {isLocating
+                  ? lang === 'zh'
+                    ? '定位中...'
+                    : 'Locating...'
+                  : lang === 'zh'
+                    ? '更新定位'
+                    : 'Locate Me'}
+              </span>
+            </button>
+          </div>
+
+          {/* Search & Availability Strip for Locations */}
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 flex items-center">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  lang === 'zh'
+                    ? '篩選此區域地標或任務關鍵字...'
+                    : 'Filter tasks in this area...'
+                }
+                className="w-full min-h-[40px] bg-white border border-slate-200 focus:border-slate-400 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors"
+              />
+              {searchQuery.length > 0 && (
+                <button
+                  type="button"
+                  aria-label={lang === 'zh' ? '清除搜尋' : 'Clear search'}
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-1.5 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setAvailableOnly((prev) => !prev)}
+              className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                availableOnly
+                  ? 'bg-emerald-700 text-white border-emerald-700'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>{lang === 'zh' ? '可接單' : 'Open'}</span>
+            </button>
+          </div>
+        </>
       )}
 
       {/* Clean Cards Stream */}
@@ -509,19 +499,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
               ? lang === 'zh'
                 ? '找不到符合搜尋條件或篩選的任務'
                 : 'No tasks match your search or active filters'
-              : activeFilter === 'recommended'
-                ? lang === 'zh'
-                  ? '目前沒有符合您追蹤標籤的進行中任務'
-                  : 'No live tasks match your followed tags yet.'
-                : lang === 'zh'
-                  ? '目前暫無進行中任務'
-                  : 'No live tasks right now.'}
+              : lang === 'zh'
+                ? '目前暫無進行中任務'
+                : 'No live tasks right now.'}
           </p>
           <p className="text-[11px] text-slate-400">
             {hasActiveFilters
               ? lang === 'zh'
-                ? '試試更換關鍵字（如總圖、麥側、代買），或點擊下方重置所有篩選條件。'
-                : 'Try another keyword or reset all filters below.'
+                ? '試試更換關鍵字或區域分頁，或點擊下方重置所有篩選條件。'
+                : 'Try another keyword or zone, or reset filters below.'
               : lang === 'zh'
                 ? '點擊底部中間「+ 發布」即可發起校園互助需求！'
                 : 'Tap + Post below to create a new task!'}
