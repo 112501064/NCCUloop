@@ -76,7 +76,7 @@ const ReviewRow: React.FC<{ rev: ReviewItem; lang: Language }> = ({ rev, lang })
           {translatedTags.map((tg, idx) => (
             <span
               key={idx}
-              className="px-2 py-0.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-full text-[10px] font-medium"
+              className="px-2 py-0.5 bg-sky-50/80 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-400/30 rounded-full text-[10px] font-medium"
             >
               {tg}
             </span>
@@ -328,8 +328,8 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
 
   const peerDisplayName = isBlockedByReview
     ? lang === 'zh'
-      ? '對方資料審查鎖定中'
-      : 'Profile Locked Under Review'
+      ? '匿名安全審查中'
+      : 'Anonymous Safety Review'
     : bothRevealed
       ? peerRealName
         ? `${peerNickname}（${peerRealName}）`
@@ -379,7 +379,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
         {/* Header */}
         <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 py-4 flex items-center justify-between shrink-0 border-b border-white/10">
           <div className="min-w-0">
-            <div className="text-[10px] font-mono text-emerald-400 font-bold uppercase tracking-wider">
+            <div className="text-[10px] font-mono text-sky-400 font-bold uppercase tracking-wider">
               {isPendingApproval && isCreator
                 ? lang === 'zh'
                   ? '接單申請審核'
@@ -443,12 +443,12 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                   type="button"
                   disabled={isRevealing}
                   onClick={() => void handleRevealClick()}
-                  className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white rounded-xl font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="w-full py-2.5 bg-sky-500 hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400 text-white rounded-xl font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {isRevealing ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <UserCheck className="w-3.5 h-3.5 text-emerald-400 dark:text-white" />
+                    <UserCheck className="w-3.5 h-3.5 text-white" />
                   )}
                   <span>
                     {lang === 'zh'
@@ -460,16 +460,16 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
             </div>
           ) : isLoading ? (
             <div className="py-10 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
-              <Loader2 className="w-6 h-6 animate-spin text-emerald-700 dark:text-emerald-400" />
+              <Loader2 className="w-6 h-6 animate-spin text-sky-500 dark:text-sky-400" />
               <span>{lang === 'zh' ? '載入對方檔案與歷史評價中...' : 'Loading peer profile...'}</span>
             </div>
           ) : (
             <>
               {/* Profile Summary Card */}
-              <div className="p-4 bg-emerald-50/60 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 rounded-2xl space-y-3">
+              <div className="p-4 bg-sky-50/80 dark:bg-sky-500/15 border border-sky-200/70 dark:border-sky-400/30 rounded-2xl space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-11 h-11 rounded-xl bg-emerald-700 text-white font-bold text-base flex items-center justify-center shrink-0">
+                    <div className="w-11 h-11 rounded-xl bg-sky-500 text-white font-bold text-base flex items-center justify-center shrink-0">
                       {peerNickname.slice(0, 1)}
                     </div>
                     <div className="min-w-0">
@@ -488,7 +488,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                           {(peerProfile.doubleMajors || []).map((dm, idx) => (
                             <span
                               key={`dm-${idx}`}
-                              className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-[10px] text-slate-700 dark:text-slate-200 font-medium"
+                              className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-sky-200/70 dark:border-sky-400/30 text-[10px] text-slate-700 dark:text-slate-200 font-medium"
                             >
                               {lang === 'zh' ? `雙主修：${dm}` : `2nd: ${dm}`}
                             </span>
@@ -496,7 +496,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                           {(peerProfile.minors || []).map((mn, idx) => (
                             <span
                               key={`mn-${idx}`}
-                              className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-[10px] text-slate-700 dark:text-slate-200 font-medium"
+                              className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-sky-200/70 dark:border-sky-400/30 text-[10px] text-slate-700 dark:text-slate-200 font-medium"
                             >
                               {lang === 'zh' ? `輔系：${mn}` : `Minor: ${mn}`}
                             </span>
@@ -504,7 +504,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                           {(peerProfile.programs || []).map((pg, idx) => (
                             <span
                               key={`pg-${idx}`}
-                              className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-[10px] text-slate-700 dark:text-slate-200 font-medium"
+                              className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-sky-200/70 dark:border-sky-400/30 text-[10px] text-slate-700 dark:text-slate-200 font-medium"
                             >
                               {pg}
                             </span>
@@ -514,22 +514,22 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                     </div>
                   </div>
 
-                  <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-700 text-[10px] font-bold flex items-center gap-1 shrink-0">
+                  <span className="px-2 py-0.5 rounded-md bg-sky-100/80 dark:bg-sky-500/20 text-sky-800 dark:text-sky-200 border border-sky-200/70 dark:border-sky-400/30 text-[10px] font-bold flex items-center gap-1 shrink-0">
                     <ShieldCheck className="w-3 h-3" />
                     <span>{lang === 'zh' ? '政大實名' : 'Verified'}</span>
                   </span>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="bg-white dark:bg-slate-800 border border-emerald-200/80 dark:border-slate-700 rounded-xl p-2.5">
+                  <div className="bg-white dark:bg-slate-800 border border-sky-200/70 dark:border-slate-700 rounded-xl p-2.5">
                     <span className="text-[10px] text-slate-400 dark:text-slate-400 block">
                       {lang === 'zh' ? '信任指數' : 'Trust Score'}
                     </span>
-                    <span className="text-sm font-bold font-mono text-emerald-800 dark:text-emerald-400 tabular-nums">
+                    <span className="text-sm font-bold font-mono text-sky-600 dark:text-sky-400 tabular-nums">
                       {peerProfile?.trustScore ?? 90}
                     </span>
                   </div>
-                  <div className="bg-white dark:bg-slate-800 border border-emerald-200/80 dark:border-slate-700 rounded-xl p-2.5">
+                  <div className="bg-white dark:bg-slate-800 border border-sky-200/70 dark:border-slate-700 rounded-xl p-2.5">
                     <span className="text-[10px] text-slate-400 dark:text-slate-400 block">
                       {lang === 'zh' ? '平均星等' : 'Avg Rating'}
                     </span>
@@ -537,7 +537,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                       {avgStarRating ? `★ ${avgStarRating}` : '—'}
                     </span>
                   </div>
-                  <div className="bg-white dark:bg-slate-800 border border-emerald-200/80 dark:border-slate-700 rounded-xl p-2.5">
+                  <div className="bg-white dark:bg-slate-800 border border-sky-200/70 dark:border-slate-700 rounded-xl p-2.5">
                     <span className="text-[10px] text-slate-400 dark:text-slate-400 block">
                       {lang === 'zh' ? '互助次數' : 'Help Count'}
                     </span>
@@ -548,18 +548,18 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                 </div>
 
                 {displayBio && (
-                  <p className="text-[11px] text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-slate-800/80 border border-emerald-200/70 dark:border-slate-700 rounded-xl px-3 py-2 leading-relaxed">
+                  <p className="text-[11px] text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-slate-800/80 border border-sky-200/70 dark:border-slate-700 rounded-xl px-3 py-2 leading-relaxed">
                     {displayBio}
                   </p>
                 )}
 
                 {displaySkills.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 items-center">
-                    <GraduationCap className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                    <GraduationCap className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
                     {displaySkills.map((sk, idx) => (
                       <span
                         key={idx}
-                        className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 text-[10px] font-medium"
+                        className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-sky-200/70 dark:border-sky-400/30 text-sky-800 dark:text-sky-300 text-[10px] font-medium"
                       >
                         {sk}
                       </span>
@@ -622,7 +622,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                   type="button"
                   disabled={isApproving || isDeclining}
                   onClick={() => void handleApproveClick()}
-                  className="py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+                  className="py-2.5 bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isApproving ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />

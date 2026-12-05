@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
-import { NotificationItem, NotificationCategoryTab, Language } from '../types';
+import {
+  NotificationItem,
+  NotificationCategoryTab,
+  NotificationSubCategory,
+  Language,
+} from '../types';
 import {
   X,
   Bell,
@@ -11,6 +16,11 @@ import {
   CheckCheck,
   MessageSquare,
   ChevronDown,
+  Send,
+  Flag,
+  UserPlus,
+  Award,
+  Star,
 } from 'lucide-react';
 
 interface NotificationsModalProps {
@@ -23,9 +33,51 @@ interface NotificationsModalProps {
   lang: Language;
 }
 
+type SubFilter = 'all' | NotificationSubCategory;
+
 function inferNotificationTab(notif: NotificationItem): NotificationCategoryTab {
   if (notif.categoryTab) return notif.categoryTab;
   return 'system';
+}
+
+function inferNotificationSubCategory(notif: NotificationItem): NotificationSubCategory {
+  if (notif.subCategory) return notif.subCategory;
+  const tab = inferNotificationTab(notif);
+  if (tab === 'sent') {
+    if (
+      notif.reportId ||
+      notif.title.includes('舉報') ||
+      notif.title.includes('回饋') ||
+      notif.title.includes('異動') ||
+      notif.title.toLowerCase().includes('report') ||
+      notif.title.toLowerCase().includes('feedback')
+    ) {
+      return 'reports_feedback';
+    }
+    return 'applications';
+  }
+  if (tab === 'received') {
+    if (
+      notif.title.includes('新申請') ||
+      notif.title.includes('待確認') ||
+      notif.title.includes('申請接單') ||
+      notif.title.toLowerCase().includes('new application')
+    ) {
+      return 'new_applications';
+    }
+    return 'application_results';
+  }
+  if (
+    notif.type === 'violation_confirmed' ||
+    notif.type === 'malicious_report_warning' ||
+    notif.title.includes('信任') ||
+    notif.title.includes('加分') ||
+    notif.title.includes('扣分') ||
+    notif.title.toLowerCase().includes('trust')
+  ) {
+    return 'credit_score';
+  }
+  return 'reviews_tasks';
 }
 
 function formatNotifTime(ms: number | undefined, lang: Language): string {
@@ -57,6 +109,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   lang,
 }) => {
   const [activeTab, setActiveTab] = useState<NotificationCategoryTab>('received');
+  const [subFilter, setSubFilter] = useState<SubFilter>('all');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -67,12 +120,17 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   const receivedNotifs = notifications.filter((n) => inferNotificationTab(n) === 'received');
   const systemNotifs = notifications.filter((n) => inferNotificationTab(n) === 'system');
 
-  const activeList =
+  const tabBaseList =
     activeTab === 'sent'
       ? sentNotifs
       : activeTab === 'received'
         ? receivedNotifs
         : systemNotifs;
+
+  const activeList =
+    subFilter === 'all'
+      ? tabBaseList
+      : tabBaseList.filter((n) => inferNotificationSubCategory(n) === subFilter);
 
   const tabs: {
     id: NotificationCategoryTab;
@@ -96,6 +154,29 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
     },
   ];
 
+  const subTabsMap: Record<
+    NotificationCategoryTab,
+    { id: SubFilter; zh: string; en: string }[]
+  > = {
+    sent: [
+      { id: 'all', zh: '全部', en: 'All' },
+      { id: 'applications', zh: '接單申請', en: 'Applications' },
+      { id: 'reports_feedback', zh: '舉報與回饋', en: 'Reports' },
+    ],
+    received: [
+      { id: 'all', zh: '全部', en: 'All' },
+      { id: 'new_applications', zh: '新申請', en: 'New Requests' },
+      { id: 'application_results', zh: '申請結果', en: 'Results' },
+    ],
+    system: [
+      { id: 'all', zh: '全部', en: 'All' },
+      { id: 'credit_score', zh: '信用加減分', en: 'Trust Score' },
+      { id: 'reviews_tasks', zh: '評價與任務動態', en: 'Reviews & Tasks' },
+    ],
+  };
+
+  const currentSubTabs = subTabsMap[activeTab];
+
   return (
     <div className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 ${GLASS_MODAL_BACKDROP}`}>
       <motion.div
@@ -107,11 +188,11 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         {/* Header */}
         <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 py-4 flex items-center justify-between shrink-0 border-b border-white/10">
           <div className="flex items-center gap-2 min-w-0">
-            <Bell className="w-4 h-4 text-emerald-400 shrink-0" />
+            <Bell className="w-4 h-4 text-sky-400 shrink-0" />
             <h3 className="text-sm font-bold flex items-center gap-2 truncate">
               <span>{lang === 'zh' ? '通知中心' : 'Notifications'}</span>
               {unreadCount > 0 && (
-                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-mono font-bold inline-flex items-center justify-center tabular-nums">
+                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-sky-500 text-white text-[10px] font-mono font-bold inline-flex items-center justify-center tabular-nums">
                   {unreadCount}
                 </span>
               )}
@@ -122,7 +203,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
               <button
                 type="button"
                 onClick={() => void onMarkAllAsRead()}
-                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-emerald-300 flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-sky-300 flex items-center gap-1 cursor-pointer"
               >
                 <CheckCheck className="w-3.5 h-3.5" />
                 <span>{lang === 'zh' ? '全已讀' : 'Read All'}</span>
@@ -139,8 +220,8 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           </div>
         </div>
 
-        {/* 100%-Width 3-Tab Bar: 你送出的 / 你收到的 / 系統提示 */}
-        <div className="p-2.5 bg-slate-50/90 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-700 shrink-0">
+        {/* 100%-Width 3-Tab Primary Bar + Secondary Sub-Category Bar */}
+        <div className="p-2.5 space-y-2 bg-slate-50/90 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-700 shrink-0">
           <div className="w-full grid grid-cols-3 gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl">
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
@@ -150,31 +231,55 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                   type="button"
                   onClick={() => {
                     setActiveTab(tab.id);
+                    setSubFilter('all');
                     setExpandedId(null);
                   }}
                   className={`min-h-[34px] px-2 rounded-lg text-[11px] font-bold whitespace-nowrap flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     active
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-2xs'
+                      ? 'bg-white dark:bg-slate-700 text-sky-600 dark:text-sky-300 shadow-2xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   <span>{tab.label}</span>
                   {tab.hasUnread && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
                   )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="w-full grid grid-cols-3 gap-1">
+            {currentSubTabs.map((sub) => {
+              const active = subFilter === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => {
+                    setSubFilter(sub.id);
+                    setExpandedId(null);
+                  }}
+                  className={`min-h-[30px] px-1.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all cursor-pointer border ${
+                    active
+                      ? 'bg-sky-50/80 dark:bg-sky-500/20 border-sky-200/80 dark:border-sky-400/30 text-sky-700 dark:text-sky-300'
+                      : 'bg-white/70 dark:bg-slate-800/70 border-slate-200/70 dark:border-slate-700/70 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {lang === 'zh' ? sub.zh : sub.en}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Compact Progressive-Disclosure List: Title + Time only -> Tap to Expand */}
+        {/* Compact Progressive-Disclosure List */}
         <div className="flex-1 overflow-y-auto p-3.5 space-y-2 bg-slate-50/50 dark:bg-slate-900/50">
           {activeList.length === 0 ? (
             <div className="py-12 text-center space-y-2 text-slate-400 dark:text-slate-500">
               <Bell className="w-7 h-7 mx-auto text-slate-300 dark:text-slate-600" />
               <p className="text-xs">
-                {lang === 'zh' ? '此分類目前沒有通知。' : 'No notifications in this tab.'}
+                {lang === 'zh' ? '此分類目前沒有通知。' : 'No notifications in this filter.'}
               </p>
             </div>
           ) : (
@@ -183,7 +288,41 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
               const isMaliciousWarning = notif.type === 'malicious_report_warning';
               const isAlert = isViolation || isMaliciousWarning;
               const isResolved = notif.type === 'report_resolved';
+              const subCat = inferNotificationSubCategory(notif);
               const isExpanded = expandedId === notif.id;
+
+              const renderCategoryIcon = () => {
+                if (isAlert) {
+                  return (
+                    <ShieldAlert
+                      className={`w-4 h-4 shrink-0 ${
+                        isViolation
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    />
+                  );
+                }
+                if (isResolved || subCat === 'application_results') {
+                  return <CheckCircle2 className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />;
+                }
+                if (subCat === 'applications') {
+                  return <Send className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />;
+                }
+                if (subCat === 'reports_feedback') {
+                  return <Flag className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />;
+                }
+                if (subCat === 'new_applications') {
+                  return <UserPlus className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />;
+                }
+                if (subCat === 'credit_score') {
+                  return <Award className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />;
+                }
+                if (subCat === 'reviews_tasks') {
+                  return <Star className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />;
+                }
+                return <Info className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />;
+              };
 
               return (
                 <div
@@ -194,7 +333,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                         ? 'bg-rose-50/90 dark:bg-rose-950/50 border-rose-300 dark:border-rose-800 shadow-2xs'
                         : isMaliciousWarning
                           ? 'bg-amber-50/95 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 shadow-2xs'
-                          : 'bg-white dark:bg-slate-800 border-emerald-300 dark:border-emerald-700 shadow-2xs'
+                          : 'bg-white dark:bg-slate-800 border-sky-300 dark:border-sky-500/40 shadow-2xs'
                       : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
                   }`}
                 >
@@ -210,21 +349,9 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       {!notif.read && (
-                        <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+                        <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" />
                       )}
-                      {isAlert ? (
-                        <ShieldAlert
-                          className={`w-4 h-4 shrink-0 ${
-                            isViolation
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : 'text-amber-600 dark:text-amber-400'
-                          }`}
-                        />
-                      ) : isResolved ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                      ) : (
-                        <Info className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                      )}
+                      {renderCategoryIcon()}
                       <span
                         className={`text-xs truncate ${
                           !notif.read ? 'font-bold' : 'font-semibold'
@@ -266,9 +393,9 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                               onClose();
                               onOpenOrder(notif.orderId!);
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
                           >
-                            <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
+                            <MessageSquare className="w-3.5 h-3.5 text-white" />
                             <span>{lang === 'zh' ? '檢視訂單對話' : 'View Order'}</span>
                           </button>
                         </div>

@@ -346,7 +346,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
             ) : (
               <div className="p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-semibold min-w-0">
+                  <div className="flex items-center gap-1.5 text-sky-600 dark:text-sky-400 font-semibold min-w-0">
                     <ImageIcon className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">
                       {evidenceFile?.name || (lang === 'zh' ? '已附佐證截圖' : 'Evidence attached')}

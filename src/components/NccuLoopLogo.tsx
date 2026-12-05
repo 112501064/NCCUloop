@@ -56,8 +56,8 @@ export const NccuLoopLogo: React.FC<NccuLoopLogoProps> = ({
 
           <linearGradient id={gradRightId} x1="26" y1="4" x2="54" y2="34" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.78" />
-            <stop offset="52%" stopColor="#A7F3D0" stopOpacity="0.44" />
-            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.26" />
+            <stop offset="52%" stopColor="#7DD3FC" stopOpacity="0.46" />
+            <stop offset="100%" stopColor="#0EA5E9" stopOpacity="0.28" />
           </linearGradient>
 
           <linearGradient id={specId} x1="0%" y1="0%" x2="100%" y2="100%">

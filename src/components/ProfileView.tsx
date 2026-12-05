@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
 import {
@@ -33,6 +33,7 @@ import {
   LogOut,
   Clock,
   Plus,
+  Minus,
   ClipboardList,
   Pencil,
   X,
@@ -55,6 +56,7 @@ import {
   MapPin,
   Sparkles,
   Wallet,
+  Shield,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -91,6 +93,8 @@ interface ProfileViewProps {
   onSelectPost: (post: PostItem) => void;
   onEditPost?: (post: PostItem) => void;
   onDeletePost?: (post: PostItem) => void;
+  onAdjustRemainingQuota?: (postId: string, nextRemaining: number) => Promise<void> | void;
+  onShowToast?: (msg: string) => void;
   onOpenTranscriptVerify: () => void;
   onLogout: () => void;
   nowMs?: number;
@@ -102,6 +106,7 @@ type MyTasksTopTab = 'posted' | 'accepted' | 'completed';
 type PostedSubTab = 'lobby' | 'closed' | 'expired';
 type AcceptedSubTab = 'pending' | 'in_progress';
 type CompletedSubTab = 'claimed' | 'posted';
+type PermissionStatusState = 'granted' | 'denied' | 'prompt' | 'unsupported';
 
 const PROGRAM_SUGGESTIONS = ['金融科技學程', '創意實驗室', '人工智慧微學程', '大數據分析學程'];
 
@@ -152,7 +157,7 @@ const ReceivedReviewCard: React.FC<{ rev: ReviewItem; lang: Language }> = ({ rev
           {displayTags.map((tg, idx) => (
             <span
               key={idx}
-              className="px-2 py-0.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-full text-[10px] font-medium"
+              className="px-2 py-0.5 bg-sky-50/80 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-400/30 rounded-full text-[10px] font-medium"
             >
               {tg}
             </span>
@@ -229,7 +234,7 @@ const CleanOrderCard: React.FC<{
         <span
           className={`shrink-0 font-mono text-sm font-bold tabular-nums ${
             order.taskPrice === 0
-              ? 'text-emerald-700 dark:text-emerald-400'
+              ? 'text-sky-600 dark:text-sky-400'
               : 'text-slate-900 dark:text-slate-100'
           }`}
         >
@@ -276,6 +281,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onAddFollowedTag,
   onRemoveFollowedTag,
   onSelectPost,
+  onAdjustRemainingQuota,
+  onShowToast,
   onOpenTranscriptVerify,
   onLogout,
   nowMs = Date.now(),
@@ -290,6 +297,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [completedSubTab, setCompletedSubTab] = useState<CompletedSubTab>('claimed');
   const [showTrustScoreModal, setShowTrustScoreModal] = useState<boolean>(false);
   const [showReviewsModal, setShowReviewsModal] = useState<boolean>(false);
+  const [showPermissionsModal, setShowPermissionsModal] = useState<boolean>(false);
+  const [geoPermStatus, setGeoPermStatus] = useState<PermissionStatusState>('prompt');
+  const [notifPermStatus, setNotifPermStatus] = useState<PermissionStatusState>('prompt');
+  const [isRequestingGeo, setIsRequestingGeo] = useState<boolean>(false);
+  const [isRequestingNotif, setIsRequestingNotif] = useState<boolean>(false);
 
   // Edit Profile form states
   const [editNickname, setEditNickname] = useState<string>(currentUser.nickname || currentUser.name);
@@ -342,6 +354,145 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       return isPayee ? sum + o.taskPrice : sum;
     }, 0);
   }, [orders, currentUser.id]);
+
+  // #7: Inspect live browser Geolocation & Notification permission states when modal opens
+  useEffect(() => {
+    if (!showPermissionsModal) return;
+
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      const p = Notification.permission;
+      setNotifPermStatus(p === 'granted' ? 'granted' : p === 'denied' ? 'denied' : 'prompt');
+    } else {
+      setNotifPermStatus('unsupported');
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoPermStatus('unsupported');
+      return;
+    }
+
+    let permStatusObj: PermissionStatus | null = null;
+    let active = true;
+
+    const queryGeoPerm = async () => {
+      try {
+        if (navigator.permissions?.query) {
+          permStatusObj = await navigator.permissions.query({
+            name: 'geolocation' as PermissionName,
+          });
+          if (!active) return;
+          setGeoPermStatus(
+            permStatusObj.state === 'granted'
+              ? 'granted'
+              : permStatusObj.state === 'denied'
+                ? 'denied'
+                : 'prompt'
+          );
+          permStatusObj.onchange = () => {
+            if (!active || !permStatusObj) return;
+            setGeoPermStatus(
+              permStatusObj.state === 'granted'
+                ? 'granted'
+                : permStatusObj.state === 'denied'
+                  ? 'denied'
+                  : 'prompt'
+            );
+          };
+        } else {
+          setGeoPermStatus('prompt');
+        }
+      } catch {
+        if (active) setGeoPermStatus('prompt');
+      }
+    };
+
+    void queryGeoPerm();
+
+    return () => {
+      active = false;
+      if (permStatusObj) {
+        permStatusObj.onchange = null;
+      }
+    };
+  }, [showPermissionsModal]);
+
+  const handleRequestGeoPermission = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoPermStatus('unsupported');
+      onShowToast?.(
+        lang === 'zh'
+          ? '目前瀏覽器不支援手機定位功能。'
+          : 'Geolocation is not supported in this browser.'
+      );
+      return;
+    }
+    setIsRequestingGeo(true);
+    navigator.geolocation.getCurrentPosition(
+      () => {
+        setGeoPermStatus('granted');
+        setIsRequestingGeo(false);
+        onShowToast?.(
+          lang === 'zh' ? '📍 已取得手機定位權限！' : '📍 Location permission granted!'
+        );
+      },
+      (err) => {
+        if (err.code === 1) {
+          setGeoPermStatus('denied');
+          onShowToast?.(
+            lang === 'zh'
+              ? '定位權限已被封鎖，請至系統／瀏覽器設定中手動開啟。'
+              : 'Location permission blocked. Please enable it in browser settings.'
+          );
+        } else {
+          onShowToast?.(
+            lang === 'zh'
+              ? '暫時無法取得 GPS 訊號，請確認定位服務已開啟。'
+              : 'Unable to fetch GPS signal right now.'
+          );
+        }
+        setIsRequestingGeo(false);
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
+  const handleRequestNotifPermission = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setNotifPermStatus('unsupported');
+      onShowToast?.(
+        lang === 'zh'
+          ? 'iPhone Safari 需先「加到主畫面」後才能開啟推播通知。'
+          : 'On iPhone Safari, add to Home Screen first to enable notifications.'
+      );
+      return;
+    }
+    setIsRequestingNotif(true);
+    try {
+      const result = await Notification.requestPermission();
+      const mapped: PermissionStatusState =
+        result === 'granted' ? 'granted' : result === 'denied' ? 'denied' : 'prompt';
+      setNotifPermStatus(mapped);
+      onShowToast?.(
+        mapped === 'granted'
+          ? lang === 'zh'
+            ? '🔔 已開啟手機通知權限！'
+            : '🔔 Notification permission granted!'
+          : mapped === 'denied'
+            ? lang === 'zh'
+              ? '通知權限已被封鎖，請至瀏覽器／系統設定手動開啟。'
+              : 'Notification permission blocked in settings.'
+            : lang === 'zh'
+              ? '尚未授權通知權限。'
+              : 'Notification permission not granted yet.'
+      );
+    } catch {
+      onShowToast?.(
+        lang === 'zh' ? '無法請求通知權限。' : 'Failed to request notification permission.'
+      );
+    } finally {
+      setIsRequestingNotif(false);
+    }
+  };
 
   const handleOpenEditSubView = () => {
     setEditNickname(currentUser.nickname || currentUser.name);
@@ -606,7 +757,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onClick={() => setPostedSubTab(sub.id)}
                 className={`min-h-[32px] px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   postedSubTab === sub.id
-                    ? 'bg-slate-900 dark:bg-emerald-600 text-white'
+                    ? 'bg-sky-500 text-white shadow-2xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
@@ -630,7 +781,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onClick={() => setAcceptedSubTab(sub.id)}
                 className={`min-h-[32px] px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   acceptedSubTab === sub.id
-                    ? 'bg-slate-900 dark:bg-emerald-600 text-white'
+                    ? 'bg-sky-500 text-white shadow-2xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
@@ -654,7 +805,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onClick={() => setCompletedSubTab(sub.id)}
                 className={`min-h-[32px] px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   completedSubTab === sub.id
-                    ? 'bg-slate-900 dark:bg-emerald-600 text-white'
+                    ? 'bg-sky-500 text-white shadow-2xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
@@ -664,7 +815,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         )}
 
-        {/* Clean 5-Element Card List (#33) */}
+        {/* Clean 5-Element Card List (#33) + Inline Remaining Quota Stepper (#12) */}
         {myTasksTopTab === 'posted' && (
           <div className="space-y-3">
             {displayedPosted.length === 0 ? (
@@ -672,17 +823,67 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {lang === 'zh' ? '此分類目前沒有任務' : 'No tasks in this category.'}
               </div>
             ) : (
-              displayedPosted.map((post) => (
-                <CleanTaskCard
-                  key={post.id}
-                  post={post}
-                  currentUser={currentUser}
-                  nowMs={nowMs}
-                  onClick={() => onSelectPost(post)}
-                  isPausedByReview={Boolean(underReviewTaskIds?.has(post.id))}
-                  lang={lang}
-                />
-              ))
+              displayedPosted.map((post) => {
+                const canAdjustQuota =
+                  Boolean(onAdjustRemainingQuota) &&
+                  (postedSubTab === 'lobby' || postedSubTab === 'closed') &&
+                  (post.status === 'open' || post.status === 'closed') &&
+                  post.category !== 'emergency' &&
+                  post.category !== 'lost_found';
+                const currentRem = post.remainingQuota ?? (post.status === 'closed' ? 0 : 1);
+                const currentTotal = Math.max(post.totalQuota ?? 1, currentRem);
+
+                return (
+                  <div key={post.id} className="space-y-1.5">
+                    <CleanTaskCard
+                      post={post}
+                      currentUser={currentUser}
+                      nowMs={nowMs}
+                      onClick={() => onSelectPost(post)}
+                      isPausedByReview={Boolean(underReviewTaskIds?.has(post.id))}
+                      lang={lang}
+                    />
+                    {canAdjustQuota && (
+                      <div className="px-3.5 py-2 rounded-xl bg-white/85 dark:bg-slate-800/85 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5 truncate">
+                          <span>{lang === 'zh' ? '✏️ 調整剩餘數量' : '✏️ Adjust Quota'}</span>
+                          <span className="font-mono text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                            ({currentRem}/{currentTotal})
+                          </span>
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={currentRem <= 0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void onAdjustRemainingQuota?.(post.id, Math.max(0, currentRem - 1));
+                            }}
+                            aria-label={lang === 'zh' ? '減少剩餘數量' : 'Decrease quota'}
+                            className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="min-w-[44px] text-center font-mono text-xs font-bold text-sky-600 dark:text-sky-400 tabular-nums">
+                            {currentRem}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void onAdjustRemainingQuota?.(post.id, currentRem + 1);
+                            }}
+                            aria-label={lang === 'zh' ? '增加剩餘數量' : 'Increase quota'}
+                            className="w-7 h-7 rounded-lg border border-sky-200 dark:border-sky-400/30 bg-sky-50/80 dark:bg-sky-500/20 hover:bg-sky-100 dark:hover:bg-sky-500/30 flex items-center justify-center text-sky-700 dark:text-sky-300 cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
             )}
           </div>
         )}
@@ -755,7 +956,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 value={editNickname}
                 onChange={(e) => setEditNickname(e.target.value)}
                 placeholder={lang === 'zh' ? '輸入校園暱稱' : 'Enter nickname'}
-                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
               />
             </div>
 
@@ -796,7 +997,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowSexChangeModal(true)}
-                className="text-[11px] font-bold text-slate-700 dark:text-emerald-400 hover:text-slate-900 dark:hover:text-emerald-300 underline underline-offset-2 cursor-pointer"
+                className="text-[11px] font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 underline underline-offset-2 cursor-pointer"
               >
                 {lang === 'zh' ? '申請變更' : 'Request Change'}
               </button>
@@ -819,7 +1020,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     ? '輸入系級，如：資管三、法律二'
                     : 'Enter major & grade, e.g. MIS Junior'
                 }
-                className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
               />
             </div>
 
@@ -855,7 +1056,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       onClick={() => setActiveAcademicField(isActive ? null : btn.id)}
                       className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
                         isActive
-                          ? 'bg-slate-900 dark:bg-emerald-600 text-white border-slate-900 dark:border-emerald-600'
+                          ? 'bg-sky-500 text-white border-sky-500 dark:border-sky-400'
                           : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
                     >
@@ -890,7 +1091,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         ? '輸入雙主修系所（按 Enter 或 + 可連續新增）'
                         : 'Enter double major'
                     }
-                    className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                    className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
                   />
                   <button
                     type="button"
@@ -904,7 +1105,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       )
                     }
                     disabled={!editDoubleMajorInput.trim()}
-                    className="px-2.5 py-1.5 bg-slate-900 dark:bg-emerald-600 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
+                    className="px-2.5 py-1.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
                   >
                     +
                   </button>
@@ -933,7 +1134,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     placeholder={
                       lang === 'zh' ? '輸入輔系名稱（按 Enter 或 +）' : 'Enter minor'
                     }
-                    className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                    className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
                   />
                   <button
                     type="button"
@@ -947,7 +1148,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       )
                     }
                     disabled={!editMinorInput.trim()}
-                    className="px-2.5 py-1.5 bg-slate-900 dark:bg-emerald-600 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
+                    className="px-2.5 py-1.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
                   >
                     +
                   </button>
@@ -977,7 +1178,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       placeholder={
                         lang === 'zh' ? '輸入學分學程 / 微學程' : 'Enter program'
                       }
-                      className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                      className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
                     />
                     <button
                       type="button"
@@ -991,7 +1192,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         )
                       }
                       disabled={!editProgramInput.trim()}
-                      className="px-2.5 py-1.5 bg-slate-900 dark:bg-emerald-600 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
+                      className="px-2.5 py-1.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
                     >
                       +
                     </button>
@@ -1056,16 +1257,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {editPrograms.map((pg) => (
                     <span
                       key={`pg-${pg}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-[11px]"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 text-sky-800 dark:text-sky-200 text-[11px]"
                     >
-                      <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                      <span className="text-[10px] text-sky-600 dark:text-sky-300 font-semibold">
                         {lang === 'zh' ? '[學程]' : '[Prog]'}
                       </span>
                       <span>{pg}</span>
                       <button
                         type="button"
                         onClick={() => setEditPrograms(editPrograms.filter((x) => x !== pg))}
-                        className="text-emerald-700 dark:text-emerald-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                        className="text-sky-600 dark:text-sky-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -1086,7 +1287,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 value={editDormLocation}
                 onChange={(e) => setEditDormLocation(e.target.value)}
                 placeholder={lang === 'zh' ? '例如：莊敬外舍、總圖、自強十舍' : 'e.g. Main Library'}
-                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
               />
             </div>
 
@@ -1106,7 +1307,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     onClick={() => setEditZone(z.id as CampusZone)}
                     className={`py-2 rounded-xl border text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
                       editZone === z.id
-                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-600 text-emerald-900 dark:text-emerald-300'
+                        ? 'bg-sky-50/80 dark:bg-sky-500/20 border-sky-400 dark:border-sky-400/50 text-sky-700 dark:text-sky-300'
                         : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
@@ -1130,14 +1331,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   ? '簡單介紹你的出沒時段、專長或平常可以幫忙的事項...'
                   : 'Briefly share your schedule or skills...'
               }
-              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
             />
           </div>
 
           {/* #35: Editable Preferred Payment Methods + Custom Addable */}
           <div className="p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-900/60 border border-slate-200/90 dark:border-slate-700 space-y-2.5">
             <div className="flex items-center gap-1.5 text-slate-800 dark:text-slate-100">
-              <CreditCard className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+              <CreditCard className="w-4 h-4 text-sky-600 dark:text-sky-400" />
               <span className="text-[11px] font-bold">
                 {lang === 'zh' ? '偏好收付款方式（可多選與自訂）' : 'Preferred Payment Methods'}
               </span>
@@ -1153,7 +1354,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     onClick={() => togglePresetPaymentGateway(preset.id)}
                     className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
                       selected
-                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        ? 'bg-sky-500 text-white border-sky-500 dark:border-sky-400'
                         : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
                     }`}
                   >
@@ -1166,7 +1367,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               {customGateways.map((cg) => (
                 <span
                   key={cg}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 dark:bg-emerald-700 text-white text-[11px] font-semibold"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-500 text-white text-[11px] font-semibold"
                 >
                   <span>{formatGatewayDisplay(cg, lang)}</span>
                   <button
@@ -1176,7 +1377,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         setEditPaymentGateways(editPaymentGateways.filter((x) => x !== cg));
                       }
                     }}
-                    className="text-slate-300 hover:text-white cursor-pointer"
+                    className="text-sky-100 hover:text-white cursor-pointer"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -1200,13 +1401,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     ? '自訂方式（如：一卡通 MONEY、郵局匯款）'
                     : 'Custom method (e.g. iPASS MONEY)'
                 }
-                className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-emerald-700"
+                className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500"
               />
               <button
                 type="button"
                 disabled={!customPaymentInput.trim()}
                 onClick={handleAddCustomPaymentGateway}
-                className="px-3 py-1.5 bg-slate-900 dark:bg-emerald-600 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
+                className="px-3 py-1.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
               >
                 {lang === 'zh' ? '+ 新增' : '+ Add'}
               </button>
@@ -1223,7 +1424,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
             <button
               type="submit"
-              className="min-h-[40px] px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold flex items-center gap-1 cursor-pointer shadow-2xs"
+              className="min-h-[40px] px-4 bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-bold flex items-center gap-1 cursor-pointer shadow-2xs"
             >
               <Check className="w-3.5 h-3.5" />
               <span>{lang === 'zh' ? '儲存個人資料' : 'Save Profile'}</span>
@@ -1236,7 +1437,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50 flex items-center gap-1.5">
-                <GraduationCap className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                <GraduationCap className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                 <span>{lang === 'zh' ? '輔導項目 / 專長能力' : 'Tutoring & Skills'}</span>
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1265,12 +1466,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   ? '如：微積分(甲)、日文 N1、羽球陪練'
                   : 'e.g. Calculus, JLPT N1, Badminton...'
               }
-              className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+              className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
             />
             <button
               type="submit"
               disabled={!newSkillText.trim()}
-              className="px-3.5 py-2 bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:opacity-40 text-white rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shrink-0"
+              className="px-3.5 py-2 bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 disabled:opacity-40 text-white rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{lang === 'zh' ? '新增' : 'Add'}</span>
@@ -1286,14 +1487,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               currentUser.canTutorSubjects.map((sub, idx) => (
                 <span
                   key={sub}
-                  className="inline-flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded-full text-[11px] font-medium"
+                  className="inline-flex items-center gap-1.5 bg-sky-50/80 dark:bg-sky-500/20 text-sky-800 dark:text-sky-200 border border-sky-200/70 dark:border-sky-400/30 px-2.5 py-1 rounded-full text-[11px] font-medium"
                 >
-                  <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="w-3 h-3 text-sky-500 dark:text-sky-400 shrink-0" />
                   <span>{displayTutorSkills[idx] ?? sub}</span>
                   <button
                     type="button"
                     onClick={() => onRemoveTutorSkill(sub)}
-                    className="text-emerald-700 dark:text-emerald-300 hover:text-rose-600 dark:hover:text-rose-400 rounded-full p-0.5 cursor-pointer"
+                    className="text-sky-600 dark:text-sky-300 hover:text-rose-600 dark:hover:text-rose-400 rounded-full p-0.5 cursor-pointer"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -1307,10 +1508,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-4 shadow-2xs space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-slate-900 dark:text-slate-50">
-              <Bell className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+              <Bell className="w-4 h-4 text-sky-600 dark:text-sky-400" />
               <h3 className="text-sm font-bold">{lang === 'zh' ? '我的追蹤標籤' : 'Followed Tags'}</h3>
             </div>
-            <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium">
+            <span className="text-[10px] text-sky-600 dark:text-sky-400 font-medium">
               {lang === 'zh' ? '即時同步大廳推薦' : 'Syncs with Feed'}
             </span>
           </div>
@@ -1325,12 +1526,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   ? '+ 新增標籤（如：#法學院便當、#衛生棉）'
                   : '+ Add followed tag (e.g. #Leftovers)...'
               }
-              className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-emerald-700"
+              className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500"
             />
             <button
               type="submit"
               disabled={!newTagText.trim()}
-              className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shrink-0"
+              className="px-3.5 py-2 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{lang === 'zh' ? '追蹤' : 'Follow'}</span>
@@ -1400,7 +1601,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       ? '例：首次建立資料時誤選，申請由管理員協助修正。'
                       : 'Explain why you need admin review...'
                   }
-                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
                 />
               </div>
 
@@ -1415,7 +1616,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmittingSexChange || !sexChangeReason.trim()}
-                  className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:opacity-40 text-white font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 disabled:opacity-40 text-white font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{isSubmittingSexChange ? '...' : lang === 'zh' ? '送出申請' : 'Submit'}</span>
@@ -1510,11 +1711,33 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           )}
 
+          {/* #7: Device Permissions Management Row */}
+          <button
+            type="button"
+            onClick={() => setShowPermissionsModal(true)}
+            className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Shield className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+              <div className="min-w-0">
+                <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
+                  {lang === 'zh' ? '🔐 裝置權限設定' : '🔐 Device Permissions'}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                  {lang === 'zh'
+                    ? '檢視與手動開啟手機定位及推播通知權限'
+                    : 'Manage location & push notification permissions'}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+          </button>
+
           {/* PWA Install Row */}
           {onOpenPwaGuide && (
             <div className="p-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <Smartphone className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                <Smartphone className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                 <div className="min-w-0">
                   <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
                     {lang === 'zh' ? '加到手機／iPad 主畫面' : 'Add to Home Screen'}
@@ -1534,7 +1757,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenPwaGuide}
-                  className="px-3 py-1.5 bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white rounded-xl font-bold text-[11px] cursor-pointer shrink-0"
+                  className="px-3 py-1.5 bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 text-white rounded-xl font-bold text-[11px] cursor-pointer shrink-0"
                 >
                   {lang === 'zh' ? '安裝教學' : 'Install Guide'}
                 </button>
@@ -1553,7 +1776,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <Sparkles className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                <Sparkles className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                 <div className="min-w-0">
                   <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
                     {lang === 'zh'
@@ -1583,6 +1806,177 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {lang === 'zh' ? '登出帳號' : 'Log Out'}
           </span>
         </button>
+
+        {/* #7: Device Permissions Liquid Glass Modal */}
+        {showPermissionsModal && (
+          <div
+            className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}
+            onClick={() => setShowPermissionsModal(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={SPRING_PHYSICS}
+              onClick={(e) => e.stopPropagation()}
+              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col ${LIQUID_GLASS_CARD}`}
+            >
+              <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-700/80 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                    {lang === 'zh' ? '🔐 裝置權限設定' : '🔐 Device Permissions'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPermissionsModal(false)}
+                  aria-label={lang === 'zh' ? '關閉' : 'Close'}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-3.5">
+                {(['geo', 'notif'] as const).map((itemKey) => {
+                  const isGeo = itemKey === 'geo';
+                  const status = isGeo ? geoPermStatus : notifPermStatus;
+                  const statusLabel =
+                    status === 'granted'
+                      ? lang === 'zh'
+                        ? '已允許'
+                        : 'Allowed'
+                      : status === 'denied'
+                        ? lang === 'zh'
+                          ? '已封鎖'
+                          : 'Blocked'
+                        : status === 'unsupported'
+                          ? lang === 'zh'
+                            ? '不支援'
+                            : 'Unsupported'
+                          : lang === 'zh'
+                            ? '未開啟'
+                            : 'Not Set';
+
+                  const badgeClass =
+                    status === 'granted'
+                      ? 'bg-sky-50/80 dark:bg-sky-500/20 border-sky-200/70 dark:border-sky-400/30 text-sky-700 dark:text-sky-300'
+                      : status === 'denied'
+                        ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+                        : status === 'unsupported'
+                          ? 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                          : 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300';
+
+                  return (
+                    <div
+                      key={itemKey}
+                      className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/65 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="font-bold text-slate-900 dark:text-slate-50 flex items-center gap-1.5">
+                            {isGeo ? (
+                              <MapPin className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                            ) : (
+                              <Bell className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                            )}
+                            <span>
+                              {isGeo
+                                ? lang === 'zh'
+                                  ? '手機定位服務 (GPS)'
+                                  : 'Device Location (GPS)'
+                                : lang === 'zh'
+                                  ? '手機推播通知'
+                                  : 'Push Notifications'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {isGeo
+                              ? lang === 'zh'
+                                ? '用於「地點分頁」距離排序與校園地圖定位。'
+                                : 'Used for nearby task distance sorting & campus map.'
+                              : lang === 'zh'
+                                ? '接收新接單申請、聊天訊息與任務審核提示。'
+                                : 'Receive order updates, chat alerts & safety notices.'}
+                          </p>
+                        </div>
+
+                        <span
+                          className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold whitespace-nowrap shrink-0 ${badgeClass}`}
+                        >
+                          {statusLabel}
+                        </span>
+                      </div>
+
+                      {!isGeo && status === 'unsupported' && (
+                        <div className="p-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-500/15 border border-sky-200/60 dark:border-sky-400/30 text-[11px] text-sky-800 dark:text-sky-200 flex items-center justify-between gap-2">
+                          <span className="leading-snug">
+                            {lang === 'zh'
+                              ? 'iPhone Safari 需先將網站「加到主畫面」為獨立 App 後才能啟用通知。'
+                              : 'On iPhone Safari, add this site to Home Screen first to enable notifications.'}
+                          </span>
+                          {onOpenPwaGuide && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowPermissionsModal(false);
+                                onOpenPwaGuide();
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-600 text-white font-bold text-[10px] whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              {lang === 'zh' ? '安裝引導' : 'Guide'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={isGeo ? isRequestingGeo : isRequestingNotif}
+                        onClick={() => {
+                          if (isGeo) {
+                            handleRequestGeoPermission();
+                          } else {
+                            void handleRequestNotifPermission();
+                          }
+                        }}
+                        className="w-full py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 disabled:opacity-50 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <span>
+                          {isGeo
+                            ? isRequestingGeo
+                              ? lang === 'zh'
+                                ? '請求定位授權中...'
+                                : 'Requesting...'
+                              : lang === 'zh'
+                                ? '📍 請求手機定位權限'
+                                : '📍 Request Location Permission'
+                            : isRequestingNotif
+                              ? lang === 'zh'
+                                ? '請求通知授權中...'
+                                : 'Requesting...'
+                              : lang === 'zh'
+                                ? '🔔 請求手機通知權限'
+                                : '🔔 Request Notification Permission'}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="px-5 pb-4">
+                <button
+                  type="button"
+                  onClick={() => setShowPermissionsModal(false)}
+                  className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold cursor-pointer"
+                >
+                  {lang === 'zh' ? '關閉' : 'Close'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1624,7 +2018,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {currentUser.nickname || currentUser.name}
               </h2>
               <ShieldCheck
-                className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0"
+                className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0"
                 aria-label={lang === 'zh' ? '政大實名驗證' : 'Verified NCCU Member'}
               />
             </div>
@@ -1664,7 +2058,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             onClick={() => setShowTrustScoreModal(true)}
             className="py-1 px-1 flex flex-col items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700/40 rounded-xl transition-colors cursor-pointer"
           >
-            <span className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-400 tabular-nums">
+            <span className="text-xl font-bold font-mono text-sky-600 dark:text-sky-400 tabular-nums">
               {currentUser.trustScore}
             </span>
             <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 inline-flex items-center gap-0.5">
@@ -1698,12 +2092,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {/* #27: Accumulated Mutual-Aid Income Banner */}
-        <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50/75 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/70 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-emerald-900 dark:text-emerald-200 font-semibold">
-            <Wallet className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+        <div className="px-3.5 py-2.5 rounded-xl bg-sky-50/80 dark:bg-sky-500/15 border border-sky-200/70 dark:border-sky-400/30 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sky-900 dark:text-sky-200 font-semibold">
+            <Wallet className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
             <span>{lang === 'zh' ? '💰 累計互助收益' : '💰 Earned Income'}</span>
           </div>
-          <span className="font-mono text-sm font-bold text-emerald-800 dark:text-emerald-300 tabular-nums">
+          <span className="font-mono text-sm font-bold text-sky-700 dark:text-sky-300 tabular-nums">
             NT$ {totalEarnedIncome.toLocaleString()}
           </span>
         </div>
@@ -1790,7 +2184,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-sky-50/80 dark:bg-sky-500/20 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
                 <Headphones className="w-4 h-4" strokeWidth={1.8} />
               </div>
               <div className="min-w-0">
@@ -1847,7 +2241,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           >
             <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Award className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                <Award className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
                   {lang === 'zh' ? '信任指數明細' : 'Trust Score Breakdown'}
                 </h3>
@@ -1867,7 +2261,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
                     {lang === 'zh' ? '目前信任指數' : 'Current Trust Score'}
                   </span>
-                  <span className="text-2xl font-bold font-mono text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  <span className="text-2xl font-bold font-mono text-sky-600 dark:text-sky-400 tabular-nums">
                     {currentUser.trustScore} / 100
                   </span>
                 </div>
@@ -1927,7 +2321,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           <span
                             className={`font-mono font-bold tabular-nums shrink-0 ${
                               rev.scoreDelta > 0
-                                ? 'text-emerald-700 dark:text-emerald-400'
+                                ? 'text-sky-600 dark:text-sky-400'
                                 : 'text-rose-600 dark:text-rose-400'
                             }`}
                           >

@@ -265,6 +265,68 @@ export function formatDistance(meters: number): string {
   return `${(meters / 1000).toFixed(1)}km`;
 }
 
+export const NCCU_CAMPUS_CENTER: Coordinates = { lat: 24.9875, lng: 121.576 };
+
+const LANDMARK_ALIAS_COORDS: { keywords: string[]; coordinates: Coordinates }[] = [
+  { keywords: ['總圖', '中正圖書館', 'Main Library'], coordinates: { lat: 24.9866, lng: 121.5766 } },
+  { keywords: ['商學院', '商館', 'Commerce'], coordinates: { lat: 24.9866, lng: 121.5754 } },
+  { keywords: ['綜院', '綜合大樓', '綜合院館', 'General Building'], coordinates: { lat: 24.9862, lng: 121.5755 } },
+  { keywords: ['達賢', 'Dah Hsian'], coordinates: { lat: 24.9849, lng: 121.5727 } },
+  { keywords: ['莊敬外舍', '莊敬舍', 'Zhuangjing Dorm', 'ZhuangJing Dorm'], coordinates: { lat: 24.9888, lng: 121.5722 } },
+  { keywords: ['莊敬一', '莊敬二', '莊敬三'], coordinates: { lat: 24.9872, lng: 121.5761 } },
+  { keywords: ['自強十舍', 'Ziqiang Dorm 10'], coordinates: { lat: 24.9815, lng: 121.5812 } },
+  { keywords: ['自強', 'Ziqiang', 'ZiQiang'], coordinates: { lat: 24.9818, lng: 121.581 } },
+  { keywords: ['藝文中心', 'Art & Culture'], coordinates: { lat: 24.9841, lng: 121.5801 } },
+  { keywords: ['行政大樓', '八角亭', 'Admin'], coordinates: { lat: 24.9868, lng: 121.5742 } },
+  { keywords: ['季陶', 'JiTao'], coordinates: { lat: 24.9842, lng: 121.5772 } },
+  { keywords: ['果夫', 'Guofu'], coordinates: { lat: 24.9861, lng: 121.575 } },
+  { keywords: ['百年', 'Bainian'], coordinates: { lat: 24.9838, lng: 121.576 } },
+  { keywords: ['社科院', '山上綜合', '山上校區', 'Uphill'], coordinates: { lat: 24.9825, lng: 121.5795 } },
+  { keywords: ['水岸', '河堤', 'Riverside'], coordinates: { lat: 24.9885, lng: 121.5735 } },
+  { keywords: ['研究大樓', 'Research'], coordinates: { lat: 24.9855, lng: 121.5748 } },
+  { keywords: ['山頂運動場', '六期', 'Hilltop'], coordinates: { lat: 24.9818, lng: 121.5815 } },
+  { keywords: ['校門', 'Main Gate'], coordinates: { lat: 24.9877, lng: 121.5759 } },
+  { keywords: ['麥側', '指南路', 'McDonald', 'Zhinan'], coordinates: { lat: 24.9881, lng: 121.5772 } },
+];
+
+export function resolveLandmarkCoordinates(
+  locationName: string,
+  existingCustomCoords?: Coordinates
+): Coordinates {
+  const normalized = locationName.trim();
+  const baseName = normalized.split('（')[0].split('(')[0].trim();
+
+  const exactLandmark = NCCU_LANDMARKS.find(
+    (lm) =>
+      lm.name === normalized ||
+      lm.nameEn === normalized ||
+      lm.name.split(' / ')[0].trim() === baseName ||
+      normalized.includes(lm.name) ||
+      (baseName.length >= 2 && lm.name.includes(baseName))
+  );
+  if (exactLandmark) {
+    return { ...exactLandmark.coordinates };
+  }
+
+  for (const alias of LANDMARK_ALIAS_COORDS) {
+    if (alias.keywords.some((kw) => normalized.toLowerCase().includes(kw.toLowerCase()))) {
+      return { ...alias.coordinates };
+    }
+  }
+
+  if (
+    existingCustomCoords &&
+    Number.isFinite(existingCustomCoords.lat) &&
+    Number.isFinite(existingCustomCoords.lng) &&
+    existingCustomCoords.lat > 24.9 &&
+    existingCustomCoords.lat < 25.1
+  ) {
+    return { ...existingCustomCoords };
+  }
+
+  return { ...NCCU_CAMPUS_CENTER };
+}
+
 export function findNearestLandmark(coord: Coordinates): {
   landmark: CampusLandmark;
   distanceMeters: number;
@@ -283,3 +345,4 @@ export function findNearestLandmark(coord: Coordinates): {
 
   return { landmark: nearest, distanceMeters: minDistance };
 }
+

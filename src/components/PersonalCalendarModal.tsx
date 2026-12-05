@@ -75,8 +75,8 @@ const CalendarEventRow: React.FC<{
           <span
             className={`px-1.5 py-0.5 rounded font-bold ${
               ev.isDone
-                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
+                ? 'bg-sky-50/80 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
             }`}
           >
             {ev.statusLabel}
@@ -100,7 +100,7 @@ const CalendarEventRow: React.FC<{
         </div>
       </div>
 
-      <span className="text-xs font-mono font-bold text-emerald-800 dark:text-emerald-400 shrink-0 tabular-nums">
+      <span className="text-xs font-mono font-bold text-sky-600 dark:text-sky-300 shrink-0 tabular-nums">
         {ev.price === 0 ? (lang === 'zh' ? '免費' : 'Free') : `NT$ ${ev.price}`}
       </span>
     </button>
@@ -259,7 +259,7 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
         {/* Header */}
         <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 py-4 flex items-center justify-between shrink-0 border-b border-white/10">
           <div className="flex items-center gap-2 min-w-0">
-            <CalendarIcon className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CalendarIcon className="w-4 h-4 text-sky-400 shrink-0" />
             <h3 className="text-sm font-bold truncate">
               {lang === 'zh' ? '我的任務行事曆' : 'My Task Calendar'}
             </h3>
@@ -327,7 +327,7 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
                         {dayKey}
                       </span>
                       {isToday && (
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold">
+                        <span className="px-1.5 py-0.5 rounded bg-sky-50/80 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-400/30 text-[10px] font-bold">
                           {lang === 'zh' ? '今天' : 'Today'}
                         </span>
                       )}
@@ -396,9 +396,9 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
                         onClick={() => setSelectedDayKey(key)}
                         className={`h-10 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-mono tabular-nums transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-slate-900 dark:bg-emerald-600 text-white font-bold'
+                            ? 'bg-slate-900 dark:bg-sky-500 text-white font-bold'
                             : isToday
-                              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800'
+                              ? 'bg-sky-50/80 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 font-bold border border-sky-200/70 dark:border-sky-400/30'
                               : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60'
                         }`}
                       >
@@ -406,7 +406,7 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
                         {dayEvs.length > 0 && (
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
-                              isSelected ? 'bg-emerald-400' : 'bg-rose-500'
+                              isSelected ? 'bg-sky-300 dark:bg-white' : 'bg-rose-500'
                             }`}
                           />
                         )}

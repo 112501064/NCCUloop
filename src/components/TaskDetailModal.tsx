@@ -196,7 +196,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               className={`font-mono text-[10px] px-2 py-0.5 rounded font-bold uppercase flex items-center gap-1 ${
                 isEmergency
                   ? 'bg-rose-500/30 text-rose-100 border border-rose-400/50'
-                  : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                  : 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
               }`}
             >
               {isEmergency && <Siren className="w-3 h-3" />}
@@ -267,7 +267,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   {creatorProfile.majorGrade}
                 </span>
               )}
-              <span className="text-emerald-700 dark:text-emerald-400 font-mono font-semibold">
+              <span className="text-sky-600 dark:text-sky-300 font-mono font-semibold">
                 {lang === 'zh' ? `信任 ${resolvedTrustScore}` : `Trust ${resolvedTrustScore}`}
               </span>
               {creatorRating && creatorRating.count > 0 && creatorRating.avgRating !== null && (
@@ -281,7 +281,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               </span>
             </div>
 
-            <span className="font-mono text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 rounded-lg font-bold shrink-0 tabular-nums">
+            <span className="font-mono text-xs text-sky-600 dark:text-sky-300 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 px-2.5 py-1 rounded-lg font-bold shrink-0 tabular-nums">
               {post.rewardAmount === 0 ? t.free : `NT$ ${post.rewardAmount}`}
             </span>
           </div>
@@ -313,8 +313,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
           {/* Tutor / Study Threshold Badge (#16) */}
           {post.tutorThreshold && post.tutorThreshold.trim().length > 0 && (
-            <div className="p-3 bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/80 rounded-xl flex items-start gap-2 text-xs text-emerald-950 dark:text-emerald-200">
-              <GraduationCap className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div className="p-3 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 rounded-xl flex items-start gap-2 text-xs text-sky-900 dark:text-sky-200">
+              <GraduationCap className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <div className="font-bold">
                   {lang === 'zh' ? '家教／伴讀門檻條件' : 'Tutoring Threshold'}
@@ -352,11 +352,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
           {/* 2 Split Side-by-Side Stat Cards: Distance & Countdown (#39) */}
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="p-3 bg-emerald-50/60 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 rounded-xl flex items-center gap-2.5 text-emerald-950 dark:text-emerald-100">
-              <MapPin className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+            <div className="p-3 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 rounded-xl flex items-center gap-2.5 text-sky-900 dark:text-sky-100">
+              <MapPin className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
               <div className="min-w-0">
                 <div className="font-bold text-xs truncate">{displayLocation}</div>
-                <div className="text-[11px] text-emerald-800 dark:text-emerald-300 font-mono tabular-nums">
+                <div className="text-[11px] text-sky-600 dark:text-sky-300 font-mono tabular-nums">
                   {lang === 'zh' ? `距離 ${formattedDist}` : `${formattedDist} away`}
                 </div>
               </div>
@@ -385,7 +385,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   {paymentLabel}
                 </span>
               </div>
-              <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-md">
+              <span className="text-[11px] font-semibold text-sky-600 dark:text-sky-300 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 px-2 py-0.5 rounded-md">
                 {directionLabel}
               </span>
             </div>
@@ -428,7 +428,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               onClick={() => onViewCreatorProfile(post)}
               className="min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
-              <UserCheck className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+              <UserCheck className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
               <span>{lang === 'zh' ? '查看發佈者檔案' : 'Creator Profile'}</span>
             </button>
           ) : (
@@ -451,7 +451,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       onRepublishPost(post.id);
                       onClose();
                     }}
-                    className="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="px-3 py-2 bg-sky-500 hover:bg-sky-600 text-white font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>{lang === 'zh' ? '重新上架' : 'Republish'}</span>
@@ -487,7 +487,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   onClose();
                   onOpenOrderChat(existingOrder);
                 }}
-                className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer text-xs flex items-center gap-1.5 whitespace-nowrap"
+                className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-sky-500 dark:hover:bg-sky-400 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer text-xs flex items-center gap-1.5 whitespace-nowrap"
               >
                 <MessageSquare className="w-3.5 h-3.5" />
                 <span>{lang === 'zh' ? '進入聊天室' : 'Open Chat'}</span>
@@ -510,7 +510,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 className={`px-4 py-2.5 disabled:opacity-50 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer text-xs flex items-center gap-1.5 whitespace-nowrap ${
                   isEmergency
                     ? 'bg-rose-600 hover:bg-rose-700'
-                    : 'bg-emerald-700 hover:bg-emerald-800'
+                    : 'bg-sky-500 hover:bg-sky-600'
                 }`}
               >
                 {isApplying && <Loader2 className="w-3.5 h-3.5 animate-spin" />}

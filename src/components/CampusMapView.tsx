@@ -150,7 +150,7 @@ const MapPreviewCard: React.FC<{
             <span aria-hidden="true">·</span>
             <span className="truncate max-w-[140px]">{displayLocation}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+            <span className="font-mono font-semibold text-sky-600 dark:text-sky-300 tabular-nums">
               {lang === 'zh'
                 ? `距您 ${formatDistance(distanceMeters)}`
                 : `${formatDistance(distanceMeters)} away`}
@@ -176,7 +176,7 @@ const MapPreviewCard: React.FC<{
       <div className="mt-2.5 pt-2.5 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between gap-3">
         <div className="font-mono font-bold text-sm text-slate-900 dark:text-slate-50 tabular-nums">
           {post.rewardAmount === 0 ? (
-            <span className="text-emerald-700 dark:text-emerald-400">{t.free}</span>
+            <span className="text-sky-600 dark:text-sky-300">{t.free}</span>
           ) : (
             <span>NT$ {post.rewardAmount}</span>
           )}
@@ -191,7 +191,7 @@ const MapPreviewCard: React.FC<{
           className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
             isEmergency
               ? 'bg-rose-600 hover:bg-rose-700'
-              : 'bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500'
+              : 'bg-sky-500 hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400'
           }`}
         >
           <span>{lang === 'zh' ? '查看詳情' : 'View Details'}</span>
@@ -465,7 +465,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
             onClick={() => handleSelectZone(opt.id)}
             className={`min-h-[40px] px-1.5 py-2 rounded-full text-[11px] sm:text-xs whitespace-nowrap font-semibold border transition-colors cursor-pointer text-center ${
               zoneFilter === opt.id
-                ? 'bg-slate-900 text-white border-slate-900 dark:bg-emerald-600 dark:border-emerald-500'
+                ? 'bg-sky-500 text-white border-sky-500 dark:bg-sky-500/25 dark:border-sky-400/40 dark:text-sky-300'
                 : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
             }`}
           >

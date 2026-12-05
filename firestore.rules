@@ -129,7 +129,7 @@ service cloud.firestore {
           'creatorEmail', 'status', 'createdAt', 'updatedAt', 'expireAt'
         ])
         && data.keys().hasOnly([
-          'title', 'titleEn', 'description', 'descriptionEn', 'category', 'tutorThreshold',
+          'title', 'titleEn', 'description', 'descriptionEn', 'category', 'mutualDirection', 'tutorThreshold',
           'location', 'locationZone', 'locationLat', 'locationLng',
           'price', 'paymentMethod', 'paymentDirection', 'paymentNote', 'payerRole',
           'quantity', 'remainingQuantity', 'totalQuota',
@@ -142,6 +142,7 @@ service cloud.firestore {
         && data.description is string && data.description.size() <= 2000
         && (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 2000))
         && data.category in ['leftovers', 'emergency', 'lost_found', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy', 'other']
+        && (!('mutualDirection' in data) || (data.mutualDirection in ['seeking_help', 'offering_help']))
         && (!('tutorThreshold' in data) || (data.tutorThreshold is string && data.tutorThreshold.size() <= 200))
         && data.location is string && data.location.size() >= 1 && data.location.size() <= 100
         && (!('locationZone' in data) || (data.locationZone in ['downhill', 'uphill', 'dorms', 'off_campus']))
@@ -434,7 +435,7 @@ service cloud.firestore {
           ||
           (existing().creatorUid == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'titleEn', 'description', 'descriptionEn', 'tutorThreshold',
+              'title', 'titleEn', 'description', 'descriptionEn', 'mutualDirection', 'tutorThreshold',
               'location', 'locationZone', 'locationLat', 'locationLng',
               'price', 'paymentMethod', 'paymentDirection', 'paymentNote', 'payerRole',
               'isFemaleDormOnly', 'sexRestriction', 'femaleOnlyRecommended', 'isAnonymous', 'tags',

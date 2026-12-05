@@ -21,6 +21,7 @@ import {
   EIGHT_TASK_CATEGORIES,
 } from '../utils/categories';
 import { getCachedTranslation, isPostExpired } from '../utils/formatters';
+import { getEffectiveMutualDirection } from '../config/appConfig';
 import { I18N } from '../data/i18n';
 import {
   ArrowLeft,
@@ -57,7 +58,7 @@ interface FeedViewProps {
 }
 
 type CategoryViewSelection = 'menu' | 'all' | PrimaryTaskCategory;
-type LobbyScopeTab = 'all' | 'claimed' | 'posted';
+type DirectionFilter = 'all' | 'seeking_help' | 'offering_help';
 
 function getCategoryLineIcon(cat: PrimaryTaskCategory): React.ReactNode {
   switch (cat) {
@@ -104,7 +105,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   });
 
   const [selectedCategory, setSelectedCategory] = useState<CategoryViewSelection>('menu');
-  const [lobbyTab, setLobbyTab] = useState<LobbyScopeTab>('all');
+  const [directionFilter, setDirectionFilter] = useState<DirectionFilter>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<'latest' | 'closest'>('latest');
 
@@ -140,26 +141,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
     });
   }, [posts, underReviewTaskIds, nowMs, currentUser.id, currentUser.biologicalSex]);
 
-  // Posts visible in "我接單" or "我發佈" scope tabs
-  const scopeBasePosts = useMemo(() => {
-    if (lobbyTab === 'claimed') {
-      return posts.filter(
-        (p) =>
-          Boolean(myActiveOrderTaskIds?.has(p.id)) &&
-          p.status !== 'cancelled' &&
-          p.status !== 'refunded'
-      );
-    }
-    if (lobbyTab === 'posted') {
-      return posts.filter(
-        (p) =>
-          p.creatorId === currentUser.id &&
-          p.status !== 'cancelled' &&
-          p.status !== 'refunded'
-      );
-    }
-    return visibleOpenPosts;
-  }, [lobbyTab, posts, visibleOpenPosts, myActiveOrderTaskIds, currentUser.id]);
+  // Keep optional prop reference cleanly acknowledged for backward compatibility
+  void myActiveOrderTaskIds;
 
   // Live counts & unread counts per category
   const seenSet = useMemo(() => new Set(seenTaskIds), [seenTaskIds]);
@@ -237,10 +220,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
         <button
           type="button"
           onClick={() => handleOpenCategory('all')}
-          className="w-full bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 active:scale-[0.99] rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer flex items-center justify-between gap-3 shadow-2xs"
+          className="w-full bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 hover:border-sky-300 dark:hover:border-sky-500/60 active:scale-[0.99] rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer flex items-center justify-between gap-3 shadow-2xs"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-slate-900 dark:bg-emerald-600 text-white flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-sky-500 dark:bg-sky-500 text-white flex items-center justify-center shrink-0 shadow-xs">
               <LayoutGrid className="w-6 h-6" strokeWidth={1.8} />
             </div>
             <div className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
@@ -274,7 +257,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 className={`bg-white dark:bg-slate-800 border active:scale-[0.98] rounded-2xl p-4 text-left transition-all cursor-pointer flex flex-col justify-between min-h-[118px] shadow-2xs ${
                   isEmergency
                     ? 'border-rose-200/90 hover:border-rose-400 dark:border-rose-800/80 dark:hover:border-rose-600'
-                    : 'border-slate-200/90 hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500'
+                    : 'border-slate-200/90 hover:border-sky-300 dark:border-slate-700 dark:hover:border-sky-500/60'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -319,9 +302,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
     .split(/\s+/)
     .filter(Boolean);
 
-  const filtered = scopeBasePosts.filter((p) => {
+  const filtered = visibleOpenPosts.filter((p) => {
     if (selectedCategory !== 'all') {
       if (normalizeToPrimaryCategory(p.category) !== selectedCategory) {
+        return false;
+      }
+    }
+
+    if (directionFilter !== 'all') {
+      if (getEffectiveMutualDirection(p) !== directionFilter) {
         return false;
       }
     }
@@ -364,11 +353,11 @@ export const FeedView: React.FC<FeedViewProps> = ({
     postsWithDistance.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
   }
 
-  const hasActiveFilters = searchQuery.trim().length > 0 || lobbyTab !== 'all';
+  const hasActiveFilters = searchQuery.trim().length > 0 || directionFilter !== 'all';
 
   const handleResetFilters = () => {
     setSearchQuery('');
-    setLobbyTab('all');
+    setDirectionFilter('all');
   };
 
   return (
@@ -381,7 +370,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
           onClick={() => {
             setSelectedCategory('menu');
             setSearchQuery('');
-            setLobbyTab('all');
+            setDirectionFilter('all');
           }}
           className="w-10 h-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
         >
@@ -427,7 +416,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
               ? '搜尋任務標題、內容或政大地標...'
               : 'Search tasks, details, or NCCU landmarks...'
           }
-          className="w-full min-h-[44px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-slate-400 dark:focus:border-slate-500 rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-2xs focus:outline-none transition-colors"
+          className="w-full min-h-[44px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-sky-400 dark:focus:border-sky-400 rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-2xs focus:outline-none transition-colors"
         />
         {searchQuery.length > 0 && (
           <button
@@ -441,25 +430,25 @@ export const FeedView: React.FC<FeedViewProps> = ({
         )}
       </div>
 
-      {/* 100%-Width Segmented Filter Bar: 全部大廳 / 我接單 / 我發佈 */}
-      <div className="w-full grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700">
+      {/* 100%-Width Segmented Filter Bar: 全部 / 對方求助 / 對方提供 */}
+      <div className="w-full grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700">
         {(
           [
-            { id: 'all' as const, zh: '全部大廳', en: 'All Lobby' },
-            { id: 'claimed' as const, zh: '我接單', en: 'Claimed' },
-            { id: 'posted' as const, zh: '我發佈', en: 'Posted' },
+            { id: 'all' as const, zh: '全部', en: 'All' },
+            { id: 'seeking_help' as const, zh: '對方求助', en: 'Seeking Help' },
+            { id: 'offering_help' as const, zh: '對方提供', en: 'Offering' },
           ] as const
         ).map((tab) => {
-          const active = lobbyTab === tab.id;
+          const active = directionFilter === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setLobbyTab(tab.id)}
+              onClick={() => setDirectionFilter(tab.id)}
               className={`min-h-[36px] px-2 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                 active
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-2xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  ? 'bg-sky-50/90 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-400/30 shadow-2xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
               }`}
             >
               {lang === 'zh' ? tab.zh : tab.en}
@@ -485,7 +474,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span className="whitespace-nowrap">

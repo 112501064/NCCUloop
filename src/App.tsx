@@ -19,7 +19,11 @@ import {
   DocumentData,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
-import { isAdminEmail, isAllowedNccuEmail } from './config/appConfig';
+import {
+  getEffectiveMutualDirection,
+  isAdminEmail,
+  isAllowedNccuEmail,
+} from './config/appConfig';
 import {
   UserProfile,
   PublicProfileItem,
@@ -54,6 +58,7 @@ import {
   isFemaleDormLocationName,
   isMaleDormLocationName,
   localizeLocationName,
+  resolveLandmarkCoordinates,
 } from './utils/lbs';
 import { AppHeader } from './components/AppHeader';
 import { BottomNavigation, AppNavTab } from './components/BottomNavigation';
@@ -220,6 +225,10 @@ function mapTaskDocToPostItem(
     isFemaleDormOnly,
     sexRestriction,
     category: (d.category as PostCategory) || 'marketplace',
+    mutualDirection:
+      d.mutualDirection === 'seeking_help' || d.mutualDirection === 'offering_help'
+        ? d.mutualDirection
+        : undefined,
     tutorThreshold: d.tutorThreshold ? String(d.tutorThreshold) : undefined,
     title: String(d.title || '無標題任務'),
     titleEn: d.titleEn ? String(d.titleEn) : undefined,
@@ -249,10 +258,10 @@ function mapTaskDocToPostItem(
       'en',
       d.locationEn ? String(d.locationEn) : undefined
     ),
-    locationCoordinates: {
-      lat: typeof d.locationLat === 'number' ? d.locationLat : 24.9866,
-      lng: typeof d.locationLng === 'number' ? d.locationLng : 121.5766,
-    },
+    locationCoordinates:
+      typeof d.locationLat === 'number' && typeof d.locationLng === 'number'
+        ? { lat: d.locationLat, lng: d.locationLng }
+        : resolveLandmarkCoordinates(locName),
     locationZone: (d.locationZone as CampusZone) || 'downhill',
     femaleOnlyRecommended: sexRestriction === 'female' || Boolean(d.femaleOnlyRecommended),
     minTrustScoreRequired: 60,
@@ -542,6 +551,7 @@ export default function App() {
   const [firestoreReceivedReviews, setFirestoreReceivedReviews] = useState<ReviewItem[]>([]);
   const [firestoreGivenReviews, setFirestoreGivenReviews] = useState<ReviewItem[]>([]);
   const [firestoreReportsAgainstMe, setFirestoreReportsAgainstMe] = useState<ReportItem[]>([]);
+  const [firestoreMySubmittedReports, setFirestoreMySubmittedReports] = useState<ReportItem[]>([]);
   const [firestoreMyMaliciousReports, setFirestoreMyMaliciousReports] = useState<ReportItem[]>([]);
   const [firestoreAdminReports, setFirestoreAdminReports] = useState<ReportItem[]>([]);
   const [firestoreNotifications, setFirestoreNotifications] = useState<NotificationItem[]>([]);
@@ -575,6 +585,13 @@ export default function App() {
             (r) => r.reportedUserId === currentUser.id && r.status === 'confirmed_violation'
           ),
     [isFirebaseVerified, firestoreReportsAgainstMe, localReports, currentUser.id]
+  );
+  const mySubmittedReports = useMemo(
+    () =>
+      isFirebaseVerified
+        ? firestoreMySubmittedReports
+        : localReports.filter((r) => r.reporterId === currentUser.id),
+    [isFirebaseVerified, firestoreMySubmittedReports, localReports, currentUser.id]
   );
   const adminReports = useMemo(
     () => (isFirebaseVerified ? firestoreAdminReports : localReports),
@@ -613,6 +630,11 @@ export default function App() {
     const items: NotificationItem[] = rawNotifications.map((n) => ({
       ...n,
       categoryTab: n.categoryTab || 'system',
+      subCategory:
+        n.subCategory ||
+        (n.type === 'violation_confirmed' || n.type === 'malicious_report_warning'
+          ? 'credit_score'
+          : 'reviews_tasks'),
     }));
 
     orders.forEach((o) => {
@@ -644,6 +666,7 @@ export default function App() {
           recipientUid: currentUser.id,
           type: 'system',
           categoryTab: 'sent',
+          subCategory: 'applications',
           title: sentTitle,
           message:
             lang === 'zh'
@@ -662,6 +685,7 @@ export default function App() {
             recipientUid: currentUser.id,
             type: 'report_resolved',
             categoryTab: 'received',
+            subCategory: 'application_results',
             title:
               o.status === 'in_progress'
                 ? lang === 'zh'
@@ -682,40 +706,40 @@ export default function App() {
         }
       } else if (o.creatorUid === currentUser.id) {
         const recId = `drv_ord_rec_${o.id}_${o.status}`;
-        const recTitle =
-          o.status === 'pending_approval' || o.status === 'pending_confirm'
+        const isPendingReq = o.status === 'pending_approval' || o.status === 'pending_confirm';
+        const recTitle = isPendingReq
+          ? lang === 'zh'
+            ? `收到新接單申請：${o.taskTitle}`
+            : `New Application: ${o.taskTitle}`
+          : o.status === 'in_progress'
             ? lang === 'zh'
-              ? `收到新接單申請：${o.taskTitle}`
-              : `New Application: ${o.taskTitle}`
-            : o.status === 'in_progress'
+              ? `接單進行中：${o.taskTitle}`
+              : `In Progress: ${o.taskTitle}`
+            : o.status === 'completed'
               ? lang === 'zh'
-                ? `接單進行中：${o.taskTitle}`
-                : `In Progress: ${o.taskTitle}`
-              : o.status === 'completed'
+                ? `發佈任務已完成：${o.taskTitle}`
+                : `Task Completed: ${o.taskTitle}`
+              : o.status === 'under_review'
                 ? lang === 'zh'
-                  ? `發佈任務已完成：${o.taskTitle}`
-                  : `Task Completed: ${o.taskTitle}`
-                : o.status === 'under_review'
-                  ? lang === 'zh'
-                    ? `案件審核中：${o.taskTitle}`
-                    : `Under Review: ${o.taskTitle}`
-                  : lang === 'zh'
-                    ? `接單已取消：${o.taskTitle}`
-                    : `Order Cancelled: ${o.taskTitle}`;
+                  ? `案件審核中：${o.taskTitle}`
+                  : `Under Review: ${o.taskTitle}`
+                : lang === 'zh'
+                  ? `接單已取消：${o.taskTitle}`
+                  : `Order Cancelled: ${o.taskTitle}`;
         items.push({
           id: recId,
           recipientUid: currentUser.id,
           type: 'system',
           categoryTab: 'received',
+          subCategory: isPendingReq ? 'new_applications' : 'application_results',
           title: recTitle,
-          message:
-            o.status === 'pending_approval' || o.status === 'pending_confirm'
-              ? lang === 'zh'
-                ? `有同學申請接下您的任務「${o.taskTitle}」，請前往查看對方檔案與評價後確認。`
-                : `A student applied for "${o.taskTitle}". Review their profile to confirm.`
-              : lang === 'zh'
-                ? `地點：${o.taskLocation} · 金額：${o.taskPrice === 0 ? '免費互助' : `NT$ ${o.taskPrice}`}`
-                : `Location: ${o.taskLocationEn || o.taskLocation} · ${o.taskPrice === 0 ? 'Free Aid' : `NT$ ${o.taskPrice}`}`,
+          message: isPendingReq
+            ? lang === 'zh'
+              ? `有同學申請接下您的任務「${o.taskTitle}」，請前往查看對方檔案與評價後確認。`
+              : `A student applied for "${o.taskTitle}". Review their profile to confirm.`
+            : lang === 'zh'
+              ? `地點：${o.taskLocation} · 金額：${o.taskPrice === 0 ? '免費互助' : `NT$ ${o.taskPrice}`}`
+              : `Location: ${o.taskLocationEn || o.taskLocation} · ${o.taskPrice === 0 ? 'Free Aid' : `NT$ ${o.taskPrice}`}`,
           orderId: o.id,
           taskId: o.taskId,
           read: seenDerivedNotifIds.has(recId) || o.status === 'completed' || o.status === 'cancelled',
@@ -731,6 +755,7 @@ export default function App() {
         recipientUid: currentUser.id,
         type: 'system',
         categoryTab: 'sent',
+        subCategory: 'reports_feedback',
         title: lang === 'zh' ? '已送出意見回饋' : 'Feedback Submitted',
         message: fb.content,
         read: seenDerivedNotifIds.has(sentFbId) || fb.status === 'resolved',
@@ -744,6 +769,7 @@ export default function App() {
           recipientUid: currentUser.id,
           type: 'report_resolved',
           categoryTab: 'received',
+          subCategory: 'application_results',
           title: lang === 'zh' ? '收到管理員回覆' : 'Admin Reply Received',
           message: fb.adminReply,
           read: seenDerivedNotifIds.has(recFbId),
@@ -752,8 +778,86 @@ export default function App() {
       }
     });
 
+    mySubmittedReports.forEach((rep) => {
+      const sentRepId = `drv_rep_sent_${rep.id}`;
+      const isSexChange = rep.reasonCategory === 'sex_change_request';
+      items.push({
+        id: sentRepId,
+        recipientUid: currentUser.id,
+        type: 'system',
+        categoryTab: 'sent',
+        subCategory: 'reports_feedback',
+        title: isSexChange
+          ? lang === 'zh'
+            ? '已送出生理性別異動申請'
+            : 'Sex Change Request Sent'
+          : lang === 'zh'
+            ? `已送出舉報案件：${rep.taskTitle || '校園互助'}`
+            : `Report Submitted: ${rep.taskTitle || 'Campus Order'}`,
+        message: rep.description,
+        orderId: rep.orderId,
+        taskId: rep.taskId,
+        reportId: rep.id,
+        read: seenDerivedNotifIds.has(sentRepId) || rep.status !== 'pending_review',
+        createdAtMs: rep.createdAtMs ?? Date.now(),
+      });
+    });
+
+    receivedReviews.forEach((rev) => {
+      const revNotifId = `drv_rev_msg_${rev.id}`;
+      items.push({
+        id: revNotifId,
+        recipientUid: currentUser.id,
+        type: 'system',
+        categoryTab: 'system',
+        subCategory: 'reviews_tasks',
+        title:
+          lang === 'zh'
+            ? `收到 ★${rev.rating} 互助評價：${rev.taskTitle || rev.reviewerName}`
+            : `Received ★${rev.rating} Review: ${rev.taskTitle || rev.reviewerName}`,
+        message: rev.comment || (lang === 'zh' ? `來自 ${rev.reviewerName} 的互助評價` : `Review from ${rev.reviewerName}`),
+        orderId: rev.orderId,
+        taskId: rev.taskId,
+        read: seenDerivedNotifIds.has(revNotifId),
+        createdAtMs: rev.createdAtMs ?? Date.now(),
+      });
+
+      if (rev.scoreDelta !== 0) {
+        const deltaStr = rev.scoreDelta > 0 ? `+${rev.scoreDelta}` : `${rev.scoreDelta}`;
+        const scoreNotifId = `drv_rev_score_${rev.id}`;
+        items.push({
+          id: scoreNotifId,
+          recipientUid: currentUser.id,
+          type: 'system',
+          categoryTab: 'system',
+          subCategory: 'credit_score',
+          title:
+            lang === 'zh'
+              ? `信任指數變動 (${deltaStr} 分)`
+              : `Trust Score Updated (${deltaStr} pts)`,
+          message:
+            lang === 'zh'
+              ? `任務「${rev.taskTitle || '校園互助'}」獲得 ★${rev.rating} 評價，信任指數 ${deltaStr} 分。`
+              : `Earned ★${rev.rating} review on "${rev.taskTitle || 'Order'}" (${deltaStr} trust pts).`,
+          orderId: rev.orderId,
+          taskId: rev.taskId,
+          read: seenDerivedNotifIds.has(scoreNotifId),
+          createdAtMs: rev.createdAtMs ?? Date.now(),
+        });
+      }
+    });
+
     return items.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-  }, [rawNotifications, orders, myFeedbacks, currentUser.id, seenDerivedNotifIds, lang]);
+  }, [
+    rawNotifications,
+    orders,
+    myFeedbacks,
+    mySubmittedReports,
+    receivedReviews,
+    currentUser.id,
+    seenDerivedNotifIds,
+    lang,
+  ]);
 
   const unreadNotificationsCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
@@ -1170,10 +1274,9 @@ export default function App() {
       where('reportedUid', '==', firebaseUser.uid),
       where('status', '==', 'confirmed_violation')
     );
-    const qMyMaliciousReports = query(
+    const qMySubmittedReports = query(
       collection(db, 'reports'),
-      where('reporterUid', '==', firebaseUser.uid),
-      where('status', '==', 'malicious_report')
+      where('reporterUid', '==', firebaseUser.uid)
     );
 
     const unsubReceived = onSnapshot(
@@ -1219,13 +1322,14 @@ export default function App() {
       }
     );
 
-    const unsubMyMalicious = onSnapshot(
-      qMyMaliciousReports,
+    const unsubMySubmittedReports = onSnapshot(
+      qMySubmittedReports,
       (snapshot) => {
         const list = snapshot.docs
           .map(mapReportDocToReportItem)
           .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-        setFirestoreMyMaliciousReports(list);
+        setFirestoreMySubmittedReports(list);
+        setFirestoreMyMaliciousReports(list.filter((r) => r.status === 'malicious_report'));
         myMaliciousLoaded = true;
         if (againstMeLoaded && myMaliciousLoaded) setReportsReady(true);
       },
@@ -1308,7 +1412,7 @@ export default function App() {
       unsubReceived();
       unsubGiven();
       unsubReports();
-      unsubMyMalicious();
+      unsubMySubmittedReports();
       unsubAdminReports?.();
       unsubNotifications();
       unsubMyFeedbacks();
@@ -1965,6 +2069,16 @@ export default function App() {
     const isSexRestricted = sexRestriction === 'female' || sexRestriction === 'male';
     const isFemaleDormTask = sexRestriction === 'female';
     const isAnonymous = isSexRestricted ? false : Boolean(newPostData.isCreatorAnonymous);
+    const category: PostCategory = newPostData.category || 'marketplace';
+    const effectiveMutualDirection = getEffectiveMutualDirection({
+      category,
+      paymentDirection,
+      mutualDirection: newPostData.mutualDirection,
+    });
+    const resolvedCoordinates = resolveLandmarkCoordinates(
+      location,
+      newPostData.locationCoordinates
+    );
     const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
     const myReal = (currentUser.realName || myNick).slice(0, 64);
     const cleanThreshold = newPostData.tutorThreshold?.trim().slice(0, 200);
@@ -1973,11 +2087,12 @@ export default function App() {
       const payload: Record<string, unknown> = {
         title,
         description,
-        category: newPostData.category || 'marketplace',
+        category,
+        mutualDirection: effectiveMutualDirection,
         location,
         locationZone: newPostData.locationZone || currentZone,
-        locationLat: newPostData.locationCoordinates?.lat ?? 24.9866,
-        locationLng: newPostData.locationCoordinates?.lng ?? 121.5766,
+        locationLat: resolvedCoordinates.lat,
+        locationLng: resolvedCoordinates.lng,
         price,
         paymentMethod,
         paymentDirection,
@@ -2042,7 +2157,8 @@ export default function App() {
       creatorAnonAlias: isAnonymous ? '匿名同學' : undefined,
       isFemaleDormOnly: isFemaleDormTask,
       sexRestriction,
-      category: newPostData.category || 'marketplace',
+      category,
+      mutualDirection: effectiveMutualDirection,
       subcategory: newPostData.subcategory,
       tutorThreshold: cleanThreshold || undefined,
       title,
@@ -2069,7 +2185,7 @@ export default function App() {
       status: 'open',
       locationName: location,
       locationNameEn: localizeLocationName(location, 'en', newPostData.locationNameEn),
-      locationCoordinates: newPostData.locationCoordinates || { lat: 24.9866, lng: 121.5766 },
+      locationCoordinates: resolvedCoordinates,
       locationZone: newPostData.locationZone || currentZone,
       femaleOnlyRecommended: isFemaleDormTask || Boolean(newPostData.femaleOnlyRecommended),
       minTrustScoreRequired: 60,
@@ -2105,23 +2221,62 @@ export default function App() {
 
     if (hasActive) {
       const cleanDesc = (updates.description || existingPost.description).trim().slice(0, 2000);
+      const canEditQuota =
+        existingPost.category !== 'emergency' && existingPost.category !== 'lost_found';
+      const hasQuotaUpdate = canEditQuota && updates.remainingQuota !== undefined;
+      const nextRemaining = hasQuotaUpdate
+        ? Math.max(0, Math.min(999, Math.round(updates.remainingQuota!)))
+        : existingPost.remainingQuota ?? 1;
+      const nextTotal = hasQuotaUpdate
+        ? Math.max(existingPost.totalQuota ?? 1, updates.totalQuota ?? 1, nextRemaining)
+        : existingPost.totalQuota ?? 1;
+      const isNotExpired = !existingPost.expireAtMs || existingPost.expireAtMs > Date.now();
+      const nextStatus: PostStatus = hasQuotaUpdate
+        ? nextRemaining === 0
+          ? 'closed'
+          : existingPost.status === 'closed' && isNotExpired
+            ? 'open'
+            : existingPost.status
+        : existingPost.status;
+
       if (isFirebaseVerified && firebaseUser) {
         try {
-          await updateDoc(doc(db, 'tasks', postId), {
+          const lockPatch: Record<string, unknown> = {
             description: cleanDesc,
             updatedAt: serverTimestamp(),
-          });
+          };
+          if (hasQuotaUpdate) {
+            lockPatch.quantity = nextRemaining;
+            lockPatch.remainingQuantity = nextRemaining;
+            lockPatch.totalQuota = nextTotal;
+            lockPatch.status = nextStatus;
+          }
+          await updateDoc(doc(db, 'tasks', postId), lockPatch);
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, `tasks/${postId}`);
           return;
         }
       } else {
         setLocalPosts((prev) =>
-          prev.map((p) => (p.id === postId ? { ...p, description: cleanDesc } : p))
+          prev.map((p) =>
+            p.id === postId
+              ? {
+                  ...p,
+                  description: cleanDesc,
+                  ...(hasQuotaUpdate
+                    ? {
+                        remainingQuota: nextRemaining,
+                        totalQuota: nextTotal,
+                        status: nextStatus,
+                      }
+                    : {}),
+                }
+              : p
+          )
         );
       }
       showToast(
-        lang === 'zh' ? '✅ 已更新補充說明！' : '✅ Additional description updated!'
+        lang === 'zh' ? '✅ 已更新補充說明與名額設定！' : '✅ Updated description and quota!'
       );
       return;
     }
@@ -2139,6 +2294,11 @@ export default function App() {
       updates.paymentDirection || existingPost.paymentDirection,
       updates.payerRole || existingPost.payerRole
     );
+    const effectiveMutualDirection = getEffectiveMutualDirection({
+      category: updates.category || existingPost.category,
+      paymentDirection,
+      mutualDirection: updates.mutualDirection ?? existingPost.mutualDirection,
+    });
     const sexRestriction: SexRestriction =
       updates.sexRestriction !== undefined
         ? updates.sexRestriction
@@ -2159,12 +2319,28 @@ export default function App() {
         ? updates.remainingMinutes
         : existingPost.remainingMinutes ?? 120;
     const expireAtMs = updates.expireAtMs ?? existingPost.expireAtMs ?? Date.now() + mins * 60000;
-    const shouldReopen =
-      expireAtMs > Date.now() &&
-      (existingPost.remainingQuota ?? 1) > 0 &&
-      existingPost.status !== 'completed' &&
-      existingPost.status !== 'cancelled';
-    const nextStatus: PostStatus = shouldReopen ? 'open' : existingPost.status;
+    const nextRemaining =
+      updates.remainingQuota !== undefined
+        ? Math.max(0, Math.min(999, Math.round(updates.remainingQuota)))
+        : existingPost.remainingQuota ?? 1;
+    const nextTotal = Math.max(
+      existingPost.totalQuota ?? 1,
+      updates.totalQuota ?? 1,
+      nextRemaining
+    );
+    const nextStatus: PostStatus =
+      existingPost.status === 'completed' || existingPost.status === 'cancelled'
+        ? existingPost.status
+        : nextRemaining === 0
+          ? 'closed'
+          : expireAtMs > Date.now()
+            ? 'open'
+            : existingPost.status;
+    const resolvedCoords = resolveLandmarkCoordinates(
+      location,
+      updates.locationCoordinates ??
+        (location === existingPost.locationName ? existingPost.locationCoordinates : undefined)
+    );
     const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
     const myReal = (currentUser.realName || myNick).slice(0, 64);
 
@@ -2172,15 +2348,17 @@ export default function App() {
       const patch: Record<string, unknown> = {
         title,
         description,
+        mutualDirection: effectiveMutualDirection,
         location,
         locationZone: updates.locationZone || existingPost.locationZone,
-        locationLat:
-          updates.locationCoordinates?.lat ?? existingPost.locationCoordinates.lat ?? 24.9866,
-        locationLng:
-          updates.locationCoordinates?.lng ?? existingPost.locationCoordinates.lng ?? 121.5766,
+        locationLat: resolvedCoords.lat,
+        locationLng: resolvedCoords.lng,
         price,
         paymentMethod,
         paymentDirection,
+        quantity: nextRemaining,
+        remainingQuantity: nextRemaining,
+        totalQuota: nextTotal,
         isFemaleDormOnly: isFemaleDormTask,
         sexRestriction,
         femaleOnlyRecommended: isFemaleDormTask || Boolean(updates.femaleOnlyRecommended),
@@ -2220,12 +2398,16 @@ export default function App() {
                 ...updates,
                 title,
                 description,
+                mutualDirection: effectiveMutualDirection,
                 locationName: location,
                 locationNameEn: localizeLocationName(location, 'en'),
+                locationCoordinates: resolvedCoords,
                 rewardAmount: price,
                 escrowDeposit: price,
                 paymentMethod,
                 paymentDirection,
+                remainingQuota: nextRemaining,
+                totalQuota: nextTotal,
                 isFemaleDormOnly: isFemaleDormTask,
                 sexRestriction,
                 isCreatorAnonymous: isAnonymous,
@@ -4361,6 +4543,71 @@ export default function App() {
     );
   };
 
+  // #12 Manual Remaining Quota Adjustment (ProfileView stepper -> 0 closes/delists, >0 reopens)
+  const handleAdjustRemainingQuota = async (postId: string, nextRemainingRaw: number) => {
+    const post = posts.find((p) => p.id === postId);
+    if (!post) return;
+    if (post.status === 'completed' || post.status === 'cancelled') return;
+
+    const nextRemaining = Math.max(0, Math.min(999, Math.round(nextRemainingRaw)));
+    const nextTotal = Math.max(post.totalQuota ?? 1, nextRemaining);
+    const isNotExpired = !post.expireAtMs || post.expireAtMs > Date.now();
+    const nextStatus: PostStatus =
+      nextRemaining === 0
+        ? 'closed'
+        : post.status === 'closed' && isNotExpired
+          ? 'open'
+          : post.status;
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        await updateDoc(doc(db, 'tasks', postId), {
+          quantity: nextRemaining,
+          remainingQuantity: nextRemaining,
+          totalQuota: nextTotal,
+          status: nextStatus,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `tasks/${postId}`);
+        return;
+      }
+    } else {
+      setLocalPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? {
+                ...p,
+                remainingQuota: nextRemaining,
+                totalQuota: nextTotal,
+                status: nextStatus,
+              }
+            : p
+        )
+      );
+    }
+
+    if (nextRemaining === 0) {
+      showToast(
+        lang === 'zh'
+          ? '✅ 剩餘數量已調整為 0，任務已自動結案並從大廳下架。'
+          : '✅ Remaining quota set to 0. Task closed and delisted from Feed.'
+      );
+    } else if (post.status === 'closed' && nextStatus === 'open') {
+      showToast(
+        lang === 'zh'
+          ? `✅ 剩餘數量已調整為 ${nextRemaining}，任務已重新開放於大廳！`
+          : `✅ Quota updated to ${nextRemaining}. Task reopened on Feed!`
+      );
+    } else {
+      showToast(
+        lang === 'zh'
+          ? `✅ 已調整剩餘數量為 ${nextRemaining}`
+          : `✅ Remaining quota updated to ${nextRemaining}`
+      );
+    }
+  };
+
   // Editable Profile Info handler (strictly blocks tampering with locked realName/email/biologicalSex)
   const handleUpdateProfile = (updates: Partial<UserProfile>) => {
     const {
@@ -4536,7 +4783,7 @@ export default function App() {
       {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
       {authCheckLoading && !isOnboarded ? (
         <div className="min-h-screen ambient-mesh-bg flex flex-col items-center justify-center p-6 text-slate-600 dark:text-slate-300 font-sans gap-3">
-          <Loader2 className="w-7 h-7 animate-spin text-emerald-700 dark:text-emerald-400" />
+          <Loader2 className="w-7 h-7 animate-spin text-sky-500 dark:text-sky-400" />
           <p className="text-xs font-semibold">
             {lang === 'zh' ? '政大圈圈帳號驗證與同步中...' : 'Verifying NCCU Loop session...'}
           </p>
@@ -4550,7 +4797,7 @@ export default function App() {
               transition={SPRING_PHYSICS}
               className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900/85 dark:bg-slate-800/85 backdrop-blur-xl text-white px-4 py-2.5 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.28)] border border-white/15 text-xs flex items-center gap-2 max-w-sm w-full mx-4"
             >
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
               <span className="truncate">{toastMessage}</span>
             </motion.div>
           )}
@@ -4649,7 +4896,7 @@ export default function App() {
             transition={SPRING_PHYSICS}
             className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900/85 dark:bg-slate-800/85 backdrop-blur-xl text-white px-4 py-3 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.28)] border border-white/15 text-xs flex items-center gap-2 max-w-sm w-full mx-4"
           >
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
             <span className="truncate">{toastMessage}</span>
           </motion.div>
         )}
@@ -4766,6 +5013,8 @@ export default function App() {
               setIsCreateModalOpen(true);
             }}
             onDeletePost={handleRequestDeletePost}
+            onAdjustRemainingQuota={handleAdjustRemainingQuota}
+            onShowToast={showToast}
             onOpenTranscriptVerify={() => setIsTranscriptModalOpen(true)}
             onLogout={handleLogout}
             nowMs={nowTick}
@@ -4873,7 +5122,7 @@ export default function App() {
             >
               <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 py-4 flex items-center justify-between border-b border-white/10">
                 <div className="flex items-center gap-2 min-w-0">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0" />
                   <h3 className="text-sm font-bold truncate">
                     {lang === 'zh' ? '發佈者互助檔案' : 'Creator Profile'}
                   </h3>
@@ -4898,7 +5147,7 @@ export default function App() {
                           : 'Anonymous Member'
                         : profile?.nickname || viewingCreatorPost.creatorName}
                     </h4>
-                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-mono font-bold tabular-nums">
+                    <span className="px-2.5 py-1 rounded-lg bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 text-sky-700 dark:text-sky-300 font-mono font-bold tabular-nums">
                       {lang === 'zh'
                         ? `信任指數 ${profile?.trustScore ?? viewingCreatorPost.creatorTrustScore}`
                         : `Trust ${profile?.trustScore ?? viewingCreatorPost.creatorTrustScore}`}
@@ -4907,7 +5156,7 @@ export default function App() {
 
                   {!isAnonMasked && (profile?.majorGrade || profile?.department) && (
                     <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                      <GraduationCap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <GraduationCap className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
                       <span>
                         {profile.majorGrade || `${profile.department} ${profile.year}`}
                       </span>
@@ -4958,7 +5207,7 @@ export default function App() {
                         {profile.canTutorSubjects.map((sub) => (
                           <span
                             key={sub}
-                            className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold"
+                            className="px-2 py-0.5 rounded-md bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 text-sky-700 dark:text-sky-300 text-[11px] font-semibold"
                           >
                             {sub}
                           </span>

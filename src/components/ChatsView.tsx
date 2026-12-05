@@ -123,8 +123,8 @@ const InboxMessageRow: React.FC<{
         ? '舉報憑證已送出，等待管理員審核'
         : 'Report submitted, awaiting admin review'
       : lang === 'zh'
-        ? '案件正在安全確認，暫時鎖定中'
-        : 'Safety check in progress; chat locked';
+        ? '匿名安全審查中 · 對話已鎖定'
+        : 'Anonymous Safety Review · Chat locked';
   } else if (latestTextRaw) {
     fallbackPreview = localizeChatMessageText(latestTextRaw, lang);
   } else if (order.status === 'pending_approval' || order.status === 'pending_confirm') {
@@ -226,7 +226,7 @@ const PendingApplicationRow: React.FC<{
             {displayTaskTitle}
           </span>
         </div>
-        <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium truncate">
+        <p className="text-xs text-sky-600 dark:text-sky-400 font-medium truncate">
           {lang === 'zh'
             ? '點擊查看申請者檔案與評價並審核'
             : 'Tap to inspect applicant profile & reviews'}
@@ -404,8 +404,8 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
           className="w-full min-h-[52px] px-4 py-3 bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 active:scale-[0.99] rounded-2xl flex items-center justify-between gap-3 transition-all cursor-pointer shadow-2xs"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800 flex items-center justify-center shrink-0">
-              <UserCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+            <div className="w-8 h-8 rounded-full bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 flex items-center justify-center shrink-0">
+              <UserCheck className="w-4 h-4 text-sky-600 dark:text-sky-400" />
             </div>
             <span className="text-xs font-semibold text-slate-900 dark:text-slate-50 truncate">
               {lang === 'zh'

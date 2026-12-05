@@ -61,6 +61,8 @@ export type PaymentMethod =
 
 export type PaymentDirection = 'creator_pays' | 'accepter_pays' | 'free';
 
+export type MutualDirection = 'seeking_help' | 'offering_help';
+
 export type TimeOption =
   | '15m'
   | '30m'
@@ -158,6 +160,7 @@ export interface PostItem {
 
   category: PostCategory;
   subcategory?: EmergencySubcategory;
+  mutualDirection?: MutualDirection;
   tutorThreshold?: string;
   title: string;
   titleEn?: string;
@@ -361,11 +364,20 @@ export type NotificationType =
 
 export type NotificationCategoryTab = 'sent' | 'received' | 'system';
 
+export type NotificationSubCategory =
+  | 'applications'
+  | 'reports_feedback'
+  | 'new_applications'
+  | 'application_results'
+  | 'credit_score'
+  | 'reviews_tasks';
+
 export interface NotificationItem {
   id: string;
   recipientUid: string;
   type: NotificationType;
   categoryTab?: NotificationCategoryTab;
+  subCategory?: NotificationSubCategory;
   title: string;
   message: string;
   orderId?: string;

@@ -125,7 +125,7 @@ export const AiEngineTab: React.FC = () => {
     <div className="space-y-12">
       {/* Header */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
-        <div className="text-xs font-semibold tracking-wider text-emerald-700 uppercase">
+        <div className="text-xs font-semibold tracking-wider text-sky-700 uppercase">
           AI CORE ENGINE · ALGORITHMIC LOGIC & PSEUDOCODE
         </div>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
@@ -158,7 +158,7 @@ export const AiEngineTab: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
           <div>
-            <span className="text-xs font-mono text-emerald-700 font-bold uppercase">
+            <span className="text-xs font-mono text-sky-700 font-bold uppercase">
               {currentAlgo.category}
             </span>
             <h2 className="text-lg font-bold text-slate-900 mt-1">
@@ -174,7 +174,7 @@ export const AiEngineTab: React.FC = () => {
         {currentAlgo.mathFormula && (
           <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
             <div className="text-[11px] font-mono text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1.5">
-              <Calculator className="w-3.5 h-3.5 text-emerald-600" />
+              <Calculator className="w-3.5 h-3.5 text-sky-600" />
               <span>數學形式化定義 (Formal Mathematical Formulation)</span>
             </div>
             <div className="font-mono text-xs sm:text-sm text-slate-800 bg-white p-3 rounded border border-slate-200/80 overflow-x-auto">
@@ -195,14 +195,14 @@ export const AiEngineTab: React.FC = () => {
         </div>
 
         {/* Key Highlights */}
-        <div className="bg-emerald-50/50 border border-emerald-100 rounded-lg p-4">
-          <span className="text-xs font-bold text-emerald-900 block mb-2">
+        <div className="bg-sky-50/50 border border-sky-100 rounded-lg p-4">
+          <span className="text-xs font-bold text-sky-900 block mb-2">
             演算法核心工程亮點 (Engineering Guardrails & Optimizations)：
           </span>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-emerald-800">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-sky-800">
             {currentAlgo.keyHighlights.map((hl, i) => (
-              <div key={i} className="flex items-start gap-2 bg-white/70 p-2.5 rounded border border-emerald-200/60">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <div key={i} className="flex items-start gap-2 bg-white/70 p-2.5 rounded border border-sky-200/60">
+                <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
                 <span>{hl}</span>
               </div>
             ))}
@@ -214,7 +214,7 @@ export const AiEngineTab: React.FC = () => {
       <div className="space-y-6">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-emerald-600" />
+            <Sparkles className="w-5 h-5 text-sky-600" />
             AI 演算法互動沙盒與即時實驗室 (Interactive Algorithm Sandboxes)
           </h2>
           <p className="text-xs text-slate-500 mt-1">
@@ -227,11 +227,11 @@ export const AiEngineTab: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <Calculator className="w-4 h-4 text-emerald-600" />
+                <Calculator className="w-4 h-4 text-sky-600" />
                 即時信任分計算機
               </h3>
               <span className={`text-[11px] font-mono px-2 py-0.5 rounded font-bold ${
-                isHighRisk ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
+                isHighRisk ? 'bg-rose-100 text-rose-800' : 'bg-sky-100 text-sky-800'
               }`}>
                 {isHighRisk ? '高風險帳號' : '優良信譽'}
               </span>
@@ -240,7 +240,7 @@ export const AiEngineTab: React.FC = () => {
             {/* Score Output Card */}
             <div className="bg-slate-900 text-white rounded-lg p-4 text-center">
               <div className="text-[11px] font-mono text-slate-400">CALCULATED TRUST SCORE</div>
-              <div className="text-3xl font-bold font-mono text-emerald-400 mt-1">
+              <div className="text-3xl font-bold font-mono text-sky-400 mt-1">
                 {calculatedTrustScore} <span className="text-xs text-slate-400 font-normal">/ 100</span>
               </div>
               <div className="text-[11px] text-slate-400 mt-1">
@@ -261,7 +261,7 @@ export const AiEngineTab: React.FC = () => {
                   max="100"
                   value={completedTasks}
                   onChange={(e) => setCompletedTasks(Number(e.target.value))}
-                  className="w-full accent-emerald-600"
+                  className="w-full accent-sky-600"
                 />
               </div>
 
@@ -307,7 +307,7 @@ export const AiEngineTab: React.FC = () => {
                   step="0.1"
                   value={avgRating}
                   onChange={(e) => setAvgRating(Number(e.target.value))}
-                  className="w-full accent-emerald-600"
+                  className="w-full accent-sky-600"
                 />
               </div>
 
@@ -316,7 +316,7 @@ export const AiEngineTab: React.FC = () => {
                 <button
                   onClick={() => setIsVerified(!isVerified)}
                   className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
-                    isVerified ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                    isVerified ? 'bg-sky-100 text-sky-800' : 'bg-slate-200 text-slate-600'
                   }`}
                 >
                   {isVerified ? '已驗證 (+30分)' : '未驗證 (+10分)'}
@@ -329,7 +329,7 @@ export const AiEngineTab: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <ShieldCheck className="w-4 h-4 text-sky-600" />
                 女宿安全防護門檻判定
               </h3>
               <span className="text-[11px] font-mono text-slate-400">ZERO TOLERANCE</span>
@@ -355,7 +355,7 @@ export const AiEngineTab: React.FC = () => {
                   <button
                     onClick={() => setTestGender('female')}
                     className={`py-1.5 rounded border text-xs font-medium cursor-pointer ${
-                      testGender === 'female' ? 'bg-emerald-50 border-emerald-500 text-emerald-900' : 'bg-slate-50 border-slate-200'
+                      testGender === 'female' ? 'bg-sky-50 border-sky-500 text-sky-900' : 'bg-slate-50 border-slate-200'
                     }`}
                   >
                     女性 (Female)
@@ -382,7 +382,7 @@ export const AiEngineTab: React.FC = () => {
                   max="100"
                   value={testScore}
                   onChange={(e) => setTestScore(Number(e.target.value))}
-                  className="w-full accent-emerald-600"
+                  className="w-full accent-sky-600"
                 />
               </div>
 
@@ -392,18 +392,18 @@ export const AiEngineTab: React.FC = () => {
                   type="checkbox"
                   checked={testVerified}
                   onChange={(e) => setTestVerified(e.target.checked)}
-                  className="accent-emerald-600 w-4 h-4 cursor-pointer"
+                  className="accent-sky-600 w-4 h-4 cursor-pointer"
                 />
               </div>
 
               {/* Guardrail Output Banner */}
               <div className={`p-3 rounded-lg border text-xs space-y-1 ${
                 guardrailDecision.allowed 
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900' 
+                  ? 'bg-sky-50 border-sky-200 text-sky-900' 
                   : 'bg-rose-50 border-rose-200 text-rose-900'
               }`}>
                 <div className="flex items-center gap-1.5 font-bold">
-                  {guardrailDecision.allowed ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <ShieldAlert className="w-4 h-4 text-rose-600" />}
+                  {guardrailDecision.allowed ? <CheckCircle2 className="w-4 h-4 text-sky-600" /> : <ShieldAlert className="w-4 h-4 text-rose-600" />}
                   <span>{guardrailDecision.code}</span>
                 </div>
                 <p className="leading-relaxed text-[11px]">
@@ -417,7 +417,7 @@ export const AiEngineTab: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-emerald-600" />
+                <MapPin className="w-4 h-4 text-sky-600" />
                 校園海拔拓撲推流模擬
               </h3>
               <span className="text-[11px] font-mono text-slate-400">ELEVATION DELTA</span>
@@ -430,7 +430,7 @@ export const AiEngineTab: React.FC = () => {
                   <button
                     onClick={() => setUserZone('downhill')}
                     className={`py-1.5 rounded border text-xs font-medium cursor-pointer ${
-                      userZone === 'downhill' ? 'bg-emerald-50 border-emerald-500 text-emerald-900' : 'bg-slate-50 border-slate-200'
+                      userZone === 'downhill' ? 'bg-sky-50 border-sky-500 text-sky-900' : 'bg-slate-50 border-slate-200'
                     }`}
                   >
                     山下 (商院/莊敬 28m)
@@ -452,7 +452,7 @@ export const AiEngineTab: React.FC = () => {
                   type="checkbox"
                   checked={hasScooter}
                   onChange={(e) => setHasScooter(e.target.checked)}
-                  className="accent-emerald-600 w-4 h-4 cursor-pointer"
+                  className="accent-sky-600 w-4 h-4 cursor-pointer"
                 />
               </div>
 
@@ -468,7 +468,7 @@ export const AiEngineTab: React.FC = () => {
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <span className="text-[11px] font-mono font-bold text-emerald-700">
+                      <span className="text-[11px] font-mono font-bold text-sky-700">
                         Score {t.totalScore}
                       </span>
                     </div>

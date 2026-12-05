@@ -82,7 +82,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         {/* Header */}
         <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-lg bg-emerald-600 flex items-center justify-center font-mono font-bold text-xs">
+            <span className="w-6 h-6 rounded-lg bg-sky-500 flex items-center justify-center font-mono font-bold text-xs">
               ✓
             </span>
             <div>
@@ -99,7 +99,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
         {/* Step Progress Bar */}
         <div className="h-1 bg-slate-100 flex">
-          <div className={`h-full bg-emerald-600 transition-all ${
+          <div className={`h-full bg-sky-500 transition-all ${
             step === 1 ? 'w-1/3' : step === 2 ? 'w-2/3' : 'w-full'
           }`} />
         </div>
@@ -109,8 +109,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           {/* STEP 1: Webmail Verification */}
           {step === 1 && (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 text-emerald-800 font-bold">
-                <Mail className="w-4 h-4 text-emerald-600" />
+              <div className="flex items-center gap-2 text-sky-700 font-bold">
+                <Mail className="w-4 h-4 text-sky-500" />
                 <span>{t.step1}</span>
               </div>
               <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -147,16 +147,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     type="text"
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-center font-mono font-bold tracking-widest text-sm text-emerald-800"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-center font-mono font-bold tracking-widest text-sm text-sky-700"
                   />
-                  <span className="text-[10px] text-emerald-700 block mt-1">✓ 信箱網域驗證已就緒 (112501064@g.nccu.edu.tw)</span>
+                  <span className="text-[10px] text-sky-600 block mt-1">✓ 信箱網域驗證已就緒 (112501064@g.nccu.edu.tw)</span>
                 </div>
               )}
 
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="w-full mt-3 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full mt-3 py-2.5 bg-sky-500 hover:bg-sky-600 text-white font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <span>下一步：設置個人檔案</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -167,8 +167,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           {/* STEP 2: Profile Setup */}
           {step === 2 && (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 text-emerald-800 font-bold">
-                <User className="w-4 h-4 text-emerald-600" />
+              <div className="flex items-center gap-2 text-sky-700 font-bold">
+                <User className="w-4 h-4 text-sky-500" />
                 <span>{t.step2}</span>
               </div>
 
@@ -183,7 +183,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       alt="avatar"
                       onClick={() => setAvatarIndex(i)}
                       className={`w-11 h-11 rounded-xl object-cover cursor-pointer border-2 transition-all ${
-                        avatarIndex === i ? 'border-emerald-600 scale-105 shadow-xs' : 'border-slate-200 opacity-60'
+                        avatarIndex === i ? 'border-sky-500 scale-105 shadow-xs' : 'border-slate-200 opacity-60'
                       }`}
                     />
                   ))}
@@ -235,7 +235,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setStep(3)}
-                  className="flex-1 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2.5 bg-sky-500 hover:bg-sky-600 text-white font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <span>下一步：綁定金流 (選填)</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -247,8 +247,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           {/* STEP 3: Payment Binding (Optional) */}
           {step === 3 && (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 text-emerald-800 font-bold">
-                <CreditCard className="w-4 h-4 text-emerald-600" />
+              <div className="flex items-center gap-2 text-sky-700 font-bold">
+                <CreditCard className="w-4 h-4 text-sky-500" />
                 <span>{t.step3}</span>
               </div>
               <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -267,7 +267,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     type="checkbox"
                     checked={boundLinePay}
                     onChange={(e) => setBoundLinePay(e.target.checked)}
-                    className="accent-emerald-700 w-4 h-4 cursor-pointer"
+                    className="accent-sky-500 w-4 h-4 cursor-pointer"
                   />
                 </label>
 
@@ -280,7 +280,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     type="checkbox"
                     checked={boundJkoPay}
                     onChange={(e) => setBoundJkoPay(e.target.checked)}
-                    className="accent-emerald-700 w-4 h-4 cursor-pointer"
+                    className="accent-sky-500 w-4 h-4 cursor-pointer"
                   />
                 </label>
 
@@ -292,7 +292,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     type="checkbox"
                     checked={boundTaiwanPay}
                     onChange={(e) => setBoundTaiwanPay(e.target.checked)}
-                    className="accent-emerald-700 w-4 h-4 cursor-pointer"
+                    className="accent-sky-500 w-4 h-4 cursor-pointer"
                   />
                 </label>
               </div>
@@ -308,7 +308,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <button
                   type="button"
                   onClick={handleFinish}
-                  className="flex-1 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2.5 bg-sky-500 hover:bg-sky-600 text-white font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>完成設定，進入 NCCU LOOP</span>

@@ -1,3 +1,5 @@
+import type { MutualDirection, PaymentDirection, PostCategory } from '../types';
+
 /**
  * NCCU Loop 平台全域自訂設定 (Customizable App Configuration)
  * 供開發者隨時調整 App 名稱、註冊頁標語、政大地標清單、支援金流與預設過期時限。
@@ -9,7 +11,7 @@ export interface AppConfig {
   tagline: string;
   taglineEn: string;
   primaryColor: string; // 主色調，預設深岩灰 #0F172A
-  accentColor: string;  // 強調色，預設翡翠綠 #10B981
+  accentColor: string;  // 強調色，預設極簡淺藍 #0EA5E9
   bgWhite: string;
   bgSubtle: string;
   campusLocations: string[];
@@ -27,7 +29,7 @@ export const APP_CONFIG: AppConfig = {
 
   // 視覺主色與強調色
   primaryColor: "#0F172A", // 深岩灰 (Primary Slate)
-  accentColor: "#10B981",  // 翡翠綠 (Accent Emerald - 距離與即時剩食)
+  accentColor: "#0EA5E9",  // 極簡淺藍 (Sky Blue Accent)
   bgWhite: "#FFFFFF",
   bgSubtle: "#F8FAFC",
 
@@ -87,3 +89,19 @@ export function isAllowedNccuEmail(email?: string | null): boolean {
   return lower.endsWith('@g.nccu.edu.tw');
 }
 
+export function getEffectiveMutualDirection(post: {
+  category: PostCategory;
+  paymentDirection?: PaymentDirection;
+  mutualDirection?: MutualDirection;
+}): MutualDirection {
+  if (post.mutualDirection === 'seeking_help' || post.mutualDirection === 'offering_help') {
+    return post.mutualDirection;
+  }
+  if (post.category === 'emergency' || post.category === 'tutor' || post.category === 'skill') {
+    return 'seeking_help';
+  }
+  if (post.paymentDirection === 'creator_pays') {
+    return 'seeking_help';
+  }
+  return 'offering_help';
+}

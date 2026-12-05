@@ -14,7 +14,7 @@ export const ArchitectureTab: React.FC = () => {
       {/* Hero Section */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
         <div className="max-w-3xl">
-          <div className="text-xs font-semibold tracking-wider text-emerald-700 uppercase">
+          <div className="text-xs font-semibold tracking-wider text-sky-700 uppercase">
             NCCU CAMPUS P2P MUTUAL AID PLATFORM · ARCHITECTURE SPECIFICATION
           </div>
           <h1 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
@@ -27,17 +27,17 @@ export const ArchitectureTab: React.FC = () => {
 
           <div className="mt-6 flex flex-wrap items-center gap-4 text-xs text-slate-500">
             <span className="flex items-center gap-1.5 text-slate-700 font-medium">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              <CheckCircle2 className="w-4 h-4 text-sky-600" />
               高可用 ACID 金流保障
             </span>
             <span>·</span>
             <span className="flex items-center gap-1.5 text-slate-700 font-medium">
-              <Shield className="w-4 h-4 text-emerald-600" />
+              <Shield className="w-4 h-4 text-sky-600" />
               女宿零容忍安全隔離防護
             </span>
             <span>·</span>
             <span className="flex items-center gap-1.5 text-slate-700 font-medium">
-              <MapPin className="w-4 h-4 text-emerald-600" />
+              <MapPin className="w-4 h-4 text-sky-600" />
               校園海拔拓撲推流引擎
             </span>
           </div>
@@ -69,12 +69,12 @@ export const ArchitectureTab: React.FC = () => {
                 onClick={() => setSelectedService('client')}
                 className={`p-3.5 rounded-lg border cursor-pointer transition-all ${
                   selectedService === 'client' 
-                    ? 'bg-slate-800 border-emerald-500 ring-1 ring-emerald-500' 
+                    ? 'bg-slate-800 border-sky-500 ring-1 ring-sky-500' 
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-emerald-400">Next.js 15 PWA Client</span>
+                  <span className="text-xs font-semibold text-sky-400">Next.js 15 PWA Client</span>
                   <span className="text-[10px] bg-slate-800 text-slate-300 font-mono px-1.5 py-0.5 rounded">Mobile Web</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1.5 line-clamp-2">
@@ -86,12 +86,12 @@ export const ArchitectureTab: React.FC = () => {
                 onClick={() => setSelectedService('gateway')}
                 className={`p-3.5 rounded-lg border cursor-pointer transition-all ${
                   selectedService === 'gateway' 
-                    ? 'bg-slate-800 border-emerald-500 ring-1 ring-emerald-500' 
+                    ? 'bg-slate-800 border-sky-500 ring-1 ring-sky-500' 
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-emerald-400">Cloudflare Edge & WAF</span>
+                  <span className="text-xs font-semibold text-sky-400">Cloudflare Edge & WAF</span>
                   <span className="text-[10px] bg-slate-800 text-slate-300 font-mono px-1.5 py-0.5 rounded">Security</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1.5 line-clamp-2">
@@ -103,12 +103,12 @@ export const ArchitectureTab: React.FC = () => {
                 onClick={() => setSelectedService('notification')}
                 className={`p-3.5 rounded-lg border cursor-pointer transition-all ${
                   selectedService === 'notification' 
-                    ? 'bg-slate-800 border-emerald-500 ring-1 ring-emerald-500' 
+                    ? 'bg-slate-800 border-sky-500 ring-1 ring-sky-500' 
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-emerald-400">WebSocket & FCM Gateway</span>
+                  <span className="text-xs font-semibold text-sky-400">WebSocket & FCM Gateway</span>
                   <span className="text-[10px] bg-slate-800 text-slate-300 font-mono px-1.5 py-0.5 rounded">Real-time</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1.5 line-clamp-2">
@@ -133,7 +133,7 @@ export const ArchitectureTab: React.FC = () => {
                 onClick={() => setSelectedService('auth')}
                 className={`p-3.5 rounded-lg border cursor-pointer transition-all ${
                   selectedService === 'auth' 
-                    ? 'bg-slate-800 border-emerald-500 ring-1 ring-emerald-500' 
+                    ? 'bg-slate-800 border-sky-500 ring-1 ring-sky-500' 
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                 }`}
               >
@@ -150,12 +150,12 @@ export const ArchitectureTab: React.FC = () => {
                 onClick={() => setSelectedService('escrow')}
                 className={`p-3.5 rounded-lg border cursor-pointer transition-all ${
                   selectedService === 'escrow' 
-                    ? 'bg-slate-800 border-emerald-500 ring-1 ring-emerald-500' 
+                    ? 'bg-slate-800 border-sky-500 ring-1 ring-sky-500' 
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-emerald-400">Escrow Ledger Service</span>
+                  <span className="text-xs font-semibold text-sky-400">Escrow Ledger Service</span>
                   <span className="text-[10px] bg-slate-800 text-slate-300 font-mono px-1.5 py-0.5 rounded">Line Pay / 街口</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1.5 line-clamp-2">
@@ -167,7 +167,7 @@ export const ArchitectureTab: React.FC = () => {
                 onClick={() => setSelectedService('ai_guardrail')}
                 className={`p-3.5 rounded-lg border cursor-pointer transition-all ${
                   selectedService === 'ai_guardrail' 
-                    ? 'bg-slate-800 border-emerald-500 ring-1 ring-emerald-500' 
+                    ? 'bg-slate-800 border-sky-500 ring-1 ring-sky-500' 
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                 }`}
               >
@@ -184,7 +184,7 @@ export const ArchitectureTab: React.FC = () => {
                 onClick={() => setSelectedService('dispatch')}
                 className={`p-3.5 rounded-lg border cursor-pointer transition-all ${
                   selectedService === 'dispatch' 
-                    ? 'bg-slate-800 border-emerald-500 ring-1 ring-emerald-500' 
+                    ? 'bg-slate-800 border-sky-500 ring-1 ring-sky-500' 
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                 }`}
               >
@@ -214,12 +214,12 @@ export const ArchitectureTab: React.FC = () => {
                 onClick={() => setSelectedService('postgres')}
                 className={`p-3.5 rounded-lg border cursor-pointer transition-all ${
                   selectedService === 'postgres' 
-                    ? 'bg-slate-800 border-emerald-500 ring-1 ring-emerald-500' 
+                    ? 'bg-slate-800 border-sky-500 ring-1 ring-sky-500' 
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-emerald-400">PostgreSQL 16</span>
+                  <span className="text-xs font-semibold text-sky-400">PostgreSQL 16</span>
                   <span className="text-[10px] bg-slate-800 text-slate-300 font-mono px-1.5 py-0.5 rounded">Relational ACID</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1.5 line-clamp-2">
@@ -231,12 +231,12 @@ export const ArchitectureTab: React.FC = () => {
                 onClick={() => setSelectedService('redis')}
                 className={`p-3.5 rounded-lg border cursor-pointer transition-all ${
                   selectedService === 'redis' 
-                    ? 'bg-slate-800 border-emerald-500 ring-1 ring-emerald-500' 
+                    ? 'bg-slate-800 border-sky-500 ring-1 ring-sky-500' 
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-emerald-400">Redis 7 + BullMQ</span>
+                  <span className="text-xs font-semibold text-sky-400">Redis 7 + BullMQ</span>
                   <span className="text-[10px] bg-slate-800 text-slate-300 font-mono px-1.5 py-0.5 rounded">Redlock & Queue</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1.5 line-clamp-2">
@@ -248,12 +248,12 @@ export const ArchitectureTab: React.FC = () => {
                 onClick={() => setSelectedService('payment_gateways')}
                 className={`p-3.5 rounded-lg border cursor-pointer transition-all ${
                   selectedService === 'payment_gateways' 
-                    ? 'bg-slate-800 border-emerald-500 ring-1 ring-emerald-500' 
+                    ? 'bg-slate-800 border-sky-500 ring-1 ring-sky-500' 
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-emerald-400">3rd-Party Payment APIs</span>
+                  <span className="text-xs font-semibold text-sky-400">3rd-Party Payment APIs</span>
                   <span className="text-[10px] bg-slate-800 text-slate-300 font-mono px-1.5 py-0.5 rounded">FinTech</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1.5 line-clamp-2">
@@ -265,12 +265,12 @@ export const ArchitectureTab: React.FC = () => {
                 onClick={() => setSelectedService('s3')}
                 className={`p-3.5 rounded-lg border cursor-pointer transition-all ${
                   selectedService === 's3' 
-                    ? 'bg-slate-800 border-emerald-500 ring-1 ring-emerald-500' 
+                    ? 'bg-slate-800 border-sky-500 ring-1 ring-sky-500' 
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-emerald-400">Encrypted Storage (S3/R2)</span>
+                  <span className="text-xs font-semibold text-sky-400">Encrypted Storage (S3/R2)</span>
                   <span className="text-[10px] bg-slate-800 text-slate-300 font-mono px-1.5 py-0.5 rounded">Encrypted</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1.5 line-clamp-2">
@@ -284,7 +284,7 @@ export const ArchitectureTab: React.FC = () => {
         {/* Selected Service Detailed Inspector */}
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+            <span className="text-xs font-semibold uppercase tracking-wider text-sky-700">
               組件深度分析 (Architecture Component Deep Dive)
             </span>
             <span className="text-xs font-mono text-slate-500">
@@ -295,7 +295,7 @@ export const ArchitectureTab: React.FC = () => {
           {selectedService === 'escrow' && (
             <div className="space-y-3">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <CreditCard className="w-5 h-5 text-emerald-600" />
+                <CreditCard className="w-5 h-5 text-sky-600" />
                 金融託管與預扣款引擎 (Escrow Ledger Engine)
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
@@ -374,45 +374,45 @@ export const ArchitectureTab: React.FC = () => {
           <div className="min-w-[720px] space-y-4">
             <div className="grid grid-cols-4 gap-4 text-center pb-3 border-b border-slate-200 font-semibold text-xs text-slate-700">
               <div className="bg-slate-100 py-2 rounded">發布學生 (Payer)</div>
-              <div className="bg-emerald-50 text-emerald-800 py-2 rounded border border-emerald-200">後端核心 API & AI 審核</div>
+              <div className="bg-sky-50 text-sky-800 py-2 rounded border border-sky-200">後端核心 API & AI 審核</div>
               <div className="bg-sky-50 text-sky-800 py-2 rounded border border-sky-200">第三方金流 (Line Pay / 綠界)</div>
               <div className="bg-amber-50 text-amber-800 py-2 rounded border border-amber-200">接單學生 (Fulfiller)</div>
             </div>
 
             <div className="space-y-3 text-xs">
               <div className="flex items-center gap-3 p-2.5 bg-slate-50 rounded-lg">
-                <span className="font-mono text-emerald-700 font-bold w-12">01.</span>
+                <span className="font-mono text-sky-700 font-bold w-12">01.</span>
                 <span className="w-1/4 font-medium text-slate-800">建立貼文與填寫報酬 ($80)</span>
                 <span className="flex-1 text-slate-600">呼叫 `/api/v1/posts/prepare-escrow`，檢查女宿限制與標籤合法性</span>
                 <span className="text-slate-400 font-mono">POST</span>
               </div>
 
-              <div className="flex items-center gap-3 p-2.5 bg-emerald-50/50 rounded-lg">
-                <span className="font-mono text-emerald-700 font-bold w-12">02.</span>
+              <div className="flex items-center gap-3 p-2.5 bg-sky-50/50 rounded-lg">
+                <span className="font-mono text-sky-700 font-bold w-12">02.</span>
                 <span className="w-1/4 font-medium text-slate-800">第三方金流預授權扣款</span>
                 <span className="flex-1 text-slate-600">轉跳 Line Pay / 街口完成付款授權，平台暫託款項，狀態更新為 open</span>
-                <span className="text-emerald-700 font-mono">PRE-AUTH</span>
+                <span className="text-sky-700 font-mono">PRE-AUTH</span>
               </div>
 
               <div className="flex items-center gap-3 p-2.5 bg-slate-50 rounded-lg">
-                <span className="font-mono text-emerald-700 font-bold w-12">03.</span>
+                <span className="font-mono text-sky-700 font-bold w-12">03.</span>
                 <span className="w-1/4 font-medium text-slate-800">AI 推流與女宿安全門檻過濾</span>
                 <span className="flex-1 text-slate-600">依據海拔距離與標籤推播；若為女宿衛生棉，嚴格限制限女性且信任分 &gt; 70 者接單</span>
                 <span className="text-amber-700 font-mono">AI GUARD</span>
               </div>
 
               <div className="flex items-center gap-3 p-2.5 bg-sky-50/50 rounded-lg">
-                <span className="font-mono text-emerald-700 font-bold w-12">04.</span>
+                <span className="font-mono text-sky-700 font-bold w-12">04.</span>
                 <span className="w-1/4 font-medium text-slate-800">接單履約與物資送達</span>
                 <span className="flex-1 text-slate-600">接單者前往莊敬一舍交誼廳交付衛生棉，發布者核發 6 位數交接 OTP 碼</span>
                 <span className="text-sky-700 font-mono">HANDSHAKE</span>
               </div>
 
-              <div className="flex items-center gap-3 p-2.5 bg-emerald-50 rounded-lg border border-emerald-200">
-                <span className="font-mono text-emerald-700 font-bold w-12">05-A</span>
-                <span className="w-1/4 font-medium text-emerald-900">雙方確認完成撥款 (Release)</span>
-                <span className="flex-1 text-emerald-800">系統即時將 $80 撥款至接單同學帳戶（急救求救 0% 手續費），信任分同步提升</span>
-                <span className="text-emerald-700 font-bold font-mono">SUCCESS</span>
+              <div className="flex items-center gap-3 p-2.5 bg-sky-50 rounded-lg border border-sky-200">
+                <span className="font-mono text-sky-700 font-bold w-12">05-A</span>
+                <span className="w-1/4 font-medium text-sky-900">雙方確認完成撥款 (Release)</span>
+                <span className="flex-1 text-sky-800">系統即時將 $80 撥款至接單同學帳戶（急救求救 0% 手續費），信任分同步提升</span>
+                <span className="text-sky-700 font-bold font-mono">SUCCESS</span>
               </div>
 
               <div className="flex items-center gap-3 p-2.5 bg-amber-50 rounded-lg border border-amber-200">
@@ -441,7 +441,7 @@ export const ArchitectureTab: React.FC = () => {
           {TECH_STACK_RECOMMENDATIONS.map((item, idx) => (
             <div key={idx} className="bg-white border border-slate-200 rounded-xl p-5 hover:border-slate-300 transition-colors">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wide">
+                <span className="text-xs font-semibold text-sky-700 uppercase tracking-wide">
                   {item.layer}
                 </span>
                 <span className="text-xs font-mono text-slate-400">

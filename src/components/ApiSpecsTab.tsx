@@ -38,7 +38,7 @@ export const ApiSpecsTab: React.FC = () => {
     <div className="space-y-10">
       {/* Header */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
-        <div className="text-xs font-semibold tracking-wider text-emerald-700 uppercase">
+        <div className="text-xs font-semibold tracking-wider text-sky-700 uppercase">
           RESTFUL & OPENAPI 3.0 SPECIFICATION · API SANDBOX
         </div>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
@@ -57,7 +57,7 @@ export const ApiSpecsTab: React.FC = () => {
               onClick={() => setFilterCategory(cat)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer capitalize ${
                 filterCategory === cat
-                  ? 'bg-emerald-700 text-white font-semibold'
+                  ? 'bg-sky-700 text-white font-semibold'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
@@ -84,13 +84,13 @@ export const ApiSpecsTab: React.FC = () => {
                 }}
                 className={`w-full text-left p-3 rounded-lg text-xs transition-all cursor-pointer border ${
                   selectedApiId === ep.id
-                    ? 'bg-emerald-50 border-emerald-300 text-slate-900 shadow-sm'
+                    ? 'bg-sky-50 border-sky-300 text-slate-900 shadow-sm'
                     : 'border-transparent text-slate-600 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-2">
                   <span className={`px-1.5 py-0.5 rounded font-mono font-bold text-[10px] ${
-                    ep.method === 'POST' ? 'bg-emerald-100 text-emerald-800' :
+                    ep.method === 'POST' ? 'bg-sky-100 text-sky-800' :
                     ep.method === 'GET' ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-800'
                   }`}>
                     {ep.method}
@@ -114,7 +114,7 @@ export const ApiSpecsTab: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <span className={`px-2 py-0.5 rounded font-mono font-bold text-xs ${
-                  currentEndpoint.method === 'POST' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'
+                  currentEndpoint.method === 'POST' ? 'bg-sky-100 text-sky-800' : 'bg-sky-100 text-sky-800'
                 }`}>
                   {currentEndpoint.method}
                 </span>
@@ -130,7 +130,7 @@ export const ApiSpecsTab: React.FC = () => {
             <button
               onClick={handleExecuteMock}
               disabled={executing}
-              className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors shadow-sm self-start shrink-0 cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg transition-colors shadow-sm self-start shrink-0 cursor-pointer disabled:opacity-50"
             >
               {executing ? (
                 <>
@@ -190,7 +190,7 @@ export const ApiSpecsTab: React.FC = () => {
                   Response Output
                 </h4>
                 {mockResponse && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-100 text-sky-800">
                     HTTP {mockStatus} OK
                   </span>
                 )}
@@ -200,7 +200,7 @@ export const ApiSpecsTab: React.FC = () => {
               </span>
             </div>
 
-            <pre className="bg-slate-900 text-emerald-400 p-4 rounded-lg text-xs font-mono overflow-x-auto border border-slate-800 min-h-[140px]">
+            <pre className="bg-slate-900 text-sky-400 p-4 rounded-lg text-xs font-mono overflow-x-auto border border-slate-800 min-h-[140px]">
               <code>
                 {mockResponse
                   ? JSON.stringify(mockResponse, null, 2)

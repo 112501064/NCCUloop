@@ -303,8 +303,8 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
         {/* Header */}
         <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-white/10 text-white px-4 py-3.5 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
-              <Bot className="w-4 h-4 text-emerald-400" />
+            <div className="w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center shrink-0">
+              <Bot className="w-4 h-4 text-sky-400" />
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-bold truncate">
@@ -323,7 +323,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
               <button
                 type="button"
                 onClick={() => openHandoff()}
-                className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+                className="px-2.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <Headphones className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">
@@ -365,7 +365,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
           >
             <span>{lang === 'zh' ? '我的案件' : 'My Tickets'}</span>
             {myFeedbacks.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-emerald-600 text-white text-[10px] font-mono">
+              <span className="px-1.5 py-0.2 rounded-full bg-sky-500 text-white text-[10px] font-mono">
                 {myFeedbacks.length}
               </span>
             )}
@@ -386,7 +386,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                   <div
                     className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line shadow-2xs ${
                       msg.role === 'user'
-                        ? 'bg-slate-900 dark:bg-emerald-700 text-white rounded-br-sm'
+                        ? 'bg-slate-900 dark:bg-sky-500 text-white rounded-br-sm'
                         : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-bl-sm'
                     }`}
                   >
@@ -398,7 +398,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
               {isAiLoading && (
                 <div className="flex items-start">
                   <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-bl-sm px-3.5 py-2.5 text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500" />
                     <span>{lang === 'zh' ? '智慧客服思考中...' : 'Thinking...'}</span>
                   </div>
                 </div>
@@ -456,12 +456,12 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                       ? '輸入你的疑問，或點擊上方快捷問題...'
                       : 'Ask a question...'
                   }
-                  className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                  className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-sky-400"
                 />
                 <button
                   type="submit"
                   disabled={!inputText.trim() || isAiLoading}
-                  className="px-3.5 py-2 bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:opacity-40 text-white rounded-xl font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                  className="px-3.5 py-2 bg-slate-900 dark:bg-sky-500 hover:bg-slate-800 dark:hover:bg-sky-400 disabled:opacity-40 text-white rounded-xl font-bold flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   <Send className="w-3.5 h-3.5" />
                 </button>
@@ -483,14 +483,14 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
             </button>
 
             {ticketSubmitted ? (
-              <div className="p-6 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-center space-y-3">
-                <CheckCircle2 className="w-10 h-10 text-emerald-600 dark:text-emerald-400 mx-auto" />
-                <h4 className="text-sm font-bold text-emerald-950 dark:text-emerald-100">
+              <div className="p-6 rounded-2xl bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 text-center space-y-3">
+                <CheckCircle2 className="w-10 h-10 text-sky-500 dark:text-sky-400 mx-auto" />
+                <h4 className="text-sm font-bold text-sky-900 dark:text-sky-100">
                   {lang === 'zh'
                     ? '已成功送出給政大圈圈管理員！'
                     : 'Message Sent to Admin!'}
                 </h4>
-                <p className="text-[11px] text-emerald-800 dark:text-emerald-300 leading-relaxed">
+                <p className="text-[11px] text-sky-700 dark:text-sky-300 leading-relaxed">
                   {lang === 'zh'
                     ? '您的意見與案件已即時同步至管理員審核後台，管理員回覆後可於「我的案件」或系統通知中查看進度。'
                     : 'Your inquiry has been synced to the admin console. Check "My Tickets" for updates.'}
@@ -499,7 +499,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setStage('history')}
-                    className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs cursor-pointer"
                   >
                     {lang === 'zh' ? '查看我的案件紀錄' : 'View My Tickets'}
                   </button>
@@ -556,14 +556,14 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                           ? '請詳細描述您遇到的問題、重現步驟、訂單資訊或平台改善建議...'
                           : 'Describe the issue, suggestion, or appeal details...'
                     }
-                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-sky-400"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={!ticketContent.trim() || isSubmittingTicket}
-                  className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-sm"
+                  className="w-full py-2.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-sm"
                 >
                   {isSubmittingTicket ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -610,7 +610,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-1 ${
                         fb.status === 'resolved'
-                          ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                          ? 'bg-sky-50/80 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-400/30'
                           : fb.status === 'in_progress'
                             ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                             : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
@@ -636,7 +636,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                     {fb.content}
                   </p>
                   {fb.adminReply && (
-                    <div className="p-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-[11px] text-emerald-950 dark:text-emerald-200 space-y-0.5">
+                    <div className="p-2.5 rounded-xl bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 text-[11px] text-sky-900 dark:text-sky-200 space-y-0.5">
                       <span className="font-bold block">
                         {lang === 'zh' ? '🛡️ 管理員回覆：' : '🛡️ Admin Reply:'}
                       </span>

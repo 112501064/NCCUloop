@@ -39,7 +39,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
       bodyEn:
         'Verified @g.nccu.edu.tw students only. Biological-sex dorm isolation & daily anonymity until mutual consent.',
       icon: ShieldCheck,
-      accentBg: 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300',
+      accentBg: 'bg-sky-50/80 dark:bg-sky-500/20 border-sky-200/70 dark:border-sky-400/30 text-sky-600 dark:text-sky-300',
       highlights: [
         {
           icon: Lock,
@@ -190,7 +190,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
                   key={idx}
                   className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
                 >
-                  <ItemIcon className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                  <ItemIcon className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
                   <span>{lang === 'zh' ? item.labelZh : item.labelEn}</span>
                 </div>
               );
@@ -209,7 +209,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
                 onClick={() => setPageIndex(idx)}
                 className={`h-2 rounded-full transition-all cursor-pointer ${
                   idx === pageIndex
-                    ? 'w-7 bg-slate-900 dark:bg-emerald-500'
+                    ? 'w-7 bg-slate-900 dark:bg-sky-400'
                     : 'w-2 bg-slate-300 dark:bg-slate-600 hover:bg-slate-400 dark:hover:bg-slate-500'
                 }`}
               />
@@ -233,7 +233,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
               onClick={handleNext}
               className={`flex-1 min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                 isLastPage
-                  ? 'bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm'
+                  ? 'bg-sky-500 hover:bg-sky-600 text-white shadow-sm'
                   : 'bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white'
               }`}
             >

@@ -25,7 +25,7 @@ export const SchemaTab: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="text-xs font-semibold tracking-wider text-emerald-700 uppercase">
+            <div className="text-xs font-semibold tracking-wider text-sky-700 uppercase">
               POSTGRESQL 16 · RELATIONAL & VECTOR SCHEMA DESIGN
             </div>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
@@ -42,7 +42,7 @@ export const SchemaTab: React.FC = () => {
               onClick={handleCopyAll}
               className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
             >
-              {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
+              {copied ? <Check className="w-4 h-4 text-sky-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
               <span>複製完整 DDL 腳本</span>
             </button>
           </div>
@@ -57,7 +57,7 @@ export const SchemaTab: React.FC = () => {
               onClick={() => setSelectedTable(s.tableName)}
               className={`px-2.5 py-1 rounded text-xs font-mono transition-colors cursor-pointer ${
                 selectedTable === s.tableName
-                  ? 'bg-emerald-700 text-white font-semibold'
+                  ? 'bg-sky-700 text-white font-semibold'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
@@ -80,7 +80,7 @@ export const SchemaTab: React.FC = () => {
               onClick={() => setSelectedTable(t.tableName)}
               className={`w-full text-left px-3 py-2.5 rounded-lg text-xs font-mono transition-all flex items-center justify-between cursor-pointer ${
                 selectedTable === t.tableName
-                  ? 'bg-emerald-50 text-emerald-900 font-bold border border-emerald-200 shadow-sm'
+                  ? 'bg-sky-50 text-sky-900 font-bold border border-sky-200 shadow-sm'
                   : 'text-slate-700 hover:bg-slate-50'
               }`}
             >
@@ -113,7 +113,7 @@ export const SchemaTab: React.FC = () => {
               onClick={() => handleCopySql(currentSchema.sql)}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-700 hover:text-slate-900 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors self-start shrink-0 cursor-pointer"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-sky-600" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
               <span>複製 DDL</span>
             </button>
           </div>
@@ -143,13 +143,13 @@ export const SchemaTab: React.FC = () => {
 
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
               <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5 mb-2">
-                <Link2 className="w-3.5 h-3.5 text-emerald-600" />
+                <Link2 className="w-3.5 h-3.5 text-sky-600" />
                 實體關聯 (Entity Relationships)
               </h4>
               <ul className="space-y-1.5 text-xs text-slate-600">
                 {currentSchema.relations.map((rel, i) => (
                   <li key={i} className="bg-white p-2 rounded border border-slate-200/80 flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-600"></span>
                     <span>{rel}</span>
                   </li>
                 ))}

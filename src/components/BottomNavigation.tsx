@@ -94,7 +94,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
             onClick={onOpenCreatePost}
             aria-label={lang === 'zh' ? '發布任務' : 'Create Task'}
             title={lang === 'zh' ? '發布任務' : 'Create Task'}
-            className="w-11 h-11 rounded-full bg-slate-900 dark:bg-emerald-500 text-white dark:text-slate-950 flex items-center justify-center shadow-[0_6px_16px_rgba(15,23,42,0.22)] dark:shadow-[0_6px_18px_rgba(16,185,129,0.35)] border border-white/25 dark:border-white/30 hover:bg-emerald-700 dark:hover:bg-emerald-400 transition-colors cursor-pointer"
+            className="w-11 h-11 rounded-full bg-sky-500 dark:bg-sky-400 text-white dark:text-slate-950 flex items-center justify-center shadow-[0_6px_16px_rgba(14,165,233,0.28)] dark:shadow-[0_6px_18px_rgba(56,189,248,0.38)] border border-white/30 dark:border-white/30 hover:bg-sky-600 dark:hover:bg-sky-300 transition-colors cursor-pointer"
           >
             <Plus className="w-5 h-5 stroke-[2.6]" />
           </motion.button>

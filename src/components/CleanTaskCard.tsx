@@ -119,9 +119,9 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
         <div className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 font-mono min-w-0 flex-wrap">
           {/* Item 4: Landmark Location */}
           <span className="inline-flex items-center gap-1 min-w-0">
-            <MapPin className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <MapPin className="w-3 h-3 text-sky-500 dark:text-sky-400 shrink-0" />
             <span className="truncate max-w-[100px]">{displayLocation}</span>
-            <span className="text-emerald-700 dark:text-emerald-400 font-semibold tabular-nums">
+            <span className="text-sky-600 dark:text-sky-300 font-semibold tabular-nums">
               {formattedDist}
             </span>
           </span>
@@ -154,7 +154,7 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
         {/* Item 3: Price / Free */}
         <div className="text-right shrink-0">
           {post.rewardAmount === 0 ? (
-            <span className="font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 px-2.5 py-0.5 rounded-lg text-xs whitespace-nowrap">
+            <span className="font-bold text-sky-600 dark:text-sky-300 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 px-2.5 py-0.5 rounded-lg text-xs whitespace-nowrap">
               {t.free}
             </span>
           ) : (

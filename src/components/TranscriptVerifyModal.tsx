@@ -58,7 +58,7 @@ export const TranscriptVerifyModal: React.FC<TranscriptVerifyModalProps> = ({
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
           <div>
-            <div className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-bold uppercase tracking-wider">
+            <div className="text-[11px] font-mono text-sky-600 dark:text-sky-400 font-bold uppercase tracking-wider">
               SKILL &amp; TRANSCRIPT VERIFICATION
             </div>
             <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
@@ -87,19 +87,19 @@ export const TranscriptVerifyModal: React.FC<TranscriptVerifyModalProps> = ({
               value={targetSubject}
               onChange={(e) => setTargetSubject(e.target.value)}
               placeholder="例如：微積分(甲)、日文 N1 檢定、羽球陪練、Premiere 剪輯..."
-              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500 focus:bg-white dark:focus:bg-slate-900"
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-sky-400 focus:bg-white dark:focus:bg-slate-900"
             />
           </div>
 
           {/* Upload preview dropzone */}
-          <label className="block border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-emerald-500 rounded-xl p-5 text-center bg-slate-50/50 dark:bg-slate-900/60 space-y-2 cursor-pointer transition-colors">
+          <label className="block border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-sky-500 rounded-xl p-5 text-center bg-slate-50/50 dark:bg-slate-900/60 space-y-2 cursor-pointer transition-colors">
             <input
               type="file"
               accept="image/*,.pdf"
               onChange={handleFileChange}
               className="hidden"
             />
-            <div className="w-10 h-10 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto">
+            <div className="w-10 h-10 bg-sky-50/80 dark:bg-sky-500/20 text-sky-600 dark:text-sky-300 rounded-full flex items-center justify-center mx-auto">
               <Upload className="w-5 h-5" />
             </div>
             <div>
@@ -117,12 +117,12 @@ export const TranscriptVerifyModal: React.FC<TranscriptVerifyModalProps> = ({
           </label>
 
           {success ? (
-            <div className="p-4 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-1.5 text-emerald-900 dark:text-emerald-200">
+            <div className="p-4 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 rounded-xl space-y-1.5 text-sky-900 dark:text-sky-200">
               <div className="flex items-center gap-2 font-bold text-sm">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="w-4 h-4 text-sky-500 dark:text-sky-400" />
                 <span>證明已送出並通過認證！</span>
               </div>
-              <p className="text-[11px] text-emerald-800 dark:text-emerald-300">
+              <p className="text-[11px] text-sky-700 dark:text-sky-300">
                 已將 <strong>{targetSubject}</strong> 加入您的個人專長認證徽章列表。
               </p>
             </div>
@@ -131,7 +131,7 @@ export const TranscriptVerifyModal: React.FC<TranscriptVerifyModalProps> = ({
               type="button"
               onClick={handleSimulateOCR}
               disabled={analyzing || !targetSubject.trim()}
-              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold rounded-xl transition-all shadow-sm cursor-pointer disabled:opacity-40 flex items-center justify-center gap-2"
+              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-sky-500 dark:hover:bg-sky-400 text-white font-bold rounded-xl transition-all shadow-sm cursor-pointer disabled:opacity-40 flex items-center justify-center gap-2"
             >
               {analyzing ? (
                 <>
@@ -140,7 +140,7 @@ export const TranscriptVerifyModal: React.FC<TranscriptVerifyModalProps> = ({
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4 text-emerald-400 dark:text-white" />
+                  <Sparkles className="w-4 h-4 text-sky-400 dark:text-white" />
                   <span>送出證明並新增認證項目</span>
                 </>
               )}

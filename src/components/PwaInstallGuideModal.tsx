@@ -46,7 +46,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
         <div className="flex items-center justify-between">
           <NccuLoopLogo size="sm" />
           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-900/70 px-2.5 py-1 rounded-lg border border-transparent dark:border-slate-700">
-            <Smartphone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <Smartphone className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
             PWA App
           </span>
         </div>
@@ -65,8 +65,8 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
         </div>
 
         {(isInstalled || justInstalled) && (
-          <div className="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3.5 flex items-center gap-2.5 text-xs font-bold text-emerald-800 dark:text-emerald-300">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <div className="bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 rounded-xl p-3.5 flex items-center gap-2.5 text-xs font-bold text-sky-800 dark:text-sky-300">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-400" />
             {lang === 'zh'
               ? '太棒了！NCCU Loop 已成功安裝為獨立應用程式。'
               : 'NCCU Loop is installed as a standalone app!'}
@@ -77,7 +77,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
           <button
             type="button"
             onClick={handleNativeInstall}
-            className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+            className="w-full py-3.5 bg-sky-500 hover:bg-sky-600 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
           >
             <Download className="w-4 h-4" />
             {lang === 'zh' ? '立即一鍵安裝到主畫面' : 'Install App Now'}
@@ -129,12 +129,12 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
             </div>
 
             <div className="flex items-start gap-3 p-3.5 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl">
-              <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 text-xs font-bold">
+              <div className="w-8 h-8 rounded-lg bg-sky-500 text-white flex items-center justify-center shrink-0 text-xs font-bold">
                 2
               </div>
               <div className="space-y-1">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-50">
-                  <PlusSquare className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                  <PlusSquare className="w-4 h-4 text-sky-500 dark:text-sky-400" />
                   {lang === 'zh' ? '選擇「加入主畫面」並點選新增' : 'Select "Add to Home Screen"'}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
@@ -167,12 +167,12 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
             </div>
 
             <div className="flex items-start gap-3 p-3.5 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl">
-              <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 text-xs font-bold">
+              <div className="w-8 h-8 rounded-lg bg-sky-500 text-white flex items-center justify-center shrink-0 text-xs font-bold">
                 2
               </div>
               <div className="space-y-1">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-50">
-                  <Download className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                  <Download className="w-4 h-4 text-sky-500 dark:text-sky-400" />
                   {lang === 'zh' ? '點選「安裝應用程式 / 加到主畫面」' : 'Tap "Install app" or "Add to Home screen"'}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
