@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence, type PanInfo } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   GLASS_MODAL_BACKDROP,
   LIQUID_GLASS_CARD,
-  LIQUID_GLASS_SURFACE,
   SPRING_PHYSICS,
   TACTILE_SPRING,
 } from '../utils/glass';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { db, auth, storage, handleFirestoreError, OperationType } from '../firebase';
 import {
   collection,
   query,
@@ -18,7 +19,6 @@ import {
   doc,
   serverTimestamp,
 } from 'firebase/firestore';
-import { db, auth, handleFirestoreError, OperationType } from '../firebase';
 import {
   OrderItem,
   OrderMessage,
@@ -62,6 +62,8 @@ import {
   MoreHorizontal,
   ShieldAlert,
   Unlock,
+  Loader2,
+  Ban,
 } from 'lucide-react';
 
 interface ChatRoomModalProps {
@@ -73,9 +75,11 @@ interface ChatRoomModalProps {
   useFirestoreRealtime: boolean;
   existingReview?: ReviewItem | null;
   localMessages?: OrderMessage[];
-  onLocalSendMessage?: (orderId: string, text: string) => void;
+  onLocalSendMessage?: (orderId: string, text: string, imageUrl?: string) => void;
   onLocalUpdateOrder?: (orderId: string, patch: Partial<OrderItem>) => void;
+  onApproveOrder?: (order: OrderItem) => Promise<void> | void;
   onDeclineOrder?: (order: OrderItem) => Promise<void> | void;
+  onCancelOrder?: (order: OrderItem) => Promise<void> | void;
   onNoFaultCancelOrder?: (order: OrderItem) => Promise<void> | void;
   onAdjustOrderDeal?: (
     order: OrderItem,
@@ -98,12 +102,90 @@ interface ChatRoomModalProps {
 const REVIEW_QUICK_TAGS_ZH = ['準時面交', '回覆迅速', '親切友善', '守信用', '說明清楚'];
 const REVIEW_QUICK_TAGS_EN = ['Punctual', 'Fast Reply', 'Friendly', 'Reliable', 'Clear Info'];
 
+async function compressChatImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('READ_ERROR'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('IMAGE_LOAD_ERROR'));
+      img.onload = () => {
+        const maxDim = 900;
+        let width = img.width;
+        let height = img.height;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('CANVAS_ERROR'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        let dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        if (dataUrl.length > 200000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.5);
+        }
+        if (dataUrl.length > 230000) {
+          const scale = 0.7;
+          canvas.width = Math.max(200, Math.round(width * scale));
+          canvas.height = Math.max(200, Math.round(height * scale));
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          dataUrl = canvas.toDataURL('image/jpeg', 0.48);
+        }
+        resolve(dataUrl);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadChatImageWithFallback(
+  file: File,
+  compressedDataUrl: string,
+  orderId: string
+): Promise<string> {
+  if (!auth.currentUser) {
+    return compressedDataUrl;
+  }
+  try {
+    const res = await fetch(compressedDataUrl);
+    const blob = await res.blob();
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 40) || 'photo.jpg';
+    const storageRef = ref(storage, `chat_images/${orderId}/${Date.now()}_${safeName}`);
+    const uploadTask = uploadBytes(storageRef, blob, { contentType: 'image/jpeg' }).then((snap) =>
+      getDownloadURL(snap.ref)
+    );
+    const timeoutPromise = new Promise<string>((_, reject) =>
+      setTimeout(() => reject(new Error('STORAGE_TIMEOUT')), 4000)
+    );
+    const downloadUrl = await Promise.race([uploadTask, timeoutPromise]);
+    if (downloadUrl && downloadUrl.length <= 240000) {
+      return downloadUrl;
+    }
+    return compressedDataUrl;
+  } catch {
+    return compressedDataUrl;
+  }
+}
+
 const ChatMessageBubble: React.FC<{
   msg: OrderMessage;
   isMe: boolean;
   otherPartyDisplayName: string;
+  onPreviewImage: (url: string) => void;
   lang: Language;
-}> = ({ msg, isMe, otherPartyDisplayName, lang }) => {
+}> = ({ msg, isMe, otherPartyDisplayName, onPreviewImage, lang }) => {
   const baseText = localizeChatMessageText(msg.text, lang);
   const translatedText = useAutoTranslateText(baseText, lang);
   const isSystem = msg.senderUid === 'system';
@@ -144,15 +226,30 @@ const ChatMessageBubble: React.FC<{
       </div>
 
       <motion.div
-        whileTap={{ scale: 0.96 }}
+        whileTap={{ scale: 0.98 }}
         transition={TACTILE_SPRING}
-        className={`px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed max-w-[82%] select-text ${
+        className={`px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed max-w-[82%] select-text space-y-1.5 ${
           isMe
             ? 'bg-emerald-700 text-white rounded-br-sm shadow-xs'
             : 'bg-white/85 dark:bg-slate-800/85 backdrop-blur-md text-slate-800 dark:text-slate-100 border border-white/60 dark:border-white/10 shadow-2xs rounded-bl-sm'
         }`}
       >
-        {translatedText}
+        {msg.imageUrl && (
+          <button
+            type="button"
+            onClick={() => onPreviewImage(msg.imageUrl!)}
+            className="block rounded-xl overflow-hidden cursor-zoom-in focus:outline-none"
+          >
+            <img
+              src={msg.imageUrl}
+              alt={lang === 'zh' ? '聊天圖片附件' : 'Chat image'}
+              className="max-h-56 w-auto rounded-xl object-cover"
+            />
+          </button>
+        )}
+        {(!msg.imageUrl || (msg.text && msg.text !== '[圖片]' && msg.text !== '[Image]')) && (
+          <div>{translatedText}</div>
+        )}
       </motion.div>
     </motion.div>
   );
@@ -169,7 +266,9 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   localMessages = [],
   onLocalSendMessage,
   onLocalUpdateOrder,
+  onApproveOrder,
   onDeclineOrder,
+  onCancelOrder,
   onNoFaultCancelOrder,
   onAdjustOrderDeal,
   onMarkOrderRead,
@@ -182,9 +281,14 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const [inputText, setInputText] = useState<string>('');
   const [firestoreMessages, setFirestoreMessages] = useState<OrderMessage[]>([]);
   const [isSending, setIsSending] = useState<boolean>(false);
+  const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [isDeclining, setIsDeclining] = useState<boolean>(false);
+  const [isApproving, setIsApproving] = useState<boolean>(false);
   const [showMoreSheet, setShowMoreSheet] = useState<boolean>(false);
   const [showCalendarOptions, setShowCalendarOptions] = useState<boolean>(false);
+  const [showCancelOrderConfirm, setShowCancelOrderConfirm] = useState<boolean>(false);
+  const [isCancellingOrder, setIsCancellingOrder] = useState<boolean>(false);
   const [showNoFaultCancelConfirm, setShowNoFaultCancelConfirm] = useState<boolean>(false);
   const [isNoFaultCancelling, setIsNoFaultCancelling] = useState<boolean>(false);
   const [showTaskInfoModal, setShowTaskInfoModal] = useState<boolean>(false);
@@ -201,6 +305,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
 
   const isCreator = currentUser.id === order.creatorUid;
   const effSex: SexRestriction =
@@ -241,6 +346,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           return {
             id: docSnap.id,
             text: String(d.text || ''),
+            imageUrl: d.imageUrl ? String(d.imageUrl) : undefined,
             senderUid: String(d.senderUid || ''),
             senderName: String(d.senderName || '匿名同學'),
             createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
@@ -279,8 +385,10 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       setShowMoreSheet(false);
       setShowCalendarOptions(false);
       setShowTaskInfoModal(false);
+      setShowCancelOrderConfirm(false);
       setShowNoFaultCancelConfirm(false);
       setShowAdjustDealModal(false);
+      setPreviewImageUrl(null);
       setFetchedTask(null);
       return;
     }
@@ -386,6 +494,12 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const isCancelled = order.status === 'cancelled';
   const isChatLocked = isCancelled || isUnderReview || isTerminatedViolation || isDisputed;
   const isReporter = currentUser.id === (order.reportedByUid || order.disputedByUid);
+  const isReportedTarget = Boolean(
+    isUnderReview &&
+      (order.reportedTargetUid
+        ? order.reportedTargetUid === currentUser.id
+        : Boolean(order.reportedByUid && order.reportedByUid !== currentUser.id))
+  );
   const alreadyDismissed = isCreator
     ? Boolean(order.creatorReportDismissed)
     : Boolean(order.accepterReportDismissed);
@@ -393,13 +507,17 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const peerNickname = isCreator ? order.accepterName : order.creatorName;
   const peerRealName = isCreator ? order.accepterRealName : order.creatorRealName;
 
-  const otherPartyDisplayName = bothRevealed
-    ? peerRealName
-      ? `${peerNickname}（${peerRealName}）`
-      : peerNickname
-    : lang === 'zh'
-      ? '匿名同學'
-      : 'Anonymous Peer';
+  const otherPartyDisplayName = isReportedTarget
+    ? lang === 'zh'
+      ? '案件安全審查中'
+      : 'Under Safety Review'
+    : bothRevealed
+      ? peerRealName
+        ? `${peerNickname}（${peerRealName}）`
+        : peerNickname
+      : lang === 'zh'
+        ? '匿名同學'
+        : 'Anonymous Peer';
 
   // CLEAR PAYMENT DIRECTION: creator_pays | accepter_pays | free
   const effectiveDirection: PaymentDirection =
@@ -492,16 +610,20 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     }
   };
 
-  const sendTextMessage = async (rawText: string, skipOrderPreviewSync: boolean = false) => {
-    const trimmed = rawText.trim();
-    if (!trimmed || isChatLocked) return;
+  const sendTextMessage = async (
+    rawText: string,
+    skipOrderPreviewSync: boolean = false,
+    imageUrl?: string
+  ) => {
+    const trimmed = rawText.trim() || (imageUrl ? (lang === 'zh' ? '[圖片]' : '[Image]') : '');
+    if ((!trimmed && !imageUrl) || isChatLocked) return;
 
-    const previewText = trimmed.slice(0, 200);
+    const previewText = (imageUrl ? (lang === 'zh' ? '[圖片]' : '[Image]') : trimmed).slice(0, 200);
     const nowMs = Date.now();
     onMarkOrderRead?.(order.id, nowMs);
 
     if (!useFirestoreRealtime || !auth.currentUser) {
-      onLocalSendMessage?.(order.id, trimmed);
+      onLocalSendMessage?.(order.id, trimmed, imageUrl);
       if (!skipOrderPreviewSync && order.status !== 'completed') {
         onLocalUpdateOrder?.(order.id, {
           lastMessageText: previewText,
@@ -517,6 +639,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     try {
       await addDoc(collection(db, 'orders', order.id, 'messages'), {
         text: trimmed,
+        ...(imageUrl ? { imageUrl } : {}),
         senderUid: currentUser.id,
         senderName: currentUser.nickname || currentUser.name,
         createdAt: serverTimestamp(),
@@ -536,12 +659,51 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     }
   };
 
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || isChatLocked || isUploadingImage) return;
+    if (!file.type.startsWith('image/')) {
+      onShowToast(lang === 'zh' ? '請選擇圖片檔案' : 'Please select an image file');
+      return;
+    }
+    setIsUploadingImage(true);
+    try {
+      const compressed = await compressChatImageToDataUrl(file);
+      const uploadedUrl = await uploadChatImageWithFallback(file, compressed, order.id);
+      if (uploadedUrl.length > 240000) {
+        onShowToast(
+          lang === 'zh'
+            ? '圖片容量過大，請選擇較小或解析度較低的圖片'
+            : 'Image is too large, please pick a smaller image'
+        );
+        return;
+      }
+      await sendTextMessage(lang === 'zh' ? '[圖片]' : '[Image]', false, uploadedUrl);
+    } catch {
+      onShowToast(lang === 'zh' ? '圖片處理失敗，請再試一次' : 'Failed to process image');
+    } finally {
+      setIsUploadingImage(false);
+    }
+  };
+
   const handleSendForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputText.trim() || isSending || isChatLocked) return;
     const msg = inputText.trim();
     setInputText('');
     await sendTextMessage(msg);
+  };
+
+  const handleConfirmCancelOrder = async () => {
+    if (!onCancelOrder || isCancellingOrder) return;
+    setIsCancellingOrder(true);
+    try {
+      await onCancelOrder(order);
+      setShowCancelOrderConfirm(false);
+    } finally {
+      setIsCancellingOrder(false);
+    }
   };
 
   const handleConfirmNoFaultCancel = async () => {
@@ -556,20 +718,30 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   };
 
   const handleConfirmAcceptOrder = async () => {
-    const notice =
-      lang === 'zh'
-        ? '［系統通知］發布者已正式確認由您接單，訂單成立進行中！'
-        : '[System] Creator officially approved your application. Order is now in progress!';
-    await updateOrderFields({
-      status: 'in_progress',
-      lastMessageText: notice.slice(0, 200),
-      lastMessageSenderUid: currentUser.id,
-      lastMessageAtMs: Date.now(),
-    });
-    await sendTextMessage(notice, true);
-    onShowToast(
-      lang === 'zh' ? '✅ 已正式確認接單，任務進入進行中！' : '✅ Order officially approved!'
-    );
+    if (isApproving) return;
+    setIsApproving(true);
+    try {
+      if (onApproveOrder) {
+        await onApproveOrder(order);
+        return;
+      }
+      const notice =
+        lang === 'zh'
+          ? '［系統通知］發布者已正式確認由您接單，訂單成立進行中！'
+          : '[System] Creator officially approved your application. Order is now in progress!';
+      await updateOrderFields({
+        status: 'in_progress',
+        lastMessageText: notice.slice(0, 200),
+        lastMessageSenderUid: currentUser.id,
+        lastMessageAtMs: Date.now(),
+      });
+      await sendTextMessage(notice, true);
+      onShowToast(
+        lang === 'zh' ? '✅ 已正式確認接單，任務進入進行中！' : '✅ Order officially approved!'
+      );
+    } finally {
+      setIsApproving(false);
+    }
   };
 
   const handleDeclineClick = async () => {
@@ -714,8 +886,16 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
   const tagOptions = lang === 'zh' ? REVIEW_QUICK_TAGS_ZH : REVIEW_QUICK_TAGS_EN;
   const canReport = !alreadyDismissed && !isChatLocked && order.status !== 'completed';
-  const canRequestReveal = !isDormRestricted && !isNonAnonymousTask && !bothRevealed;
-  const canAdjustDeal = isCreator && !isChatLocked && order.status !== 'completed' && Boolean(onAdjustOrderDeal);
+  const canRequestReveal =
+    !isReportedTarget && !isDormRestricted && !isNonAnonymousTask && !bothRevealed;
+  const canAdjustDeal =
+    isCreator && !isChatLocked && order.status !== 'completed' && Boolean(onAdjustOrderDeal);
+  const canAccepterCancel =
+    !isCreator &&
+    !isChatLocked &&
+    !order.accepterDoneConfirmed &&
+    (isPendingApproval || order.status === 'in_progress') &&
+    Boolean(onCancelOrder);
 
   // Single State-Driven Contextual Action Bar above message input
   const renderSingleStateBar = () => {
@@ -727,8 +907,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               ? '🛡️ 舉報憑證已送出，對話已暫時凍結，等待管理員審核'
               : '🛡️ Report evidence submitted. Chat is temporarily frozen pending admin review.'
             : lang === 'zh'
-              ? '⏳ 系統正在進行交易安全確認，對話暫時鎖定，請稍候'
-              : '⏳ System is performing a transaction safety check. Chat is temporarily locked; please wait.'}
+              ? '🛡️ 案件已進入管理員安全審查，對話與對方資料已暫時鎖定'
+              : '🛡️ Case is under admin safety review; chat and peer details are locked.'}
         </div>
       );
     }
@@ -805,21 +985,41 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               )}
               <button
                 type="button"
+                disabled={isApproving || isDeclining}
                 onClick={() => void handleConfirmAcceptOrder()}
-                className="min-h-[36px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                className="min-h-[36px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
               >
                 <UserPlus className="w-3.5 h-3.5" />
-                <span>{lang === 'zh' ? '確認接單' : 'Confirm'}</span>
+                <span>
+                  {isApproving
+                    ? lang === 'zh'
+                      ? '確認中...'
+                      : 'Confirming...'
+                    : lang === 'zh'
+                      ? '確認接單'
+                      : 'Confirm'}
+                </span>
               </button>
             </div>
           </div>
         );
       }
       return (
-        <div className="px-4 py-2 bg-stone-50 dark:bg-slate-800/80 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 text-center shrink-0">
-          {lang === 'zh'
-            ? '⏳ 已送出接單申請，等待發布者審核確認'
-            : '⏳ Application sent, waiting for creator approval'}
+        <div className="px-3.5 py-2 bg-stone-50 dark:bg-slate-800/80 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            {lang === 'zh'
+              ? '⏳ 已送出接單申請，等待發布者審核確認'
+              : '⏳ Application sent, waiting for creator approval'}
+          </span>
+          {canAccepterCancel && (
+            <button
+              type="button"
+              onClick={() => setShowCancelOrderConfirm(true)}
+              className="min-h-[34px] px-2.5 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-[11px] font-semibold cursor-pointer shrink-0"
+            >
+              {lang === 'zh' ? '取消接單' : 'Cancel'}
+            </button>
+          )}
         </div>
       );
     }
@@ -1044,30 +1244,47 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         transition={SPRING_PHYSICS}
         className="relative liquid-glass-specular bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl sm:rounded-3xl w-full max-w-lg h-full sm:h-[90vh] flex flex-col shadow-[0_8px_32px_rgba(15,23,42,0.12)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.45)] sm:border border-white/60 dark:border-white/15 overflow-hidden text-xs"
       >
-        {/* Minimalist Top Bar: Left Back | Center Peer Nickname | Right ••• */}
+        {/* Minimalist Top Bar: Icon-only Back | Center Peer Nickname | Right ••• */}
         <header className="h-14 px-2 sm:px-3 bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border-b border-white/60 dark:border-white/15 grid grid-cols-[1fr_auto_1fr] items-center shrink-0">
           <div className="flex items-center justify-start">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] px-2 inline-flex items-center gap-0.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-semibold text-xs cursor-pointer"
+              aria-label={lang === 'zh' ? '返回' : 'Back'}
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5" />
-              <span>{lang === 'zh' ? '返回' : 'Back'}</span>
             </button>
           </div>
 
           <button
             type="button"
-            onClick={() => onOpenPeerProfile?.(order)}
-            className="min-h-[44px] px-2 flex flex-col items-center justify-center max-w-[210px] cursor-pointer group"
-            title={lang === 'zh' ? '點擊查看對方檔案與評價' : 'Tap to view peer profile'}
+            disabled={isReportedTarget}
+            onClick={() => {
+              if (!isReportedTarget) onOpenPeerProfile?.(order);
+            }}
+            className={`min-h-[44px] px-2 flex flex-col items-center justify-center max-w-[210px] ${
+              isReportedTarget ? 'cursor-default' : 'cursor-pointer group'
+            }`}
+            title={
+              isReportedTarget
+                ? lang === 'zh'
+                  ? '案件審查中，對方資料已鎖定'
+                  : 'Peer details locked under review'
+                : lang === 'zh'
+                  ? '點擊查看對方檔案與評價'
+                  : 'Tap to view peer profile'
+            }
           >
             <div className="flex items-center gap-1.5 max-w-full">
-              {isEmergency && (
+              {isEmergency && !isReportedTarget && (
                 <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
               )}
-              <span className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate group-hover:underline">
+              <span
+                className={`text-sm font-semibold text-slate-900 dark:text-slate-50 truncate ${
+                  isReportedTarget ? '' : 'group-hover:underline'
+                }`}
+              >
                 {otherPartyDisplayName}
               </span>
             </div>
@@ -1092,17 +1309,21 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-stone-50/70 dark:bg-slate-950/40">
           <div className="text-center pb-1">
             <span className="text-[10px] text-slate-400 dark:text-slate-500">
-              {isDormRestricted
+              {isReportedTarget
                 ? lang === 'zh'
-                  ? '宿區實名專屬聊天室 · 點擊右上 ••• 查看任務與工具'
-                  : 'Dorm Real-ID Chat · Tap ••• for task info & tools'
-                : bothRevealed
+                  ? '案件已進入安全審查，對話與對方資料已鎖定'
+                  : 'Under safety review — chat & peer profile locked'
+                : isDormRestricted
                   ? lang === 'zh'
-                    ? '點擊上方暱稱可查看評價 · 右上 ••• 查看任務內容'
-                    : 'Tap name for reviews · ••• for task details'
-                  : lang === 'zh'
-                    ? '匿名私密對話 · 可於右上 ••• 發起解除匿名'
-                    : 'Anonymous Chat · Request reveal in ••• menu'}
+                    ? '宿區實名專屬聊天室 · 點擊右上 ••• 查看任務與工具'
+                    : 'Dorm Real-ID Chat · Tap ••• for task info & tools'
+                  : bothRevealed
+                    ? lang === 'zh'
+                      ? '點擊上方暱稱可查看評價 · 右上 ••• 查看任務內容'
+                      : 'Tap name for reviews · ••• for task details'
+                    : lang === 'zh'
+                      ? '匿名私密對話 · 可於右上 ••• 發起解除匿名'
+                      : 'Anonymous Chat · Request reveal in ••• menu'}
             </span>
           </div>
 
@@ -1120,6 +1341,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               msg={msg}
               isMe={msg.senderUid === currentUser.id}
               otherPartyDisplayName={otherPartyDisplayName}
+              onPreviewImage={(url) => setPreviewImageUrl(url)}
               lang={lang}
             />
           ))}
@@ -1148,25 +1370,31 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </div>
         )}
 
-        {/* Message Input Bar */}
+        {/* Message Input Bar + Real Image Upload */}
         <form
           onSubmit={handleSendForm}
           className="px-3 py-2.5 bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-2 shrink-0"
         >
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => void handleImageFileChange(e)}
+          />
           <button
             type="button"
-            disabled={isChatLocked}
-            onClick={() =>
-              void sendTextMessage(
-                lang === 'zh'
-                  ? '［已傳送物資 / 轉帳截圖通知］'
-                  : '[Photo / transfer receipt notice sent]'
-              )
-            }
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
-            title={lang === 'zh' ? '發送照片通知' : 'Send photo notice'}
+            disabled={isChatLocked || isUploadingImage}
+            onClick={() => imageInputRef.current?.click()}
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+            title={lang === 'zh' ? '上傳圖片' : 'Upload image'}
+            aria-label={lang === 'zh' ? '上傳圖片' : 'Upload image'}
           >
-            <ImageIcon className="w-4 h-4" />
+            {isUploadingImage ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <ImageIcon className="w-4 h-4" />
+            )}
           </button>
 
           <input
@@ -1181,8 +1409,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                     ? '對話已暫時凍結，等待管理員審核...'
                     : 'Chat frozen pending admin review...'
                   : lang === 'zh'
-                    ? '系統正在進行交易安全確認，對話暫時鎖定...'
-                    : 'System safety check in progress; chat locked...'
+                    ? '案件審查鎖定中，暫時無法傳送訊息...'
+                    : 'Locked during safety review...'
                 : isTerminatedViolation
                   ? lang === 'zh'
                     ? '此訂單已終止，對話維持鎖定'
@@ -1208,7 +1436,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </button>
         </form>
 
-        {/* Draggable Liquid Glass Bottom Action Sheet (Triggered by •••) */}
+        {/* Centered Liquid Glass Action Modal (Triggered by •••) */}
         <AnimatePresence>
           {showMoreSheet && (
             <motion.div
@@ -1216,28 +1444,18 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16 }}
-              className={`absolute inset-0 z-30 flex items-end justify-center ${GLASS_MODAL_BACKDROP}`}
+              className={`absolute inset-0 z-30 flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}
               onClick={() => setShowMoreSheet(false)}
             >
               <motion.div
-                initial={{ y: '100%' }}
-                animate={{ y: 0 }}
-                exit={{ y: '100%' }}
+                initial={{ opacity: 0, scale: 0.94, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: 10 }}
                 transition={SPRING_PHYSICS}
-                drag="y"
-                dragConstraints={{ top: 0, bottom: 0 }}
-                dragElastic={{ top: 0.16, bottom: 0.65 }}
-                onDragEnd={(_, info: PanInfo) => {
-                  if (info.offset.y > 70 || info.velocity.y > 300) {
-                    setShowMoreSheet(false);
-                  }
-                }}
-                className={`relative w-full rounded-t-3xl border-t pb-5 pt-2.5 overflow-hidden ${LIQUID_GLASS_SURFACE}`}
+                className={`relative w-full max-w-sm rounded-3xl overflow-hidden ${LIQUID_GLASS_CARD}`}
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="w-10 h-1 bg-slate-300/90 dark:bg-white/25 rounded-full mx-auto mb-3 cursor-grab active:cursor-grabbing" />
-
-                <div className="px-5 pb-2.5 flex items-center justify-between border-b border-slate-200/60 dark:border-white/10">
+                <div className="px-5 py-3.5 flex items-center justify-between border-b border-slate-200/60 dark:border-white/10">
                   <div className="min-w-0">
                     <h4 className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
                       {displayedTaskTitle}
@@ -1248,7 +1466,6 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   </div>
                   <button
                     type="button"
-                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => setShowMoreSheet(false)}
                     className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-full text-slate-500 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white cursor-pointer"
                   >
@@ -1256,30 +1473,27 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   </button>
                 </div>
 
-                <div
-                  className="divide-y divide-slate-200/50 dark:divide-white/10"
-                  onPointerDown={(e) => e.stopPropagation()}
-                >
+                <div className="divide-y divide-slate-200/50 dark:divide-white/10 max-h-[65vh] overflow-y-auto">
                   <button
                     type="button"
                     onClick={() => {
                       setShowMoreSheet(false);
                       setShowTaskInfoModal(true);
                     }}
-                    className="w-full min-h-[50px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     <ClipboardList className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                     <span>{lang === 'zh' ? '📋 查看任務內容' : '📋 View Task Details'}</span>
                   </button>
 
-                  {onOpenPeerProfile && (
+                  {onOpenPeerProfile && !isReportedTarget && (
                     <button
                       type="button"
                       onClick={() => {
                         setShowMoreSheet(false);
                         onOpenPeerProfile(order);
                       }}
-                      className="w-full min-h-[50px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                     >
                       <IdCard className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                       <span>{lang === 'zh' ? '👤 查看對方檔案與評價' : '👤 Peer Profile & Reviews'}</span>
@@ -1291,7 +1505,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                       type="button"
                       onClick={() => setShowCalendarOptions((prev) => !prev)}
                       aria-expanded={showCalendarOptions}
-                      className="w-full min-h-[50px] px-5 flex items-center justify-between gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      className="w-full min-h-[48px] px-5 flex items-center justify-between gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                     >
                       <span className="flex items-center gap-3">
                         <CalendarPlus className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
@@ -1318,7 +1532,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                                 : '📅 Calendar file (.ics) downloaded — tap Add to import.'
                             );
                           }}
-                          className="w-full min-h-[48px] pl-12 pr-5 flex items-center gap-2.5 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                          className="w-full min-h-[46px] pl-12 pr-5 flex items-center gap-2.5 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                         >
                           <span>
                             {lang === 'zh'
@@ -1335,7 +1549,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                             setShowCalendarOptions(false);
                             setShowMoreSheet(false);
                           }}
-                          className="w-full min-h-[48px] pl-12 pr-5 flex items-center gap-2.5 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                          className="w-full min-h-[46px] pl-12 pr-5 flex items-center gap-2.5 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                         >
                           <span>
                             {lang === 'zh'
@@ -1355,7 +1569,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                         setShowMoreSheet(false);
                         void handleConsentReveal();
                       }}
-                      className="w-full min-h-[50px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 disabled:opacity-50 transition-colors cursor-pointer"
+                      className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       <Unlock className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                       <span>
@@ -1379,10 +1593,24 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                         setAdjustExtendMinutes(0);
                         setShowAdjustDealModal(true);
                       }}
-                      className="w-full min-h-[50px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                     >
                       <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                       <span>{lang === 'zh' ? '⏱️ 修改價格或延長時間' : '⏱️ Edit Price or Extend Time'}</span>
+                    </button>
+                  )}
+
+                  {canAccepterCancel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreSheet(false);
+                        setShowCancelOrderConfirm(true);
+                      }}
+                      className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                    >
+                      <Ban className="w-4 h-4 shrink-0" />
+                      <span>{lang === 'zh' ? '取消接單' : 'Cancel Order'}</span>
                     </button>
                   )}
 
@@ -1393,7 +1621,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                         setShowMoreSheet(false);
                         onOpenDispute(order);
                       }}
-                      className="w-full min-h-[50px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                      className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                     >
                       <ShieldAlert className="w-4 h-4 shrink-0" />
                       <span>{lang === 'zh' ? '🛡️ 舉報與爭議處理' : '🛡️ Report & Dispute'}</span>
@@ -1405,6 +1633,80 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           )}
         </AnimatePresence>
       </motion.div>
+
+      {/* Lightbox Image Preview */}
+      {previewImageUrl && (
+        <div
+          className={`fixed inset-0 z-[70] flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}
+          onClick={() => setPreviewImageUrl(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setPreviewImageUrl(null)}
+            aria-label={lang === 'zh' ? '關閉圖片' : 'Close image'}
+            className="absolute top-4 right-4 p-2 rounded-full bg-slate-900/70 text-white hover:bg-slate-800 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={previewImageUrl}
+            alt="Full preview"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[88vh] rounded-2xl object-contain shadow-2xl"
+          />
+        </div>
+      )}
+
+      {/* Cancel Order Confirmation Modal (Accepter) */}
+      {showCancelOrderConfirm && (
+        <div className={`fixed inset-0 z-[60] flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={SPRING_PHYSICS}
+            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${LIQUID_GLASS_CARD}`}
+          >
+            <div className="space-y-1.5">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                {lang === 'zh' ? '確定要取消接單嗎？' : 'Cancel This Order?'}
+              </h3>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                {isPendingApproval
+                  ? lang === 'zh'
+                    ? '撤回接單申請後，此筆對話將會關閉並結束。'
+                    : 'Withdrawing your application will close this order thread.'
+                  : lang === 'zh'
+                    ? '取消進行中的接單後，此筆訂單將終止，並自動將 1 個名額釋出回大廳供其他同學接單。'
+                    : 'Cancelling this active order will terminate it and release 1 quota spot back to the task lobby.'}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isCancellingOrder}
+                onClick={() => setShowCancelOrderConfirm(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-semibold cursor-pointer"
+              >
+                {lang === 'zh' ? '繼續接單' : 'Keep Order'}
+              </button>
+              <button
+                type="button"
+                disabled={isCancellingOrder}
+                onClick={() => void handleConfirmCancelOrder()}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold cursor-pointer"
+              >
+                {isCancellingOrder
+                  ? lang === 'zh'
+                    ? '處理中...'
+                    : 'Cancelling...'
+                  : lang === 'zh'
+                    ? '確定取消接單'
+                    : 'Confirm Cancel'}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
 
       {/* Adjust Price / Extend Time Sub-Modal (Creator Only) */}
       {showAdjustDealModal && (

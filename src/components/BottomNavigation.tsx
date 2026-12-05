@@ -1,17 +1,19 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { LayoutGrid, MapPin, Plus, MessageCircle, User } from 'lucide-react';
+import { LayoutGrid, MapPin, Plus, MessageCircle, User, ShieldAlert } from 'lucide-react';
 import { Language } from '../types';
 import { I18N } from '../data/i18n';
 import { LIQUID_GLASS_CARD, SPRING_PHYSICS, TACTILE_SPRING } from '../utils/glass';
 
-export type AppNavTab = 'tasks' | 'locations' | 'post' | 'chats' | 'profile';
+export type AppNavTab = 'tasks' | 'locations' | 'post' | 'chats' | 'profile' | 'admin';
 
 interface BottomNavigationProps {
   activeTab: AppNavTab;
   onChangeTab: (tab: AppNavTab) => void;
   onOpenCreatePost: () => void;
   activeChatsCount?: number;
+  isAdmin?: boolean;
+  pendingAdminCount?: number;
   lang: Language;
 }
 
@@ -20,6 +22,8 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
   onChangeTab,
   onOpenCreatePost,
   activeChatsCount = 0,
+  isAdmin = false,
+  pendingAdminCount = 0,
   lang,
 }) => {
   const t = I18N[lang];
@@ -30,7 +34,9 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
       className="fixed bottom-3 sm:bottom-4 left-3 right-3 z-30 pointer-events-none"
     >
       <div
-        className={`relative max-w-md mx-auto pointer-events-auto rounded-full px-1.5 py-1.5 grid grid-cols-5 items-center overflow-hidden transition-colors ${LIQUID_GLASS_CARD}`}
+        className={`relative ${
+          isAdmin ? 'max-w-lg grid-cols-6' : 'max-w-md grid-cols-5'
+        } w-full mx-auto pointer-events-auto rounded-full px-1.5 py-1.5 grid items-center overflow-hidden transition-colors ${LIQUID_GLASS_CARD}`}
       >
         {/* 1. 任務 (Tasks / Categories) */}
         <motion.button
@@ -78,7 +84,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
           <span className="text-[10px] leading-none whitespace-nowrap">{t.tabLocations}</span>
         </motion.button>
 
-        {/* 3. 發布 (Post) - Centered Tactile Spring Circular Action */}
+        {/* 3. 發布 (Post) */}
         <div className="relative z-10 flex items-center justify-center">
           <motion.button
             type="button"
@@ -94,7 +100,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
           </motion.button>
         </div>
 
-        {/* 4. 聊天 (Chat / Orders) - MessageCircle Icon + Unread/Pending Red Badge */}
+        {/* 4. 聊天 (Chat / Orders) */}
         <motion.button
           type="button"
           whileTap={{ scale: 0.9 }}
@@ -148,6 +154,40 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
           <User className={`w-[18px] h-[18px] ${activeTab === 'profile' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
           <span className="text-[10px] leading-none whitespace-nowrap">{t.tabProfile}</span>
         </motion.button>
+
+        {/* 6. 管理 (Admin - ONLY rendered for admin accounts) */}
+        {isAdmin && (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.9 }}
+            transition={TACTILE_SPRING}
+            onClick={() => onChangeTab('admin')}
+            className={`relative z-10 min-h-[46px] flex flex-col items-center justify-center gap-0.5 py-1 text-center rounded-full transition-colors cursor-pointer ${
+              activeTab === 'admin'
+                ? 'text-slate-900 dark:text-slate-50 font-bold'
+                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-medium'
+            }`}
+          >
+            {activeTab === 'admin' && (
+              <motion.div
+                layoutId="activeNavBubble"
+                transition={SPRING_PHYSICS}
+                className="absolute inset-0.5 rounded-full bg-slate-900/10 dark:bg-white/15 border border-white/60 dark:border-white/15 -z-10"
+              />
+            )}
+            <div className="relative">
+              <ShieldAlert
+                className={`w-[18px] h-[18px] ${activeTab === 'admin' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`}
+              />
+              {pendingAdminCount > 0 && (
+                <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white font-mono text-[9px] font-bold flex items-center justify-center shadow-2xs tabular-nums">
+                  {pendingAdminCount > 99 ? '99+' : pendingAdminCount}
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] leading-none whitespace-nowrap">{t.tabAdmin}</span>
+          </motion.button>
+        )}
       </div>
     </nav>
   );

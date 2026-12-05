@@ -25,7 +25,8 @@ export type PostCategory =
   | 'rental'      // 租房轉租 (legacy)
   | 'tutor'       // 家教伴讀
   | 'skill'       // 技能教學 (legacy)
-  | 'group_buy';  // 揪團
+  | 'group_buy'   // 揪團
+  | 'other';      // 其他任務
 
 export type EmergencySubcategory =
   | 'sanitary_pad'    // 衛生棉救援
@@ -157,6 +158,7 @@ export interface PostItem {
 
   category: PostCategory;
   subcategory?: EmergencySubcategory;
+  tutorThreshold?: string;
   title: string;
   titleEn?: string;
   description: string;
@@ -357,10 +359,13 @@ export type NotificationType =
   | 'malicious_report_warning'
   | 'system';
 
+export type NotificationCategoryTab = 'sent' | 'received' | 'system';
+
 export interface NotificationItem {
   id: string;
   recipientUid: string;
   type: NotificationType;
+  categoryTab?: NotificationCategoryTab;
   title: string;
   message: string;
   orderId?: string;
@@ -373,6 +378,7 @@ export interface NotificationItem {
 export interface OrderMessage {
   id: string;
   text: string;
+  imageUrl?: string;
   senderUid: string;
   senderName: string;
   createdAtMs?: number;

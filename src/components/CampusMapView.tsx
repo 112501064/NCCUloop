@@ -47,6 +47,7 @@ const DOWNHILL_KEYWORDS = [
   '山下',
   '行政',
   '綜院',
+  '綜合大樓',
   '綜合院館',
   '季陶',
   '果夫',
@@ -55,7 +56,7 @@ const DOWNHILL_KEYWORDS = [
   '水岸',
 ];
 
-const UPHILL_DORM_KEYWORDS = ['自強', '莊敬', '山上', '宿舍', '女宿', '男宿', '舍區'];
+const UPHILL_DORM_KEYWORDS = ['自強', '莊敬', '山上', '宿舍', '社科', '舍區'];
 
 const ZHINAN_KEYWORDS = [
   '指南',
@@ -445,38 +446,32 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   };
 
   const zoneOptions: { id: MapZoneFilter; label: string }[] = [
-    { id: 'all', label: lang === 'zh' ? '校區全景' : 'Full Campus' },
+    { id: 'all', label: lang === 'zh' ? '全景' : 'Campus' },
     { id: 'downhill', label: lang === 'zh' ? '山下校區' : 'Downhill' },
-    { id: 'uphill_dorms', label: lang === 'zh' ? '山上宿舍區' : 'Uphill & Dorms' },
-    { id: 'zhinan', label: lang === 'zh' ? '指南路商圈' : 'Zhinan Rd.' },
+    { id: 'uphill_dorms', label: lang === 'zh' ? '山上舍區' : 'Dorms' },
+    { id: 'zhinan', label: lang === 'zh' ? '指南路' : 'Zhinan Rd.' },
   ];
 
   const activeReferenceCoords = userGpsCoords || currentUser.currentCoordinates;
 
   return (
     <div className="space-y-3 pb-24">
-      {/* Quick Zone Focus Bar */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
-          {zoneOptions.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => handleSelectZone(opt.id)}
-              className={`min-h-[40px] px-3.5 py-2 rounded-full text-xs whitespace-nowrap shrink-0 font-semibold border transition-colors cursor-pointer ${
-                zoneFilter === opt.id
-                  ? 'bg-slate-900 text-white border-slate-900 dark:bg-emerald-600 dark:border-emerald-500'
-                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-
-        <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 tabular-nums hidden sm:inline">
-          {visiblePosts.length} {lang === 'zh' ? '件進行中' : 'pins'}
-        </span>
+      {/* 100%-Width Non-Wrapping Zone Focus Bar */}
+      <div className="w-full grid grid-cols-4 gap-1.5">
+        {zoneOptions.map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => handleSelectZone(opt.id)}
+            className={`min-h-[40px] px-1.5 py-2 rounded-full text-[11px] sm:text-xs whitespace-nowrap font-semibold border transition-colors cursor-pointer text-center ${
+              zoneFilter === opt.id
+                ? 'bg-slate-900 text-white border-slate-900 dark:bg-emerald-600 dark:border-emerald-500'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
       </div>
 
       {/* Friendly Liquid Glass Location Guidance Banner when Denied / Unavailable */}

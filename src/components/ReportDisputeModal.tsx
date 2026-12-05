@@ -5,6 +5,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { auth, storage } from '../firebase';
 import { OrderItem, PostItem, UserProfile, DisputeCategory, Language } from '../types';
 import { I18N } from '../data/i18n';
+import { WheelPicker } from './WheelPicker';
 import { X, AlertTriangle, ShieldAlert, Lock, Upload, Image as ImageIcon, Trash2 } from 'lucide-react';
 
 interface ReportDisputeModalProps {
@@ -274,28 +275,18 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
           <div>
-            <label className="block text-slate-700 dark:text-slate-200 font-bold mb-1.5">{t.disputeReason}</label>
-            <div className="grid grid-cols-1 gap-1.5">
-              {categories.map((cat) => (
-                <label
-                  key={cat.id}
-                  className={`flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
-                    category === cat.id
-                      ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 text-rose-950 dark:text-rose-200 font-semibold'
-                      : 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="disputeCategory"
-                    checked={category === cat.id}
-                    onChange={() => setCategory(cat.id)}
-                    className="accent-rose-600"
-                  />
-                  <span>{cat.label}</span>
-                </label>
-              ))}
-            </div>
+            <label className="block text-slate-700 dark:text-slate-200 font-bold mb-1.5">
+              {t.disputeReason}
+            </label>
+            <WheelPicker<DisputeCategory>
+              options={categories.map((cat) => ({
+                id: cat.id,
+                label: cat.label,
+              }))}
+              value={category}
+              onChange={(val) => setCategory(val)}
+              ariaLabel={t.disputeReason}
+            />
           </div>
 
           <div>

@@ -70,8 +70,8 @@ export const NCCU_LOCATIONS: CampusLocation[] = [
   // 山上校區
   {
     id: 'loc_hill_general',
-    name: '綜合大樓（山上社科院）',
-    nameEn: 'Uphill College Complex',
+    name: '社科院大樓（山上校區）',
+    nameEn: 'Uphill Social Sciences Hall',
     zone: 'uphill',
     coordinates: { lat: 24.9825, lng: 121.5795 },
     elevation: 105,

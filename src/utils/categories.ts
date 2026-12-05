@@ -7,7 +7,8 @@ export type PrimaryTaskCategory =
   | 'marketplace'
   | 'traffic'
   | 'group_buy'
-  | 'tutor';
+  | 'tutor'
+  | 'other';
 
 export interface CategoryMeta {
   id: PrimaryTaskCategory;
@@ -19,15 +20,15 @@ export interface CategoryMeta {
   defaultTitlePlaceholderEn: string;
 }
 
-export const SEVEN_TASK_CATEGORIES: CategoryMeta[] = [
+export const EIGHT_TASK_CATEGORIES: CategoryMeta[] = [
   {
     id: 'leftovers',
-    labelZh: '即時剩食',
-    labelEn: 'Food Sharing',
-    shortDescZh: '活動餐盒、惜食分享',
-    shortDescEn: 'Extra meals & campus sharing',
-    defaultTitlePlaceholderZh: '例：總圖門口多出 3 份便當免費自取',
-    defaultTitlePlaceholderEn: 'e.g. 3 extra bento boxes at Main Library',
+    labelZh: '資源共享',
+    labelEn: 'Resource Sharing',
+    shortDescZh: '剩食、物資免費分享',
+    shortDescEn: 'Meals, supplies & free sharing',
+    defaultTitlePlaceholderZh: '例：總圖門口多出 3 份便當 / 文具免費分享',
+    defaultTitlePlaceholderEn: 'e.g. 3 extra bento boxes / supplies at Main Library',
   },
   {
     id: 'emergency',
@@ -83,7 +84,18 @@ export const SEVEN_TASK_CATEGORIES: CategoryMeta[] = [
     defaultTitlePlaceholderZh: '例：徵統計學期末重點解惑 / 總圖伴讀',
     defaultTitlePlaceholderEn: 'e.g. Statistics tutoring / library study',
   },
+  {
+    id: 'other',
+    labelZh: '其他任務',
+    labelEn: 'Other Tasks',
+    shortDescZh: '問卷填答、校園雜項',
+    shortDescEn: 'Surveys, errands & other aid',
+    defaultTitlePlaceholderZh: '例：誠徵 5 分鐘問卷受試者 / 幫忙領包裹',
+    defaultTitlePlaceholderEn: 'e.g. 5-min research survey / parcel pickup',
+  },
 ];
+
+export const SEVEN_TASK_CATEGORIES = EIGHT_TASK_CATEGORIES;
 
 export function normalizeToPrimaryCategory(category: PostCategory): PrimaryTaskCategory {
   if (category === 'rental') return 'marketplace';
@@ -95,17 +107,18 @@ export function normalizeToPrimaryCategory(category: PostCategory): PrimaryTaskC
     category === 'marketplace' ||
     category === 'traffic' ||
     category === 'group_buy' ||
-    category === 'tutor'
+    category === 'tutor' ||
+    category === 'other'
   ) {
     return category;
   }
-  return 'marketplace';
+  return 'other';
 }
 
 export function getCategoryMeta(category: PostCategory): CategoryMeta {
   const normalized = normalizeToPrimaryCategory(category);
   return (
-    SEVEN_TASK_CATEGORIES.find((c) => c.id === normalized) || SEVEN_TASK_CATEGORIES[3]
+    EIGHT_TASK_CATEGORIES.find((c) => c.id === normalized) || EIGHT_TASK_CATEGORIES[7]
   );
 }
 

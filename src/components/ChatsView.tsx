@@ -4,11 +4,9 @@ import {
   OrderMessage,
   UserProfile,
   Language,
-  SexRestriction,
 } from '../types';
 import { I18N } from '../data/i18n';
 import { localizeChatMessageText } from '../utils/formatters';
-import { isFemaleDormLocationName, isMaleDormLocationName } from '../utils/lbs';
 import { useAutoTranslateText } from '../hooks/useAutoTranslate';
 import { ChevronLeft, ChevronRight, MessageSquare, UserCheck } from 'lucide-react';
 
@@ -21,6 +19,8 @@ interface ChatsViewProps {
   lastReadAtMap?: Record<string, number>;
   lang: Language;
 }
+
+type ChatInboxTab = 'claimed' | 'posted' | 'completed';
 
 function formatInboxTime(ms: number | undefined, lang: Language): string {
   if (!ms) return lang === 'zh' ? '剛剛' : 'Now';
@@ -43,48 +43,57 @@ function formatInboxTime(ms: number | undefined, lang: Language): string {
   });
 }
 
-function resolvePeerIdentity(
+function getOrderLatestTimestamp(
+  order: OrderItem,
+  localMessages?: OrderMessage[]
+): number {
+  const localLatest =
+    localMessages && localMessages.length > 0
+      ? localMessages[localMessages.length - 1]
+      : undefined;
+  return (
+    order.lastMessageAtMs ??
+    localLatest?.createdAtMs ??
+    order.updatedAtMs ??
+    order.createdAtMs ??
+    0
+  );
+}
+
+function getUnreadMessageCount(
   order: OrderItem,
   currentUserId: string,
-  lang: Language
-): { displayName: string; avatarInitial: string; isEmergency: boolean } {
-  const isCreator = order.creatorUid === currentUserId;
-  const effSex: SexRestriction =
-    order.sexRestriction ??
-    (order.isFemaleDormOnly || isFemaleDormLocationName(order.taskLocation)
-      ? 'female'
-      : isMaleDormLocationName(order.taskLocation)
-        ? 'male'
-        : 'none');
-  const isDormRestricted = effSex === 'female' || effSex === 'male';
-  const isNonAnonymousTask = !order.creatorAnonymous;
-  const bothRevealed = Boolean(
-    isDormRestricted ||
-      isNonAnonymousTask ||
-      (order.revealCreator === true && order.revealAccepter === true)
-  );
-  const peerNick = isCreator ? order.accepterName : order.creatorName;
-  const peerReal = isCreator ? order.accepterRealName : order.creatorRealName;
+  lastReadAtMs: number,
+  localMessages?: OrderMessage[]
+): number {
+  if (order.status === 'cancelled') return 0;
 
-  const displayName = bothRevealed
-    ? peerReal
-      ? `${peerNick}（${peerReal}）`
-      : peerNick
-    : lang === 'zh'
-      ? '匿名同學'
-      : 'Anonymous Peer';
+  if (localMessages && localMessages.length > 0) {
+    const count = localMessages.filter(
+      (m) =>
+        (m.createdAtMs ?? 0) > lastReadAtMs &&
+        m.senderUid !== currentUserId &&
+        Boolean(m.senderUid)
+    ).length;
+    if (count > 0) return count;
+  }
 
-  const avatarInitial = bothRevealed
-    ? peerNick.slice(0, 1)
-    : lang === 'zh'
-      ? '匿'
-      : '?';
+  const latestAtMs = getOrderLatestTimestamp(order, localMessages);
+  const latestSenderUid =
+    order.lastMessageSenderUid ||
+    (localMessages && localMessages.length > 0
+      ? localMessages[localMessages.length - 1]?.senderUid
+      : '') ||
+    '';
 
-  return {
-    displayName,
-    avatarInitial,
-    isEmergency: order.taskCategory === 'emergency',
-  };
+  if (
+    latestAtMs > lastReadAtMs &&
+    latestSenderUid &&
+    latestSenderUid !== currentUserId
+  ) {
+    return 1;
+  }
+  return 0;
 }
 
 const InboxMessageRow: React.FC<{
@@ -95,50 +104,44 @@ const InboxMessageRow: React.FC<{
   onSelect: (order: OrderItem) => void;
   lang: Language;
 }> = ({ order, currentUser, localMessages, lastReadAtMs, onSelect, lang }) => {
-  const { displayName, avatarInitial, isEmergency } = resolvePeerIdentity(
-    order,
-    currentUser.id,
-    lang
-  );
-
   const localLatest =
     localMessages && localMessages.length > 0
       ? localMessages[localMessages.length - 1]
       : undefined;
 
   const latestTextRaw = order.lastMessageText || localLatest?.text || '';
-  const latestSenderUid = order.lastMessageSenderUid || localLatest?.senderUid || '';
-  const latestAtMs =
-    order.lastMessageAtMs ??
-    localLatest?.createdAtMs ??
-    order.updatedAtMs ??
-    order.createdAtMs;
+  const latestAtMs = getOrderLatestTimestamp(order, localMessages);
 
   const isUnderReview = order.status === 'under_review';
   const isReporter = currentUser.id === (order.reportedByUid || order.disputedByUid);
+  const isEmergency = order.taskCategory === 'emergency';
 
   let fallbackPreview = '';
   if (isUnderReview) {
     fallbackPreview = isReporter
       ? lang === 'zh'
-        ? '🛡️ 舉報憑證已送出，等待管理員審核'
-        : '🛡️ Report submitted, awaiting admin review'
+        ? '舉報憑證已送出，等待管理員審核'
+        : 'Report submitted, awaiting admin review'
       : lang === 'zh'
-        ? '⏳ 系統正在進行交易安全確認...'
-        : '⏳ Transaction safety check in progress...';
+        ? '案件正在安全確認，暫時鎖定中'
+        : 'Safety check in progress; chat locked';
   } else if (latestTextRaw) {
     fallbackPreview = localizeChatMessageText(latestTextRaw, lang);
   } else if (order.status === 'pending_approval' || order.status === 'pending_confirm') {
     fallbackPreview =
-      lang === 'zh'
-        ? '已送出接單申請，等待對方確認'
-        : 'Application sent, awaiting confirmation';
+      order.creatorUid === currentUser.id
+        ? lang === 'zh'
+          ? '收到新的接單申請，待您審核確認'
+          : 'New application awaiting your approval'
+        : lang === 'zh'
+          ? '已送出接單申請，等待對方確認'
+          : 'Application sent, awaiting confirmation';
   } else if (order.status === 'completed') {
     fallbackPreview = lang === 'zh' ? '任務已完成並結案' : 'Order completed';
   } else if (order.status === 'cancelled') {
-    fallbackPreview = lang === 'zh' ? '此申請已取消' : 'Application cancelled';
+    fallbackPreview = lang === 'zh' ? '此訂單已取消' : 'Order cancelled';
   } else if (order.status === 'terminated_violation') {
-    fallbackPreview = lang === 'zh' ? '訂單已結束' : 'Order closed';
+    fallbackPreview = lang === 'zh' ? '訂單已終止' : 'Order terminated';
   } else {
     fallbackPreview = lang === 'zh' ? '點擊開啟對話' : 'Tap to open chat';
   }
@@ -146,37 +149,27 @@ const InboxMessageRow: React.FC<{
   const displayTaskTitle = useAutoTranslateText(order.taskTitle, lang, order.taskTitleEn);
   const displayPreview = useAutoTranslateText(fallbackPreview, lang);
 
-  const isUnread = Boolean(
-    latestAtMs &&
-      latestAtMs > lastReadAtMs &&
-      latestSenderUid &&
-      latestSenderUid !== currentUser.id &&
-      order.status !== 'cancelled'
+  const unreadCount = getUnreadMessageCount(
+    order,
+    currentUser.id,
+    lastReadAtMs,
+    localMessages
   );
+  const isUnread = unreadCount > 0;
 
   return (
     <button
       type="button"
       onClick={() => onSelect(order)}
-      className="w-full min-h-[68px] px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
+      className="w-full min-h-[68px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
     >
-      <div
-        className={`w-11 h-11 rounded-full flex items-center justify-center font-semibold text-sm shrink-0 border ${
-          isEmergency
-            ? 'bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-300'
-            : 'bg-stone-100 border-slate-200/80 text-slate-700 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-100'
-        }`}
-      >
-        {avatarInitial}
-      </div>
-
       <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex items-baseline gap-1.5 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {isEmergency && (
+            <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
+          )}
           <span className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
-            {displayName}
-          </span>
-          <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            · {displayTaskTitle}
+            {displayTaskTitle}
           </span>
         </div>
 
@@ -195,13 +188,15 @@ const InboxMessageRow: React.FC<{
         <span className="text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums">
           {formatInboxTime(latestAtMs, lang)}
         </span>
-        {isUnread ? (
+        {unreadCount > 0 ? (
           <span
-            className="w-2.5 h-2.5 rounded-full bg-rose-500"
-            aria-label={lang === 'zh' ? '未讀訊息' : 'Unread'}
-          />
+            className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-mono font-bold flex items-center justify-center tabular-nums"
+            aria-label={lang === 'zh' ? `${unreadCount} 則未讀訊息` : `${unreadCount} unread`}
+          >
+            {unreadCount > 99 ? '99+' : unreadCount}
+          </span>
         ) : (
-          <span className="w-2.5 h-2.5" aria-hidden="true" />
+          <span className="h-5" aria-hidden="true" />
         )}
       </div>
     </button>
@@ -210,46 +205,31 @@ const InboxMessageRow: React.FC<{
 
 const PendingApplicationRow: React.FC<{
   order: OrderItem;
-  currentUser: UserProfile;
   onReview: (order: OrderItem) => void;
   lang: Language;
-}> = ({ order, currentUser, onReview, lang }) => {
-  const { displayName, avatarInitial, isEmergency } = resolvePeerIdentity(
-    order,
-    currentUser.id,
-    lang
-  );
+}> = ({ order, onReview, lang }) => {
   const displayTaskTitle = useAutoTranslateText(order.taskTitle, lang, order.taskTitleEn);
+  const isEmergency = order.taskCategory === 'emergency';
 
   return (
     <button
       type="button"
       onClick={() => onReview(order)}
-      className="w-full min-h-[68px] px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
+      className="w-full min-h-[64px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
     >
-      <div
-        className={`w-11 h-11 rounded-full flex items-center justify-center font-semibold text-sm shrink-0 border ${
-          isEmergency
-            ? 'bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-300'
-            : 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-300'
-        }`}
-      >
-        {avatarInitial}
-      </div>
-
       <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex items-baseline gap-1.5 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {isEmergency && (
+            <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
+          )}
           <span className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
-            {displayName}
-          </span>
-          <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            · {displayTaskTitle}
+            {displayTaskTitle}
           </span>
         </div>
         <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium truncate">
           {lang === 'zh'
-            ? '點擊查看對方檔案與評價並審核接單'
-            : 'Tap to inspect profile & reviews'}
+            ? '點擊查看申請者檔案與評價並審核'
+            : 'Tap to inspect applicant profile & reviews'}
         </p>
       </div>
 
@@ -273,11 +253,21 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
   lang,
 }) => {
   const t = I18N[lang];
+  const [activeTab, setActiveTab] = useState<ChatInboxTab>('claimed');
   const [showPendingList, setShowPendingList] = useState<boolean>(false);
 
   const userOrders = orders.filter(
     (o) => o.creatorUid === currentUser.id || o.accepterUid === currentUser.id
   );
+
+  const isTerminalStatus = (status: OrderItem['status']) =>
+    status === 'completed' ||
+    status === 'cancelled' ||
+    status === 'terminated_violation';
+
+  const sortByRecent = (a: OrderItem, b: OrderItem) =>
+    getOrderLatestTimestamp(b, localOrderMessagesMap?.[b.id]) -
+    getOrderLatestTimestamp(a, localOrderMessagesMap?.[a.id]);
 
   // Incoming pending applications awaiting creator's review
   const creatorPendingOrders = userOrders
@@ -288,58 +278,58 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
     )
     .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
 
-  const pendingIds = new Set(creatorPendingOrders.map((o) => o.id));
+  const claimedActiveOrders = userOrders
+    .filter((o) => o.accepterUid === currentUser.id && !isTerminalStatus(o.status))
+    .sort(sortByRecent);
 
-  // Pure inbox threads (sorted strictly by most recent activity / message)
-  const inboxOrders = userOrders
-    .filter((o) => !pendingIds.has(o.id))
-    .sort((a, b) => {
-      const aLocal = localOrderMessagesMap?.[a.id];
-      const bLocal = localOrderMessagesMap?.[b.id];
-      const aTime =
-        a.lastMessageAtMs ??
-        aLocal?.[aLocal.length - 1]?.createdAtMs ??
-        a.updatedAtMs ??
-        a.createdAtMs ??
-        0;
-      const bTime =
-        b.lastMessageAtMs ??
-        bLocal?.[bLocal.length - 1]?.createdAtMs ??
-        b.updatedAtMs ??
-        b.createdAtMs ??
-        0;
-      return bTime - aTime;
-    });
+  const postedActiveOrders = userOrders
+    .filter((o) => o.creatorUid === currentUser.id && !isTerminalStatus(o.status))
+    .sort(sortByRecent);
+
+  const completedOrders = userOrders
+    .filter((o) => isTerminalStatus(o.status))
+    .sort(sortByRecent);
+
+  // Unread indicator dots for tabs
+  const hasUnreadInList = (list: OrderItem[]) =>
+    list.some(
+      (o) =>
+        getUnreadMessageCount(
+          o,
+          currentUser.id,
+          lastReadAtMap?.[o.id] ?? 0,
+          localOrderMessagesMap?.[o.id]
+        ) > 0
+    );
+
+  const claimedHasUnread = hasUnreadInList(claimedActiveOrders);
+  const postedHasUnread =
+    creatorPendingOrders.length > 0 || hasUnreadInList(postedActiveOrders);
+  const completedHasUnread = hasUnreadInList(completedOrders);
 
   // Sub-View: Dedicated Pending Applications List
   if (showPendingList && creatorPendingOrders.length > 0) {
     return (
-      <div className="space-y-4 pb-24">
-        <div className="flex items-center justify-between gap-2">
+      <div className="space-y-3 pb-24">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setShowPendingList(false)}
-            className="min-h-[44px] px-2 -ml-2 inline-flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+            aria-label={lang === 'zh' ? '返回' : 'Back'}
+            className="min-h-[44px] min-w-[44px] -ml-2 inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
           >
-            <ChevronLeft className="w-4 h-4" />
-            <span>{lang === 'zh' ? '返回聊天列表' : 'Back to Messages'}</span>
+            <ChevronLeft className="w-5 h-5" />
           </button>
-          <span className="text-xs font-mono text-slate-400 dark:text-slate-500 tabular-nums">
-            {creatorPendingOrders.length}{' '}
-            {lang === 'zh' ? '件待審核' : 'pending'}
-          </span>
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-50 truncate">
+            {lang === 'zh' ? '待確認的接單申請' : 'Pending Applications'}
+          </h2>
         </div>
-
-        <h2 className="text-base font-bold text-slate-900 dark:text-slate-50 px-0.5">
-          {lang === 'zh' ? '待確認的接單申請' : 'Pending Applications'}
-        </h2>
 
         <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden shadow-2xs">
           {creatorPendingOrders.map((order) => (
             <PendingApplicationRow
               key={order.id}
               order={order}
-              currentUser={currentUser}
               onReview={(ord) => {
                 if (onOpenPeerProfile) {
                   onOpenPeerProfile(ord);
@@ -355,21 +345,59 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
     );
   }
 
+  const displayedOrders =
+    activeTab === 'claimed'
+      ? claimedActiveOrders
+      : activeTab === 'posted'
+        ? postedActiveOrders
+        : completedOrders;
+
   return (
-    <div className="space-y-4 pb-24">
-      <div className="flex items-baseline justify-between gap-2 px-0.5">
-        <h2 className="text-base font-bold text-slate-900 dark:text-slate-50 tracking-tight">
-          {lang === 'zh' ? '聊天' : 'Messages'}
-        </h2>
-        {inboxOrders.length > 0 && (
-          <span className="text-xs text-slate-400 dark:text-slate-500 font-mono tabular-nums">
-            {inboxOrders.length}
-          </span>
-        )}
+    <div className="space-y-3.5 pb-24">
+      {/* 100%-Width 3-Tab Segmented Bar: 我接單 / 我發佈 / 已完成 */}
+      <div className="w-full grid grid-cols-3 gap-1 p-1 bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700 rounded-2xl">
+        {(
+          [
+            {
+              id: 'claimed' as const,
+              label: lang === 'zh' ? '我接單' : 'Claimed',
+              dot: claimedHasUnread,
+            },
+            {
+              id: 'posted' as const,
+              label: lang === 'zh' ? '我發佈' : 'Posted',
+              dot: postedHasUnread,
+            },
+            {
+              id: 'completed' as const,
+              label: lang === 'zh' ? '已完成' : 'Completed',
+              dot: completedHasUnread,
+            },
+          ] as const
+        ).map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-[38px] px-2 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                active
+                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-2xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {tab.dot && (
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* Minimalist Pending Applications Banner */}
-      {creatorPendingOrders.length > 0 && (
+      {activeTab === 'posted' && creatorPendingOrders.length > 0 && (
         <button
           type="button"
           onClick={() => setShowPendingList(true)}
@@ -381,34 +409,42 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
             </div>
             <span className="text-xs font-semibold text-slate-900 dark:text-slate-50 truncate">
               {lang === 'zh'
-                ? `待確認的接單申請 (${creatorPendingOrders.length})`
-                : `Pending Applications (${creatorPendingOrders.length})`}
+                ? '待確認的接單申請'
+                : 'Pending Applications'}
             </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="w-2 h-2 rounded-full bg-rose-500" />
+            <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-mono font-bold flex items-center justify-center tabular-nums">
+              {creatorPendingOrders.length}
+            </span>
             <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500" />
           </div>
         </button>
       )}
 
-      {/* Clean iMessage-style Inbox List */}
-      {inboxOrders.length === 0 ? (
+      {/* Clean Minimalist Inbox List (Task Title + Preview + Unread Red Count) */}
+      {displayedOrders.length === 0 ? (
         <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-12 text-center space-y-3">
           <div className="w-11 h-11 bg-stone-100 dark:bg-slate-700 text-slate-400 dark:text-slate-400 rounded-full flex items-center justify-center mx-auto">
             <MessageSquare className="w-5 h-5" strokeWidth={1.7} />
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
-            {creatorPendingOrders.length > 0
+            {activeTab === 'claimed'
               ? lang === 'zh'
-                ? '點擊上方提示即可審核接單申請並開啟對話。'
-                : 'Tap the banner above to review pending applications.'
-              : t.noActiveChats}
+                ? '目前沒有接單中的對話。'
+                : 'No active claimed chats.'
+              : activeTab === 'posted'
+                ? lang === 'zh'
+                  ? '目前沒有發佈任務的進行中對話。'
+                  : 'No active posted task chats.'
+                : lang === 'zh'
+                  ? '尚無已完成的歷史對話。'
+                  : t.noActiveChats}
           </p>
         </div>
       ) : (
         <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden shadow-2xs">
-          {inboxOrders.map((order) => (
+          {displayedOrders.map((order) => (
             <InboxMessageRow
               key={order.id}
               order={order}

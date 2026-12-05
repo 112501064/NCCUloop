@@ -23,6 +23,7 @@
         "zone": { "type": "string", "enum": ["downhill", "uphill", "dorms", "off_campus"] },
         "canTutorSubjects": { "type": "array" },
         "subscribedTags": { "type": "array" },
+        "boundPaymentGateways": { "type": "array" },
         "trustScore": { "type": "number" },
         "helpCount": { "type": "number" },
         "completedTasks": { "type": "number" },
@@ -68,7 +69,8 @@
         "titleEn": { "type": "string", "maxLength": 160 },
         "description": { "type": "string", "maxLength": 2000 },
         "descriptionEn": { "type": "string", "maxLength": 2000 },
-        "category": { "type": "string", "enum": ["leftovers", "emergency", "lost_found", "traffic", "marketplace", "rental", "tutor", "skill", "group_buy"] },
+        "category": { "type": "string", "enum": ["leftovers", "emergency", "lost_found", "traffic", "marketplace", "rental", "tutor", "skill", "group_buy", "other"] },
+        "tutorThreshold": { "type": "string", "maxLength": 200 },
         "location": { "type": "string", "maxLength": 100 },
         "locationZone": { "type": "string", "enum": ["downhill", "uphill", "dorms", "off_campus"] },
         "locationLat": { "type": "number" },
@@ -106,7 +108,7 @@
       "type": "object",
       "properties": {
         "taskId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "taskCategory": { "type": "string", "enum": ["leftovers", "emergency", "lost_found", "traffic", "marketplace", "rental", "tutor", "skill", "group_buy"] },
+        "taskCategory": { "type": "string", "enum": ["leftovers", "emergency", "lost_found", "traffic", "marketplace", "rental", "tutor", "skill", "group_buy", "other"] },
         "taskTitle": { "type": "string", "maxLength": 160 },
         "taskLocation": { "type": "string", "maxLength": 100 },
         "taskPrice": { "type": "number" },
@@ -157,6 +159,7 @@
       "type": "object",
       "properties": {
         "text": { "type": "string", "maxLength": 1000 },
+        "imageUrl": { "type": "string", "maxLength": 240000 },
         "senderUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "senderName": { "type": "string", "maxLength": 64 },
         "createdAt": { "type": "string", "format": "date-time" }
@@ -171,7 +174,7 @@
         "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "taskId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "taskTitle": { "type": "string", "maxLength": 160 },
-        "taskCategory": { "type": "string", "enum": ["leftovers", "emergency", "lost_found", "traffic", "marketplace", "rental", "tutor", "skill", "group_buy"] },
+        "taskCategory": { "type": "string", "enum": ["leftovers", "emergency", "lost_found", "traffic", "marketplace", "rental", "tutor", "skill", "group_buy", "other"] },
         "paymentDirection": { "type": "string", "enum": ["creator_pays", "accepter_pays", "free"] },
         "reviewerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "reviewerName": { "type": "string", "maxLength": 64 },

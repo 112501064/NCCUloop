@@ -69,13 +69,23 @@ import { ReportDisputeModal } from './components/ReportDisputeModal';
 import { AdminReviewModal } from './components/AdminReviewModal';
 import { NotificationsModal } from './components/NotificationsModal';
 import { FeedbackSupportModal } from './components/FeedbackSupportModal';
+import { PersonalCalendarModal } from './components/PersonalCalendarModal';
 import { OnboardingGate } from './components/OnboardingGate';
 import { FeatureOnboardingModal } from './components/FeatureOnboardingModal';
 import { PwaInstallGuideModal } from './components/PwaInstallGuideModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ContextualFeatureTip } from './components/ContextualFeatureTip';
 import { SplashScreen, SPLASH_SESSION_KEY } from './components/SplashScreen';
-import { CheckCircle2, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  Trash2,
+  AlertTriangle,
+  Loader2,
+  X,
+  Star,
+  ShieldCheck,
+  GraduationCap,
+} from 'lucide-react';
 
 const STORAGE_KEYS = {
   ONBOARDED: 'nccu_loop_onboarded_v1',
@@ -89,6 +99,7 @@ const STORAGE_KEYS = {
   FEEDBACKS: 'nccu_loop_feedbacks_v1',
   CHAT_READ: 'nccu_loop_chat_read_v1',
   SEEN_TIPS: 'nccu_loop_seen_tips_v1',
+  SEEN_NOTIFS: 'nccu_loop_seen_notifs_v1',
   THEME: 'nccu_loop_theme_v1',
   LANG: 'nccu_loop_lang_v1',
 };
@@ -209,6 +220,7 @@ function mapTaskDocToPostItem(
     isFemaleDormOnly,
     sexRestriction,
     category: (d.category as PostCategory) || 'marketplace',
+    tutorThreshold: d.tutorThreshold ? String(d.tutorThreshold) : undefined,
     title: String(d.title || '無標題任務'),
     titleEn: d.titleEn ? String(d.titleEn) : undefined,
     description: String(d.description || ''),
@@ -520,6 +532,9 @@ export default function App() {
   const [seenTipsByUid, setSeenTipsByUid] = useState<Record<string, SeenTipsMap>>(() =>
     readStorage<Record<string, SeenTipsMap>>(STORAGE_KEYS.SEEN_TIPS, {})
   );
+  const [seenNotifsByUid, setSeenNotifsByUid] = useState<Record<string, string[]>>(() =>
+    readStorage<Record<string, string[]>>(STORAGE_KEYS.SEEN_NOTIFS, {})
+  );
 
   // Live Firestore synced state
   const [firestorePosts, setFirestorePosts] = useState<PostItem[]>([]);
@@ -580,7 +595,7 @@ export default function App() {
       ),
     [isFirebaseVerified, firestoreAdminFeedbacks, localFeedbacks]
   );
-  const notifications = useMemo(
+  const rawNotifications = useMemo(
     () =>
       (isFirebaseVerified
         ? firestoreNotifications
@@ -588,6 +603,158 @@ export default function App() {
       ).sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)),
     [isFirebaseVerified, firestoreNotifications, localNotifications, currentUser.id]
   );
+
+  const seenDerivedNotifIds = useMemo(
+    () => new Set(seenNotifsByUid[currentUser.id] || []),
+    [seenNotifsByUid, currentUser.id]
+  );
+
+  const notifications = useMemo<NotificationItem[]>(() => {
+    const items: NotificationItem[] = rawNotifications.map((n) => ({
+      ...n,
+      categoryTab: n.categoryTab || 'system',
+    }));
+
+    orders.forEach((o) => {
+      const ts = o.updatedAtMs ?? o.createdAtMs ?? Date.now();
+      if (o.accepterUid === currentUser.id) {
+        const sentId = `drv_ord_sent_${o.id}_${o.status}`;
+        const sentTitle =
+          o.status === 'pending_approval' || o.status === 'pending_confirm'
+            ? lang === 'zh'
+              ? `已送出申請：${o.taskTitle}`
+              : `Applied: ${o.taskTitle}`
+            : o.status === 'in_progress'
+              ? lang === 'zh'
+                ? `接單進行中：${o.taskTitle}`
+                : `Active Order: ${o.taskTitle}`
+              : o.status === 'completed'
+                ? lang === 'zh'
+                  ? `已完成接單：${o.taskTitle}`
+                  : `Completed: ${o.taskTitle}`
+                : o.status === 'under_review'
+                  ? lang === 'zh'
+                    ? `案件審核中：${o.taskTitle}`
+                    : `Under Review: ${o.taskTitle}`
+                  : lang === 'zh'
+                    ? `已取消接單：${o.taskTitle}`
+                    : `Cancelled: ${o.taskTitle}`;
+        items.push({
+          id: sentId,
+          recipientUid: currentUser.id,
+          type: 'system',
+          categoryTab: 'sent',
+          title: sentTitle,
+          message:
+            lang === 'zh'
+              ? `地點：${o.taskLocation} · 金額：${o.taskPrice === 0 ? '免費互助' : `NT$ ${o.taskPrice}`}`
+              : `Location: ${o.taskLocationEn || o.taskLocation} · ${o.taskPrice === 0 ? 'Free Aid' : `NT$ ${o.taskPrice}`}`,
+          orderId: o.id,
+          taskId: o.taskId,
+          read: seenDerivedNotifIds.has(sentId) || o.status === 'completed' || o.status === 'cancelled',
+          createdAtMs: ts,
+        });
+
+        if (o.status === 'in_progress' || o.status === 'completed') {
+          const recAccId = `drv_ord_acc_rec_${o.id}_${o.status}`;
+          items.push({
+            id: recAccId,
+            recipientUid: currentUser.id,
+            type: 'report_resolved',
+            categoryTab: 'received',
+            title:
+              o.status === 'in_progress'
+                ? lang === 'zh'
+                  ? `申請已獲確認：${o.taskTitle}`
+                  : `Application Approved: ${o.taskTitle}`
+                : lang === 'zh'
+                  ? `訂單已結案：${o.taskTitle}`
+                  : `Order Completed: ${o.taskTitle}`,
+            message:
+              lang === 'zh'
+                ? `發佈者已確認你的接單申請，可於聊天室聯繫安排面交。`
+                : `The creator confirmed your order. Open chat to coordinate.`,
+            orderId: o.id,
+            taskId: o.taskId,
+            read: seenDerivedNotifIds.has(recAccId) || o.status === 'completed',
+            createdAtMs: ts,
+          });
+        }
+      } else if (o.creatorUid === currentUser.id) {
+        const recId = `drv_ord_rec_${o.id}_${o.status}`;
+        const recTitle =
+          o.status === 'pending_approval' || o.status === 'pending_confirm'
+            ? lang === 'zh'
+              ? `收到新接單申請：${o.taskTitle}`
+              : `New Application: ${o.taskTitle}`
+            : o.status === 'in_progress'
+              ? lang === 'zh'
+                ? `接單進行中：${o.taskTitle}`
+                : `In Progress: ${o.taskTitle}`
+              : o.status === 'completed'
+                ? lang === 'zh'
+                  ? `發佈任務已完成：${o.taskTitle}`
+                  : `Task Completed: ${o.taskTitle}`
+                : o.status === 'under_review'
+                  ? lang === 'zh'
+                    ? `案件審核中：${o.taskTitle}`
+                    : `Under Review: ${o.taskTitle}`
+                  : lang === 'zh'
+                    ? `接單已取消：${o.taskTitle}`
+                    : `Order Cancelled: ${o.taskTitle}`;
+        items.push({
+          id: recId,
+          recipientUid: currentUser.id,
+          type: 'system',
+          categoryTab: 'received',
+          title: recTitle,
+          message:
+            o.status === 'pending_approval' || o.status === 'pending_confirm'
+              ? lang === 'zh'
+                ? `有同學申請接下您的任務「${o.taskTitle}」，請前往查看對方檔案與評價後確認。`
+                : `A student applied for "${o.taskTitle}". Review their profile to confirm.`
+              : lang === 'zh'
+                ? `地點：${o.taskLocation} · 金額：${o.taskPrice === 0 ? '免費互助' : `NT$ ${o.taskPrice}`}`
+                : `Location: ${o.taskLocationEn || o.taskLocation} · ${o.taskPrice === 0 ? 'Free Aid' : `NT$ ${o.taskPrice}`}`,
+          orderId: o.id,
+          taskId: o.taskId,
+          read: seenDerivedNotifIds.has(recId) || o.status === 'completed' || o.status === 'cancelled',
+          createdAtMs: ts,
+        });
+      }
+    });
+
+    myFeedbacks.forEach((fb) => {
+      const sentFbId = `drv_fb_sent_${fb.id}`;
+      items.push({
+        id: sentFbId,
+        recipientUid: currentUser.id,
+        type: 'system',
+        categoryTab: 'sent',
+        title: lang === 'zh' ? '已送出意見回饋' : 'Feedback Submitted',
+        message: fb.content,
+        read: seenDerivedNotifIds.has(sentFbId) || fb.status === 'resolved',
+        createdAtMs: fb.createdAtMs ?? fb.updatedAtMs ?? Date.now(),
+      });
+
+      if (fb.adminReply) {
+        const recFbId = `drv_fb_rec_${fb.id}_${fb.reviewedAtMs ?? 0}`;
+        items.push({
+          id: recFbId,
+          recipientUid: currentUser.id,
+          type: 'report_resolved',
+          categoryTab: 'received',
+          title: lang === 'zh' ? '收到管理員回覆' : 'Admin Reply Received',
+          message: fb.adminReply,
+          read: seenDerivedNotifIds.has(recFbId),
+          createdAtMs: fb.reviewedAtMs ?? fb.updatedAtMs ?? fb.createdAtMs ?? Date.now(),
+        });
+      }
+    });
+
+    return items.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+  }, [rawNotifications, orders, myFeedbacks, currentUser.id, seenDerivedNotifIds, lang]);
+
   const unreadNotificationsCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
     [notifications]
@@ -615,12 +782,13 @@ export default function App() {
     return set;
   }, [orders, currentUser.id]);
 
-  // Bottom Navigation tabs: 'tasks' | 'locations' | 'post' | 'chats' | 'profile'
+  // Bottom Navigation tabs: 'tasks' | 'locations' | 'post' | 'chats' | 'profile' | 'admin'
   const [currentNavTab, setCurrentNavTab] = useState<AppNavTab>('tasks');
   const [currentZone, setCurrentZone] = useState<CampusZone>('downhill');
 
   // Modals state
   const [selectedDetailPostId, setSelectedDetailPostId] = useState<string | null>(null);
+  const [viewingCreatorPost, setViewingCreatorPost] = useState<PostItem | null>(null);
   const [activeChatOrderId, setActiveChatOrderId] = useState<string | null>(null);
   const [reviewModalOrderId, setReviewModalOrderId] = useState<string | null>(null);
   const [activeDisputeTarget, setActiveDisputeTarget] = useState<{
@@ -631,9 +799,9 @@ export default function App() {
   const [editingPost, setEditingPost] = useState<PostItem | null>(null);
   const [pendingDeletePost, setPendingDeletePost] = useState<PostItem | null>(null);
   const [isTranscriptModalOpen, setIsTranscriptModalOpen] = useState<boolean>(false);
-  const [isAdminModalOpen, setIsAdminModalOpen] = useState<boolean>(false);
   const [isNotificationsModalOpen, setIsNotificationsModalOpen] = useState<boolean>(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState<boolean>(false);
+  const [isCalendarModalOpen, setIsCalendarModalOpen] = useState<boolean>(false);
   const [showFeatureTour, setShowFeatureTour] = useState<boolean>(false);
   const [showPwaGuide, setShowPwaGuide] = useState<boolean>(false);
   const [showSplash, setShowSplash] = useState<boolean>(() => {
@@ -732,6 +900,9 @@ export default function App() {
         subscribedTags: Array.isArray(u.subscribedTags)
           ? u.subscribedTags.map(String)
           : prev.subscribedTags,
+        boundPaymentGateways: Array.isArray(u.boundPaymentGateways)
+          ? u.boundPaymentGateways.map(String)
+          : prev.boundPaymentGateways,
         trustScore: typeof u.trustScore === 'number' ? u.trustScore : 90,
         helpCount:
           typeof u.helpCount === 'number'
@@ -1560,6 +1731,14 @@ export default function App() {
     }
   }, [seenTipsByUid]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.SEEN_NOTIFS, JSON.stringify(seenNotifsByUid));
+    } catch {
+      // ignore
+    }
+  }, [seenNotifsByUid]);
+
   const currentSeenTips = useMemo(
     () => mergeSeenTips(seenTipsByUid[currentUser.id], currentUser.seenTips),
     [seenTipsByUid, currentUser.id, currentUser.seenTips]
@@ -1595,6 +1774,42 @@ export default function App() {
         handleFirestoreError(error, OperationType.UPDATE, `users/${firebaseUser.uid}`);
       });
     }
+  };
+
+  // #41 Reset contextual feature tips & launch 3-page Feature Onboarding Tour
+  const handleResetOnboardingExperience = () => {
+    setSeenTipsByUid((prev) => {
+      const nextMap = {
+        ...prev,
+        [currentUser.id]: { ...DEFAULT_SEEN_TIPS },
+      };
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.SEEN_TIPS, JSON.stringify(nextMap));
+      } catch {
+        // ignore
+      }
+      return nextMap;
+    });
+    setCurrentUser((prev) => ({
+      ...prev,
+      seenTips: { ...DEFAULT_SEEN_TIPS },
+    }));
+    if (isFirebaseVerified && firebaseUser) {
+      updateDoc(doc(db, 'users', firebaseUser.uid), {
+        seenTips: { ...DEFAULT_SEEN_TIPS },
+        updatedAt: serverTimestamp(),
+      }).catch((error) => {
+        handleFirestoreError(error, OperationType.UPDATE, `users/${firebaseUser.uid}`);
+      });
+    }
+    setCurrentNavTab('tasks');
+    setShowPwaGuide(false);
+    setShowFeatureTour(true);
+    showToast(
+      lang === 'zh'
+        ? '🎓 已開啟新手體驗模式，為您重新導覽核心功能與頁面提示！'
+        : '🎓 Onboarding tour & contextual tips reset!'
+    );
   };
 
   const handleMarkOrderRead = (orderId: string, timestampMs?: number) => {
@@ -1668,6 +1883,7 @@ export default function App() {
           zone: profile.zone || 'downhill',
           canTutorSubjects: (profile.canTutorSubjects || []).slice(0, 30),
           subscribedTags: (profile.subscribedTags || []).slice(0, 30),
+          boundPaymentGateways: (profile.boundPaymentGateways || ['cash_meetup']).slice(0, 20),
           updatedAt: serverTimestamp(),
         });
         setUserDocExists(true);
@@ -1697,6 +1913,7 @@ export default function App() {
           zone: profile.zone || 'downhill',
           canTutorSubjects: (profile.canTutorSubjects || []).slice(0, 30),
           subscribedTags: (profile.subscribedTags || []).slice(0, 30),
+          boundPaymentGateways: (profile.boundPaymentGateways || ['cash_meetup']).slice(0, 20),
           trustScore: 90,
           helpCount: 0,
           completedTasks: 0,
@@ -1735,8 +1952,8 @@ export default function App() {
       newPostData.paymentDirection,
       newPostData.payerRole
     );
-    const qty = Math.max(1, Math.min(20, newPostData.remainingQuota ?? 1));
-    const totalQty = Math.max(qty, Math.min(20, newPostData.totalQuota ?? qty));
+    const qty = Math.max(1, Math.min(999, newPostData.remainingQuota ?? 1));
+    const totalQty = Math.max(qty, Math.min(999, newPostData.totalQuota ?? qty));
 
     const sexRestriction: SexRestriction =
       newPostData.sexRestriction ??
@@ -1750,6 +1967,7 @@ export default function App() {
     const isAnonymous = isSexRestricted ? false : Boolean(newPostData.isCreatorAnonymous);
     const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
     const myReal = (currentUser.realName || myNick).slice(0, 64);
+    const cleanThreshold = newPostData.tutorThreshold?.trim().slice(0, 200);
 
     if (isFirebaseVerified && firebaseUser) {
       const payload: Record<string, unknown> = {
@@ -1783,6 +2001,9 @@ export default function App() {
         updatedAt: serverTimestamp(),
       };
 
+      if (cleanThreshold) {
+        payload.tutorThreshold = cleanThreshold;
+      }
       if (isSexRestricted || !isAnonymous) {
         payload.creatorRealName = myReal;
       }
@@ -1823,6 +2044,7 @@ export default function App() {
       sexRestriction,
       category: newPostData.category || 'marketplace',
       subcategory: newPostData.subcategory,
+      tutorThreshold: cleanThreshold || undefined,
       title,
       titleEn: newPostData.titleEn || title,
       description,
@@ -1970,6 +2192,9 @@ export default function App() {
         expireAt: expireAtMs,
         updatedAt: serverTimestamp(),
       };
+      if (updates.tutorThreshold !== undefined && updates.tutorThreshold.trim()) {
+        patch.tutorThreshold = updates.tutorThreshold.trim().slice(0, 200);
+      }
       if (isSexRestricted || !isAnonymous) {
         patch.creatorRealName = myReal;
       }
@@ -2144,37 +2369,24 @@ export default function App() {
 
     if (isFirebaseVerified && firebaseUser) {
       try {
-        // 1. Atomically decrement remainingQuantity on parent task; close ONLY when reaching 0
-        await runTransaction(db, async (tx) => {
-          const taskRef = doc(db, 'tasks', post.id);
-          const taskSnap = await tx.get(taskRef);
-          if (!taskSnap.exists()) {
-            throw new Error('TASK_NOT_FOUND');
-          }
-          const d = taskSnap.data();
-          if (d.status !== 'open') {
-            throw new Error('TASK_NOT_OPEN');
-          }
-          const liveRemaining =
-            typeof d.remainingQuantity === 'number'
-              ? d.remainingQuantity
-              : typeof d.quantity === 'number'
-                ? d.quantity
-                : 1;
-          if (liveRemaining <= 0) {
-            throw new Error('SOLD_OUT');
-          }
-          const nextRemaining = Math.max(0, liveRemaining - 1);
-          const taskUpdate: Record<string, unknown> = {
-            quantity: nextRemaining,
-            remainingQuantity: nextRemaining,
-            updatedAt: serverTimestamp(),
-          };
-          if (nextRemaining === 0) {
-            taskUpdate.status = 'closed';
-          }
-          tx.update(taskRef, taskUpdate);
-        });
+        // #22 Pending Approval Quota Rule: verify task is open & has remaining spots WITHOUT deducting yet
+        const taskSnap = await getDoc(doc(db, 'tasks', post.id));
+        if (!taskSnap.exists()) {
+          throw new Error('TASK_NOT_FOUND');
+        }
+        const td = taskSnap.data();
+        if (td.status !== 'open') {
+          throw new Error('TASK_NOT_OPEN');
+        }
+        const liveRemaining =
+          typeof td.remainingQuantity === 'number'
+            ? td.remainingQuantity
+            : typeof td.quantity === 'number'
+              ? td.quantity
+              : 1;
+        if (liveRemaining <= 0) {
+          throw new Error('SOLD_OUT');
+        }
 
         const isNonAnonTask = !post.isCreatorAnonymous;
         const initialRevealed = isSexRestricted || isNonAnonTask;
@@ -2186,7 +2398,7 @@ export default function App() {
 
         const initialNoticeAtMs = Date.now();
 
-        // 2. Create independent child Order in `pending_approval`
+        // Create independent child Order in `pending_approval`
         const orderPayload: Record<string, unknown> = {
           taskId: post.id,
           taskCategory: post.category,
@@ -2231,7 +2443,7 @@ export default function App() {
 
         const orderRef = await addDoc(collection(db, 'orders'), orderPayload);
 
-        // 3. Initial claim message
+        // Initial claim message
         await addDoc(collection(db, 'orders', orderRef.id, 'messages'), {
           text: initialNoticeText,
           senderUid: firebaseUser.uid,
@@ -2306,20 +2518,7 @@ export default function App() {
       }
     }
 
-    // Dev demo fallback
-    const nextQuota = Math.max(0, currentRemaining - 1);
-    setLocalPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? {
-              ...p,
-              remainingQuota: nextQuota,
-              status: nextQuota === 0 ? 'closed' : 'open',
-            }
-          : p
-      )
-    );
-
+    // Dev demo fallback (#22: do NOT deduct quota until creator approves)
     const isNonAnonTask = !post.isCreatorAnonymous;
     const initialRevealed = isSexRestricted || isNonAnonTask;
     const initialNoticeText = isSexRestricted
@@ -2400,10 +2599,11 @@ export default function App() {
     };
   };
 
-  // Creator declines applicant -> cancel order + restore +1 spot & reopen task
+  // Creator declines applicant -> cancel order; only restore +1 spot if order was previously approved (in_progress)
   const handleDeclineOrder = async (order: OrderItem) => {
     if (order.creatorUid !== currentUser.id) return;
-    const declineText = '［系統通知］發布者已婉拒此申請，任務名額已重新釋出。';
+    const declineText = '［系統通知］發布者已婉拒此申請，任務仍維持開放狀態。';
+    const wasApprovedSpotDeducted = order.status === 'in_progress';
     const nowMs = Date.now();
 
     if (isFirebaseVerified && firebaseUser) {
@@ -2423,27 +2623,29 @@ export default function App() {
           updatedAt: serverTimestamp(),
         });
 
-        await runTransaction(db, async (tx) => {
-          const taskRef = doc(db, 'tasks', order.taskId);
-          const taskSnap = await tx.get(taskRef);
-          if (!taskSnap.exists()) return;
-          const d = taskSnap.data();
-          if (d.status === 'completed' || d.status === 'cancelled') return;
-          const maxQuota = typeof d.totalQuota === 'number' ? d.totalQuota : 20;
-          const curQty =
-            typeof d.remainingQuantity === 'number'
-              ? d.remainingQuantity
-              : typeof d.quantity === 'number'
-                ? d.quantity
-                : 0;
-          const nextQty = Math.min(maxQuota, curQty + 1);
-          tx.update(taskRef, {
-            quantity: nextQty,
-            remainingQuantity: nextQty,
-            status: d.status === 'closed' ? 'open' : d.status,
-            updatedAt: serverTimestamp(),
+        if (wasApprovedSpotDeducted) {
+          await runTransaction(db, async (tx) => {
+            const taskRef = doc(db, 'tasks', order.taskId);
+            const taskSnap = await tx.get(taskRef);
+            if (!taskSnap.exists()) return;
+            const d = taskSnap.data();
+            if (d.status === 'completed' || d.status === 'cancelled') return;
+            const maxQuota = typeof d.totalQuota === 'number' ? d.totalQuota : 999;
+            const curQty =
+              typeof d.remainingQuantity === 'number'
+                ? d.remainingQuantity
+                : typeof d.quantity === 'number'
+                  ? d.quantity
+                  : 0;
+            const nextQty = Math.min(maxQuota, curQty + 1);
+            tx.update(taskRef, {
+              quantity: nextQty,
+              remainingQuantity: nextQty,
+              status: d.status === 'closed' ? 'open' : d.status,
+              updatedAt: serverTimestamp(),
+            });
           });
-        });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
         return;
@@ -2451,18 +2653,20 @@ export default function App() {
     } else {
       handleLocalSendMessage(order.id, declineText);
       handleLocalUpdateOrder(order.id, { status: 'cancelled' });
-      setLocalPosts((prev) =>
-        prev.map((p) => {
-          if (p.id !== order.taskId) return p;
-          const maxQ = p.totalQuota ?? 1;
-          const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
-          return {
-            ...p,
-            remainingQuota: nextQ,
-            status: p.status === 'closed' ? 'open' : p.status,
-          };
-        })
-      );
+      if (wasApprovedSpotDeducted) {
+        setLocalPosts((prev) =>
+          prev.map((p) => {
+            if (p.id !== order.taskId) return p;
+            const maxQ = p.totalQuota ?? 1;
+            const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
+            return {
+              ...p,
+              remainingQuota: nextQ,
+              status: p.status === 'closed' ? 'open' : p.status,
+            };
+          })
+        );
+      }
     }
 
     if (reviewModalOrderId === order.id) {
@@ -2474,25 +2678,57 @@ export default function App() {
 
     showToast(
       lang === 'zh'
-        ? '已婉拒此接單申請，任務名額已重新釋出至大廳。'
-        : 'Application declined and task spot released.'
+        ? '已婉拒此接單申請，任務仍維持大廳開放。'
+        : 'Application declined.'
     );
   };
 
-  // Creator confirms applicant from PeerProfileModal -> transition order to in_progress & enter chat
+  // #22 Creator confirms applicant -> atomically deduct 1 spot from parent task & transition order to in_progress
   const handleApproveOrder = async (order: OrderItem) => {
     if (order.creatorUid !== currentUser.id) return;
+    if (order.status !== 'pending_approval' && order.status !== 'pending_confirm') return;
     const approveText = '［系統通知］發布者已正式確認由您接單，訂單成立進行中！';
     const nowMs = Date.now();
 
     if (isFirebaseVerified && firebaseUser) {
       try {
-        await updateDoc(doc(db, 'orders', order.id), {
-          status: 'in_progress',
-          lastMessageText: approveText.slice(0, 200),
-          lastMessageSenderUid: firebaseUser.uid,
-          lastMessageAtMs: nowMs,
-          updatedAt: serverTimestamp(),
+        await runTransaction(db, async (tx) => {
+          const taskRef = doc(db, 'tasks', order.taskId);
+          const orderRef = doc(db, 'orders', order.id);
+          const taskSnap = await tx.get(taskRef);
+          if (!taskSnap.exists()) {
+            throw new Error('TASK_NOT_FOUND');
+          }
+          const td = taskSnap.data();
+          if (td.status !== 'open') {
+            throw new Error('TASK_NOT_OPEN');
+          }
+          const liveRemaining =
+            typeof td.remainingQuantity === 'number'
+              ? td.remainingQuantity
+              : typeof td.quantity === 'number'
+                ? td.quantity
+                : 1;
+          if (liveRemaining <= 0) {
+            throw new Error('SOLD_OUT');
+          }
+          const nextRemaining = Math.max(0, liveRemaining - 1);
+          const taskUpdate: Record<string, unknown> = {
+            quantity: nextRemaining,
+            remainingQuantity: nextRemaining,
+            updatedAt: serverTimestamp(),
+          };
+          if (nextRemaining === 0) {
+            taskUpdate.status = 'closed';
+          }
+          tx.update(taskRef, taskUpdate);
+          tx.update(orderRef, {
+            status: 'in_progress',
+            lastMessageText: approveText.slice(0, 200),
+            lastMessageSenderUid: firebaseUser.uid,
+            lastMessageAtMs: nowMs,
+            updatedAt: serverTimestamp(),
+          });
         });
 
         await addDoc(collection(db, 'orders', order.id, 'messages'), {
@@ -2502,10 +2738,39 @@ export default function App() {
           createdAt: serverTimestamp(),
         });
       } catch (error) {
+        const msg = error instanceof Error ? error.message : '';
+        if (msg === 'SOLD_OUT' || msg === 'TASK_NOT_OPEN') {
+          showToast(
+            lang === 'zh'
+              ? '⚠️ 此任務開放名額已額滿或已結束，無法再確認接單！'
+              : '⚠️ Task quota is already full or closed.'
+          );
+          return;
+        }
         handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
         return;
       }
     } else {
+      const targetPost = localPosts.find((p) => p.id === order.taskId);
+      if (targetPost && ((targetPost.remainingQuota ?? 1) <= 0 || targetPost.status !== 'open')) {
+        showToast(
+          lang === 'zh'
+            ? '⚠️ 此任務開放名額已額滿或已結束，無法再確認接單！'
+            : '⚠️ Task quota is already full or closed.'
+        );
+        return;
+      }
+      setLocalPosts((prev) =>
+        prev.map((p) => {
+          if (p.id !== order.taskId) return p;
+          const nextQ = Math.max(0, (p.remainingQuota ?? 1) - 1);
+          return {
+            ...p,
+            remainingQuota: nextQ,
+            status: nextQ === 0 ? 'closed' : p.status,
+          };
+        })
+      );
       handleLocalUpdateOrder(order.id, { status: 'in_progress' });
       handleLocalSendMessage(order.id, approveText);
     }
@@ -2514,8 +2779,108 @@ export default function App() {
     setActiveChatOrderId(order.id);
     showToast(
       lang === 'zh'
-        ? '✅ 已正式確認接單，已進入 1-on-1 聊天室！'
+        ? '✅ 已正式確認接單（已扣減 1 個開放名額），進入 1-on-1 聊天室！'
         : '✅ Applicant approved! Chat room opened.'
+    );
+  };
+
+  // #20 Cancel Order / Application (Creator or Accepter) -> post notice BEFORE setting cancelled, restore spot if in_progress
+  const handleCancelOrder = async (order: OrderItem) => {
+    const isCreator = currentUser.id === order.creatorUid;
+    const isAccepter = currentUser.id === order.accepterUid;
+    if (!isCreator && !isAccepter) return;
+    if (
+      order.status === 'completed' ||
+      order.status === 'cancelled' ||
+      order.status === 'terminated_violation' ||
+      order.status === 'under_review'
+    ) {
+      return;
+    }
+
+    const wasApprovedSpotDeducted = order.status === 'in_progress';
+    const cancelText = isCreator
+      ? '［系統通知］發布者已取消此訂單。'
+      : wasApprovedSpotDeducted
+        ? '［系統通知］接單者已取消接單，任務名額已自動釋出回大廳。'
+        : '［系統通知］接單者已撤回接單申請。';
+    const nowMs = Date.now();
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        await addDoc(collection(db, 'orders', order.id, 'messages'), {
+          text: cancelText,
+          senderUid: firebaseUser.uid,
+          senderName: currentUser.nickname || currentUser.name,
+          createdAt: serverTimestamp(),
+        });
+
+        await updateDoc(doc(db, 'orders', order.id), {
+          status: 'cancelled',
+          lastMessageText: cancelText.slice(0, 200),
+          lastMessageSenderUid: firebaseUser.uid,
+          lastMessageAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+
+        if (wasApprovedSpotDeducted) {
+          await runTransaction(db, async (tx) => {
+            const taskRef = doc(db, 'tasks', order.taskId);
+            const taskSnap = await tx.get(taskRef);
+            if (!taskSnap.exists()) return;
+            const d = taskSnap.data();
+            if (d.status === 'completed' || d.status === 'cancelled') return;
+            const maxQuota = typeof d.totalQuota === 'number' ? d.totalQuota : 999;
+            const curQty =
+              typeof d.remainingQuantity === 'number'
+                ? d.remainingQuantity
+                : typeof d.quantity === 'number'
+                  ? d.quantity
+                  : 0;
+            const nextQty = Math.min(maxQuota, curQty + 1);
+            tx.update(taskRef, {
+              quantity: nextQty,
+              remainingQuantity: nextQty,
+              status: d.status === 'closed' ? 'open' : d.status,
+              updatedAt: serverTimestamp(),
+            });
+          });
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+        return;
+      }
+    } else {
+      handleLocalSendMessage(order.id, cancelText);
+      handleLocalUpdateOrder(order.id, { status: 'cancelled' });
+      if (wasApprovedSpotDeducted) {
+        setLocalPosts((prev) =>
+          prev.map((p) => {
+            if (p.id !== order.taskId) return p;
+            const maxQ = p.totalQuota ?? 1;
+            const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
+            return {
+              ...p,
+              remainingQuota: nextQ,
+              status: p.status === 'closed' ? 'open' : p.status,
+            };
+          })
+        );
+      }
+    }
+
+    if (reviewModalOrderId === order.id) {
+      setReviewModalOrderId(null);
+    }
+    if (activeChatOrderId === order.id) {
+      setActiveChatOrderId(null);
+    }
+    showToast(
+      lang === 'zh'
+        ? wasApprovedSpotDeducted
+          ? '已取消接單，任務名額已釋出回大廳。'
+          : '已取消接單申請。'
+        : 'Order cancelled.'
     );
   };
 
@@ -2570,11 +2935,13 @@ export default function App() {
   };
 
   // Dev demo fallback local message & order update
-  const handleLocalSendMessage = (orderId: string, text: string) => {
+  const handleLocalSendMessage = (orderId: string, text: string, imageUrl?: string) => {
     const nowMs = Date.now();
+    const safeText = text.trim() || (imageUrl ? '[圖片]' : '');
     const newMsg: OrderMessage = {
       id: `msg_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
-      text,
+      text: safeText,
+      ...(imageUrl ? { imageUrl } : {}),
       senderUid: currentUser.id,
       senderName: currentUser.nickname || currentUser.name,
       createdAtMs: nowMs,
@@ -2592,7 +2959,7 @@ export default function App() {
         o.id === orderId
           ? {
               ...o,
-              lastMessageText: text.slice(0, 200),
+              lastMessageText: safeText.slice(0, 200),
               lastMessageSenderUid: currentUser.id,
               lastMessageAtMs: nowMs,
               updatedAtMs: nowMs,
@@ -3787,8 +4154,18 @@ export default function App() {
     );
   };
 
-  // Mark notifications read
+  // Mark notifications read (Firestore docs + local synthesized items)
   const handleMarkNotificationRead = async (notificationId: string) => {
+    const isRawDoc = rawNotifications.some((n) => n.id === notificationId);
+    if (!isRawDoc) {
+      setSeenNotifsByUid((prev) => {
+        const cur = prev[currentUser.id] || [];
+        if (cur.includes(notificationId)) return prev;
+        return { ...prev, [currentUser.id]: [...cur, notificationId] };
+      });
+      return;
+    }
+
     if (isFirebaseVerified && firebaseUser) {
       try {
         await updateDoc(doc(db, 'notifications', notificationId), { read: true });
@@ -3803,12 +4180,23 @@ export default function App() {
   };
 
   const handleMarkAllNotificationsRead = async () => {
-    const unread = notifications.filter((n) => !n.read);
-    if (unread.length === 0) return;
+    const unreadRaw = rawNotifications.filter((n) => !n.read);
+    const derivedIds = notifications
+      .filter((n) => !rawNotifications.some((r) => r.id === n.id) && !n.read)
+      .map((n) => n.id);
+
+    if (derivedIds.length > 0) {
+      setSeenNotifsByUid((prev) => {
+        const merged = Array.from(new Set([...(prev[currentUser.id] || []), ...derivedIds]));
+        return { ...prev, [currentUser.id]: merged };
+      });
+    }
+
+    if (unreadRaw.length === 0) return;
     if (isFirebaseVerified && firebaseUser) {
       try {
         await Promise.all(
-          unread.map((n) => updateDoc(doc(db, 'notifications', n.id), { read: true }))
+          unreadRaw.map((n) => updateDoc(doc(db, 'notifications', n.id), { read: true }))
         );
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, 'notifications');
@@ -4140,6 +4528,8 @@ export default function App() {
       r.status === 'submitted' ||
       r.status === 'frozen_escrow'
   ).length;
+  const activeFeedbacksCount = adminFeedbacks.filter((f) => f.status !== 'resolved').length;
+  const pendingAdminTotalCount = pendingReportsCount + activeFeedbacksCount;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -4269,7 +4659,6 @@ export default function App() {
         unreadNotificationsCount={unreadNotificationsCount}
         onOpenNotifications={() => setIsNotificationsModalOpen(true)}
         lang={lang}
-        onToggleLang={handleToggleLang}
       />
 
       {/* Main App Content Viewport */}
@@ -4278,8 +4667,6 @@ export default function App() {
           <FeedView
             posts={posts}
             currentUser={currentUser}
-            publicProfilesByUid={publicProfilesByUid}
-            ratingStatsByUid={ratingStatsByUid}
             nowMs={nowTick}
             underReviewTaskIds={underReviewTaskIds}
             myActiveOrderTaskIds={myActiveOrderTaskIds}
@@ -4294,8 +4681,6 @@ export default function App() {
           <FeedView
             posts={posts}
             currentUser={currentUser}
-            publicProfilesByUid={publicProfilesByUid}
-            ratingStatsByUid={ratingStatsByUid}
             nowMs={nowTick}
             underReviewTaskIds={underReviewTaskIds}
             myActiveOrderTaskIds={myActiveOrderTaskIds}
@@ -4345,7 +4730,9 @@ export default function App() {
             onToggleLang={handleToggleLang}
             onOpenFeedbackSupport={() => setIsFeedbackModalOpen(true)}
             onOpenNotifications={() => setIsNotificationsModalOpen(true)}
-            onOpenAdminReview={() => setIsAdminModalOpen(true)}
+            onOpenAdminReview={() => setCurrentNavTab('admin')}
+            onOpenCalendar={() => setIsCalendarModalOpen(true)}
+            onResetOnboardingExperience={handleResetOnboardingExperience}
             onOpenOrder={(order) => {
               const isCreatorPending =
                 order.creatorUid === currentUser.id &&
@@ -4385,9 +4772,24 @@ export default function App() {
             lang={lang}
           />
         )}
+
+        {currentNavTab === 'admin' && isAdminUser && (
+          <AdminReviewModal
+            isOpen
+            asTabView
+            onClose={() => setCurrentNavTab('tasks')}
+            reports={adminReports}
+            feedbacks={adminFeedbacks}
+            useFirestoreRealtime={isFirebaseVerified}
+            localOrderMessagesMap={localOrderMessagesMap}
+            onDecideReport={handleAdminDecideReport}
+            onReplyFeedback={handleAdminReplyFeedback}
+            lang={lang}
+          />
+        )}
       </main>
 
-      {/* Symmetric 5-Tab Bottom Navigation Bar */}
+      {/* Bottom Navigation Bar (5 Tabs, or 6 Tabs for Admin) */}
       <BottomNavigation
         activeTab={currentNavTab}
         onChangeTab={(tab) => {
@@ -4403,6 +4805,8 @@ export default function App() {
           setIsCreateModalOpen(true);
         }}
         activeChatsCount={activeChatsCount}
+        isAdmin={isAdminUser}
+        pendingAdminCount={pendingAdminTotalCount}
         lang={lang}
       />
 
@@ -4426,6 +4830,9 @@ export default function App() {
           onOpenOrderChat={(order) => {
             setActiveChatOrderId(order.id);
           }}
+          onViewCreatorProfile={(post) => {
+            setViewingCreatorPost(post);
+          }}
           onReportPost={(post) => {
             handleOpenDisputeTarget({ post });
           }}
@@ -4434,9 +4841,180 @@ export default function App() {
             setIsCreateModalOpen(true);
           }}
           onDeletePost={handleRequestDeletePost}
+          onRepublishPost={(id) => {
+            void handleRepublishPost(id);
+          }}
           lang={lang}
         />
       )}
+
+      {/* #21 Creator Public Profile & Reviews Modal */}
+      {viewingCreatorPost && (() => {
+        const profile = publicProfilesByUid[viewingCreatorPost.creatorId];
+        const rating = ratingStatsByUid[viewingCreatorPost.creatorId];
+        const effSex: SexRestriction =
+          viewingCreatorPost.sexRestriction ??
+          (viewingCreatorPost.isFemaleDormOnly ? 'female' : 'none');
+        const isAnonMasked =
+          viewingCreatorPost.isCreatorAnonymous === true && effSex === 'none';
+        const creatorReviews = (
+          isFirebaseVerified
+            ? firestorePeerReviewsByUid[viewingCreatorPost.creatorId] || []
+            : localReviews.filter((r) => r.revieweeUid === viewingCreatorPost.creatorId)
+        ).slice(0, 6);
+
+        return (
+          <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}>
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={SPRING_PHYSICS}
+              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${LIQUID_GLASS_CARD}`}
+            >
+              <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 py-4 flex items-center justify-between border-b border-white/10">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <h3 className="text-sm font-bold truncate">
+                    {lang === 'zh' ? '發佈者互助檔案' : 'Creator Profile'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewingCreatorPost(null)}
+                  aria-label={lang === 'zh' ? '關閉' : 'Close'}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                      {isAnonMasked
+                        ? lang === 'zh'
+                          ? '匿名政大同學'
+                          : 'Anonymous Member'
+                        : profile?.nickname || viewingCreatorPost.creatorName}
+                    </h4>
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-mono font-bold tabular-nums">
+                      {lang === 'zh'
+                        ? `信任指數 ${profile?.trustScore ?? viewingCreatorPost.creatorTrustScore}`
+                        : `Trust ${profile?.trustScore ?? viewingCreatorPost.creatorTrustScore}`}
+                    </span>
+                  </div>
+
+                  {!isAnonMasked && (profile?.majorGrade || profile?.department) && (
+                    <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                      <GraduationCap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>
+                        {profile.majorGrade || `${profile.department} ${profile.year}`}
+                      </span>
+                    </div>
+                  )}
+
+                  {!isAnonMasked && profile?.bio && (
+                    <p className="text-slate-600 dark:text-slate-300 leading-relaxed pt-1">
+                      {profile.bio}
+                    </p>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2 pt-2">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                      <div className="text-[10px] text-slate-400 dark:text-slate-500">
+                        {lang === 'zh' ? '累計互助次數' : 'Completed Helps'}
+                      </div>
+                      <div className="text-sm font-mono font-bold text-slate-900 dark:text-slate-50 tabular-nums">
+                        {profile?.helpCount ?? 0}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                      <div className="text-[10px] text-slate-400 dark:text-slate-500">
+                        {lang === 'zh' ? '平均評價星等' : 'Avg Rating'}
+                      </div>
+                      <div className="text-sm font-mono font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1 tabular-nums">
+                        <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                        <span>
+                          {rating && rating.count > 0 && rating.avgRating !== null
+                            ? `${rating.avgRating.toFixed(1)} (${rating.count})`
+                            : lang === 'zh'
+                              ? '尚無評價'
+                              : 'No reviews'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {!isAnonMasked &&
+                  profile?.canTutorSubjects &&
+                  profile.canTutorSubjects.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                        {lang === 'zh' ? '專長與已認證科目' : 'Skills & Verified Subjects'}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {profile.canTutorSubjects.map((sub) => (
+                          <span
+                            key={sub}
+                            className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold"
+                          >
+                            {sub}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                <div className="space-y-2">
+                  <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    {lang === 'zh' ? '近期互助評價' : 'Recent Peer Reviews'}
+                  </div>
+                  {creatorReviews.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-center text-slate-400 dark:text-slate-500">
+                      {lang === 'zh' ? '目前尚未累積歷史評價' : 'No peer reviews yet'}
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {creatorReviews.map((rev) => (
+                        <div
+                          key={rev.id}
+                          className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-800 dark:text-slate-100">
+                              {rev.reviewerName}
+                            </span>
+                            <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                              ★ {rev.rating.toFixed(1)}
+                            </span>
+                          </div>
+                          {rev.comment && (
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                              {rev.comment}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
+                <button
+                  type="button"
+                  onClick={() => setViewingCreatorPost(null)}
+                  className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold cursor-pointer"
+                >
+                  {lang === 'zh' ? '關閉' : 'Close'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        );
+      })()}
 
       {/* 1-on-1 Real-time Chat Room Modal */}
       {activeChatOrder && (
@@ -4451,7 +5029,9 @@ export default function App() {
           localMessages={localOrderMessagesMap[activeChatOrder.id] || []}
           onLocalSendMessage={handleLocalSendMessage}
           onLocalUpdateOrder={handleLocalUpdateOrder}
+          onApproveOrder={handleApproveOrder}
           onDeclineOrder={handleDeclineOrder}
+          onCancelOrder={handleCancelOrder}
           onNoFaultCancelOrder={handleNoFaultCancelOrder}
           onAdjustOrderDeal={handleAdjustOrderDeal}
           onMarkOrderRead={handleMarkOrderRead}
@@ -4482,6 +5062,18 @@ export default function App() {
           lang={lang}
         />
       )}
+
+      {/* #40 Personal Task Calendar Modal */}
+      <PersonalCalendarModal
+        isOpen={isCalendarModalOpen}
+        onClose={() => setIsCalendarModalOpen(false)}
+        currentUser={currentUser}
+        myPosts={myPosts}
+        orders={orders}
+        onSelectPost={(post) => setSelectedDetailPostId(post.id)}
+        onOpenOrder={(order) => setActiveChatOrderId(order.id)}
+        lang={lang}
+      />
 
       {/* Structured Report & Dispute Modal */}
       {activeDisputeTarget && (
@@ -4559,21 +5151,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Admin Report Review Console Modal */}
-      {isAdminUser && (
-        <AdminReviewModal
-          isOpen={isAdminModalOpen}
-          onClose={() => setIsAdminModalOpen(false)}
-          reports={adminReports}
-          feedbacks={adminFeedbacks}
-          useFirestoreRealtime={isFirebaseVerified}
-          localOrderMessagesMap={localOrderMessagesMap}
-          onDecideReport={handleAdminDecideReport}
-          onReplyFeedback={handleAdminReplyFeedback}
-          lang={lang}
-        />
-      )}
-
       {/* AI Support Chatbot + Direct Admin Feedback Modal */}
       <FeedbackSupportModal
         isOpen={isFeedbackModalOpen}
@@ -4629,8 +5206,10 @@ export default function App() {
       {!showFeatureTour &&
         !showPwaGuide &&
         !isNotificationsModalOpen &&
-        !isAdminModalOpen &&
+        currentNavTab !== 'admin' &&
         !isFeedbackModalOpen &&
+        !isCalendarModalOpen &&
+        !viewingCreatorPost &&
         !isTranscriptModalOpen &&
         !pendingDeletePost &&
         !activeDisputeTarget &&

@@ -51,7 +51,7 @@ service cloud.firestore {
           'uid', 'nccuEmail', 'studentId', 'nickname', 'realName', 'biologicalSex',
           'department', 'year', 'majorGrade', 'doubleMajors', 'minors', 'programs',
           'dormLocation', 'bio', 'gender', 'zone',
-          'canTutorSubjects', 'subscribedTags', 'trustScore', 'helpCount',
+          'canTutorSubjects', 'subscribedTags', 'boundPaymentGateways', 'trustScore', 'helpCount',
           'completedTasks', 'maliciousReportCount', 'reportSuspendedUntil',
           'isVerifiedStudent', 'isProfileSetup', 'seenTips', 'updatedAt'
         ])
@@ -88,6 +88,7 @@ service cloud.firestore {
         && (!('zone' in data) || (data.zone in ['downhill', 'uphill', 'dorms', 'off_campus']))
         && (!('canTutorSubjects' in data) || (data.canTutorSubjects is list && data.canTutorSubjects.size() <= 30 && (data.canTutorSubjects.size() == 0 || data.canTutorSubjects[0] is string)))
         && (!('subscribedTags' in data) || (data.subscribedTags is list && data.subscribedTags.size() <= 30 && (data.subscribedTags.size() == 0 || data.subscribedTags[0] is string)))
+        && (!('boundPaymentGateways' in data) || (data.boundPaymentGateways is list && data.boundPaymentGateways.size() <= 20 && (data.boundPaymentGateways.size() == 0 || data.boundPaymentGateways[0] is string)))
         && (!('trustScore' in data) || (data.trustScore is number && data.trustScore >= 0 && data.trustScore <= 100))
         && (!('helpCount' in data) || (data.helpCount is number && data.helpCount >= 0 && data.helpCount <= 100000))
         && (!('completedTasks' in data) || (data.completedTasks is number && data.completedTasks >= 0 && data.completedTasks <= 100000))
@@ -128,7 +129,7 @@ service cloud.firestore {
           'creatorEmail', 'status', 'createdAt', 'updatedAt', 'expireAt'
         ])
         && data.keys().hasOnly([
-          'title', 'titleEn', 'description', 'descriptionEn', 'category',
+          'title', 'titleEn', 'description', 'descriptionEn', 'category', 'tutorThreshold',
           'location', 'locationZone', 'locationLat', 'locationLng',
           'price', 'paymentMethod', 'paymentDirection', 'paymentNote', 'payerRole',
           'quantity', 'remainingQuantity', 'totalQuota',
@@ -140,7 +141,8 @@ service cloud.firestore {
         && (!('titleEn' in data) || (data.titleEn is string && data.titleEn.size() <= 160))
         && data.description is string && data.description.size() <= 2000
         && (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 2000))
-        && data.category in ['leftovers', 'emergency', 'lost_found', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy']
+        && data.category in ['leftovers', 'emergency', 'lost_found', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy', 'other']
+        && (!('tutorThreshold' in data) || (data.tutorThreshold is string && data.tutorThreshold.size() <= 200))
         && data.location is string && data.location.size() >= 1 && data.location.size() <= 100
         && (!('locationZone' in data) || (data.locationZone in ['downhill', 'uphill', 'dorms', 'off_campus']))
         && (!('locationLat' in data) || data.locationLat is number)
@@ -150,9 +152,9 @@ service cloud.firestore {
         && (!('paymentDirection' in data) || (data.paymentDirection in ['creator_pays', 'accepter_pays', 'free']))
         && (!('paymentNote' in data) || (data.paymentNote is string && data.paymentNote.size() <= 200))
         && (!('payerRole' in data) || (data.payerRole in ['creator', 'fulfiller']))
-        && (!('quantity' in data) || (data.quantity is number && data.quantity >= 0 && data.quantity <= 20))
-        && (!('remainingQuantity' in data) || (data.remainingQuantity is number && data.remainingQuantity >= 0 && data.remainingQuantity <= 20))
-        && (!('totalQuota' in data) || (data.totalQuota is number && data.totalQuota >= 1 && data.totalQuota <= 20))
+        && (!('quantity' in data) || (data.quantity is number && data.quantity >= 0 && data.quantity <= 999))
+        && (!('remainingQuantity' in data) || (data.remainingQuantity is number && data.remainingQuantity >= 0 && data.remainingQuantity <= 999))
+        && (!('totalQuota' in data) || (data.totalQuota is number && data.totalQuota >= 1 && data.totalQuota <= 999))
         && data.isAnonymous is bool
         && (!('isFemaleDormOnly' in data) || (data.isFemaleDormOnly is bool && (data.isFemaleDormOnly == false || data.isAnonymous == false)))
         && (!('sexRestriction' in data) || (data.sexRestriction in ['none', 'female', 'male'] && (data.sexRestriction == 'none' || data.isAnonymous == false)))
@@ -196,7 +198,7 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.taskId)
-        && (!('taskCategory' in data) || (data.taskCategory in ['leftovers', 'emergency', 'lost_found', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy']))
+        && (!('taskCategory' in data) || (data.taskCategory in ['leftovers', 'emergency', 'lost_found', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy', 'other']))
         && data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 160
         && (!('taskTitleEn' in data) || (data.taskTitleEn is string && data.taskTitleEn.size() <= 160))
         && data.taskLocation is string && data.taskLocation.size() >= 1 && data.taskLocation.size() <= 100
@@ -246,8 +248,9 @@ service cloud.firestore {
 
     function isValidOrderMessage(data) {
       return data.keys().hasAll(['text', 'senderUid', 'senderName', 'createdAt'])
-        && data.keys().hasOnly(['text', 'senderUid', 'senderName', 'createdAt'])
+        && data.keys().hasOnly(['text', 'imageUrl', 'senderUid', 'senderName', 'createdAt'])
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 240000))
         && isValidId(data.senderUid)
         && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 64
         && data.createdAt is timestamp;
@@ -266,7 +269,7 @@ service cloud.firestore {
         && isValidId(data.orderId)
         && isValidId(data.taskId)
         && (!('taskTitle' in data) || (data.taskTitle is string && data.taskTitle.size() <= 160))
-        && data.taskCategory in ['leftovers', 'emergency', 'lost_found', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy']
+        && data.taskCategory in ['leftovers', 'emergency', 'lost_found', 'traffic', 'marketplace', 'rental', 'tutor', 'skill', 'group_buy', 'other']
         && (!('paymentDirection' in data) || (data.paymentDirection in ['creator_pays', 'accepter_pays', 'free']))
         && isValidId(data.reviewerUid)
         && data.reviewerUid == request.auth.uid
@@ -378,7 +381,7 @@ service cloud.firestore {
               'nickname', 'realName', 'biologicalSex', 'isProfileSetup', 'department', 'year',
               'majorGrade', 'doubleMajors', 'minors', 'programs',
               'dormLocation', 'zone', 'bio', 'gender',
-              'canTutorSubjects', 'subscribedTags', 'seenTips',
+              'canTutorSubjects', 'subscribedTags', 'boundPaymentGateways', 'seenTips',
               'trustScore', 'helpCount', 'completedTasks', 'updatedAt'
             ]))
           ||
@@ -431,7 +434,7 @@ service cloud.firestore {
           ||
           (existing().creatorUid == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'titleEn', 'description', 'descriptionEn',
+              'title', 'titleEn', 'description', 'descriptionEn', 'tutorThreshold',
               'location', 'locationZone', 'locationLat', 'locationLng',
               'price', 'paymentMethod', 'paymentDirection', 'paymentNote', 'payerRole',
               'isFemaleDormOnly', 'sexRestriction', 'femaleOnlyRecommended', 'isAnonymous', 'tags',

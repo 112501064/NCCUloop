@@ -122,10 +122,18 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
         : 'none');
   const isDormRestricted = effSex === 'female' || effSex === 'male';
   const isNonAnonymousTask = !order.creatorAnonymous;
+  const isUnderReview = order.status === 'under_review';
+  const isBlockedByReview = Boolean(
+    isUnderReview &&
+      (order.reportedTargetUid
+        ? order.reportedTargetUid === currentUser.id
+        : Boolean(order.reportedByUid && order.reportedByUid !== currentUser.id))
+  );
   const bothRevealed = Boolean(
-    isDormRestricted ||
-      isNonAnonymousTask ||
-      (order.revealCreator === true && order.revealAccepter === true)
+    !isBlockedByReview &&
+      (isDormRestricted ||
+        isNonAnonymousTask ||
+        (order.revealCreator === true && order.revealAccepter === true))
   );
   const iRevealed = bothRevealed
     ? true
@@ -134,7 +142,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
       : order.revealAccepter === true;
 
   useEffect(() => {
-    if (!isOpen || !bothRevealed || !peerUid) {
+    if (!isOpen || !bothRevealed || !peerUid || isBlockedByReview) {
       setPeerProfile(null);
       setPeerReviews([]);
       return;
@@ -318,13 +326,17 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
         ).toFixed(1)
       : null;
 
-  const peerDisplayName = bothRevealed
-    ? peerRealName
-      ? `${peerNickname}（${peerRealName}）`
-      : peerNickname
-    : lang === 'zh'
-      ? '匿名同學'
-      : 'Anonymous Peer';
+  const peerDisplayName = isBlockedByReview
+    ? lang === 'zh'
+      ? '對方資料審查鎖定中'
+      : 'Profile Locked Under Review'
+    : bothRevealed
+      ? peerRealName
+        ? `${peerNickname}（${peerRealName}）`
+        : peerNickname
+      : lang === 'zh'
+        ? '匿名同學'
+        : 'Anonymous Peer';
 
   const handleApproveClick = async () => {
     if (!onApproveOrder || isApproving) return;
@@ -390,7 +402,21 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {!bothRevealed ? (
+          {isBlockedByReview ? (
+            <div className="p-5 bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 rounded-2xl text-center space-y-2.5">
+              <Lock className="w-7 h-7 text-amber-700 dark:text-amber-400 mx-auto" />
+              <h4 className="font-bold text-amber-950 dark:text-amber-200 text-xs">
+                {lang === 'zh'
+                  ? '🛡️ 案件審查中，暫時無法檢視對方資料'
+                  : '🛡️ Under Review — Peer Profile Locked'}
+              </h4>
+              <p className="text-[11px] text-amber-900 dark:text-amber-300 leading-relaxed">
+                {lang === 'zh'
+                  ? '為保障雙方交易與檢舉隱私安全，案件審核期間已全面鎖定對方檔案、系級與歷史評價瀏覽權限。'
+                  : 'For safety and privacy during admin review, peer profile details and review history are temporarily locked.'}
+              </p>
+            </div>
+          ) : !bothRevealed ? (
             <div className="p-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 rounded-2xl space-y-3">
               <div className="flex items-start gap-2.5">
                 <Lock className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -575,7 +601,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
 
         {/* Footer Actions */}
         <div className="p-4 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700 shrink-0 space-y-2">
-          {isPendingApproval && isCreator && onApproveOrder && onDeclineOrder ? (
+          {!isBlockedByReview && isPendingApproval && isCreator && onApproveOrder && onDeclineOrder ? (
             <>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
