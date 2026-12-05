@@ -53,7 +53,7 @@ service cloud.firestore {
           'dormLocation', 'bio', 'gender', 'zone',
           'canTutorSubjects', 'subscribedTags', 'trustScore', 'helpCount',
           'completedTasks', 'maliciousReportCount', 'reportSuspendedUntil',
-          'isVerifiedStudent', 'updatedAt'
+          'isVerifiedStudent', 'isProfileSetup', 'seenTips', 'updatedAt'
         ])
         && isValidId(data.uid)
         && data.nccuEmail is string
@@ -65,6 +65,15 @@ service cloud.firestore {
         && (!('biologicalSex' in data) || (data.biologicalSex in ['female', 'male']))
         && data.isVerifiedStudent is bool
         && data.isVerifiedStudent == true
+        && (!('isProfileSetup' in data) || data.isProfileSetup is bool)
+        && (!('seenTips' in data) || (
+          data.seenTips is map
+          && data.seenTips.keys().hasOnly(['map', 'post', 'chatRoom', 'profile'])
+          && (!('map' in data.seenTips) || data.seenTips.map is bool)
+          && (!('post' in data.seenTips) || data.seenTips.post is bool)
+          && (!('chatRoom' in data.seenTips) || data.seenTips.chatRoom is bool)
+          && (!('profile' in data.seenTips) || data.seenTips.profile is bool)
+        ))
         && data.updatedAt is timestamp
         && (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 64))
         && (!('department' in data) || (data.department is string && data.department.size() <= 64))
@@ -183,6 +192,7 @@ service cloud.firestore {
           'reportedByUid', 'reportedTargetUid', 'frozenAtMs',
           'canNoFaultCancel', 'safetyCheckResumed', 'noFaultCancelledByUid',
           'creatorReportDismissed', 'accepterReportDismissed',
+          'lastMessageText', 'lastMessageSenderUid', 'lastMessageAtMs',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.taskId)
@@ -227,6 +237,9 @@ service cloud.firestore {
         && (!('noFaultCancelledByUid' in data) || isValidId(data.noFaultCancelledByUid))
         && (!('creatorReportDismissed' in data) || data.creatorReportDismissed is bool)
         && (!('accepterReportDismissed' in data) || data.accepterReportDismissed is bool)
+        && (!('lastMessageText' in data) || (data.lastMessageText is string && data.lastMessageText.size() <= 200))
+        && (!('lastMessageSenderUid' in data) || isValidId(data.lastMessageSenderUid))
+        && (!('lastMessageAtMs' in data) || data.lastMessageAtMs is number)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -310,6 +323,26 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['uid', 'email', 'nickname', 'category', 'content', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'nickname', 'category', 'content',
+          'status', 'adminReply', 'reviewedBy', 'reviewedAtMs',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 128
+        && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 64
+        && data.category in ['bug_report', 'sex_change', 'suggestion', 'appeal']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
+        && data.status in ['pending', 'in_progress', 'resolved']
+        && (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 1000))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
+        && (!('reviewedAtMs' in data) || data.reviewedAtMs is number)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isOrderParticipant(orderId) {
       let ord = get(/databases/$(database)/documents/orders/$(orderId)).data;
       return ord.creatorUid == request.auth.uid || ord.accepterUid == request.auth.uid;
@@ -340,11 +373,12 @@ service cloud.firestore {
         && (
           (isOwner(userId)
             && (!('biologicalSex' in existing()) || incoming().biologicalSex == existing().biologicalSex)
+            && (!('realName' in existing()) || existing().realName == '' || incoming().realName == existing().realName)
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'nickname', 'realName', 'biologicalSex', 'department', 'year',
+              'nickname', 'realName', 'biologicalSex', 'isProfileSetup', 'department', 'year',
               'majorGrade', 'doubleMajors', 'minors', 'programs',
               'dormLocation', 'zone', 'bio', 'gender',
-              'canTutorSubjects', 'subscribedTags',
+              'canTutorSubjects', 'subscribedTags', 'seenTips',
               'trustScore', 'helpCount', 'completedTasks', 'updatedAt'
             ]))
           ||
@@ -486,6 +520,8 @@ service cloud.firestore {
                 && incoming().diff(existing()).affectedKeys().hasOnly([
                   'status', 'creatorPaidConfirmed', 'creatorDoneConfirmed',
                   'revealCreator', 'creatorRealName', 'creatorName',
+                  'taskPrice', 'taskExpireAt', 'paymentMethod', 'paymentDirection',
+                  'lastMessageText', 'lastMessageSenderUid', 'lastMessageAtMs',
                   'completedAtMs', 'canNoFaultCancel', 'noFaultCancelledByUid', 'updatedAt'
                 ]))
               ||
@@ -506,6 +542,7 @@ service cloud.firestore {
                 && incoming().diff(existing()).affectedKeys().hasOnly([
                   'status', 'accepterPaidConfirmed', 'accepterDoneConfirmed',
                   'revealAccepter', 'accepterRealName', 'accepterName',
+                  'lastMessageText', 'lastMessageSenderUid', 'lastMessageAtMs',
                   'completedAtMs', 'canNoFaultCancel', 'noFaultCancelledByUid', 'updatedAt'
                 ]))
               ||
@@ -615,6 +652,36 @@ service cloud.firestore {
         && incoming().message == existing().message
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if false;
+    }
+
+    // 7. Feedback & Direct Admin Support Tickets
+    match /feedbacks/{feedbackId} {
+      allow get: if isValidId(feedbackId)
+        && isNccuStudent()
+        && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isNccuStudent()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(feedbackId)
+        && isNccuStudent()
+        && isValidFeedback(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(feedbackId)
+        && isAdmin()
+        && isValidFeedback(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().category == existing().category
+        && incoming().content == existing().content
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminReply', 'reviewedBy', 'reviewedAtMs', 'updatedAt'
+        ]);
       allow delete: if false;
     }
   }

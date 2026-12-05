@@ -29,11 +29,11 @@ function getWheelIcon(cat: PrimaryTaskCategory, active: boolean): React.ReactNod
   const cls =
     cat === 'emergency'
       ? active
-        ? 'w-4 h-4 text-rose-600'
-        : 'w-3.5 h-3.5 text-rose-400'
+        ? 'w-4 h-4 text-rose-600 dark:text-rose-400'
+        : 'w-3.5 h-3.5 text-rose-400 dark:text-rose-500'
       : active
-        ? 'w-4 h-4 text-slate-900'
-        : 'w-3.5 h-3.5 text-slate-400';
+        ? 'w-4 h-4 text-slate-900 dark:text-slate-50'
+        : 'w-3.5 h-3.5 text-slate-400 dark:text-slate-500';
 
   switch (cat) {
     case 'leftovers':
@@ -131,24 +131,24 @@ export const CategoryWheelPicker: React.FC<CategoryWheelPickerProps> = ({
 
   return (
     <div
-      className={`relative rounded-2xl border border-slate-200 bg-white overflow-hidden select-none ${
+      className={`relative rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden select-none ${
         disabled ? 'opacity-65 pointer-events-none' : ''
       }`}
     >
       {/* Center Highlight Drum Band */}
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 top-[44px] h-[44px] bg-stone-50/90 border-y border-slate-200 pointer-events-none z-0"
+        className="absolute inset-x-0 top-[44px] h-[44px] bg-stone-50/90 dark:bg-slate-700/60 border-y border-slate-200 dark:border-slate-600 pointer-events-none z-0"
       />
 
       {/* Top & Bottom Cylindrical Fade Gradients */}
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-[44px] bg-gradient-to-b from-white via-white/85 to-transparent pointer-events-none z-10"
+        className="absolute inset-x-0 top-0 h-[44px] bg-gradient-to-b from-white via-white/85 dark:from-slate-800 dark:via-slate-800/85 to-transparent pointer-events-none z-10"
       />
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 bottom-0 h-[44px] bg-gradient-to-t from-white via-white/85 to-transparent pointer-events-none z-10"
+        className="absolute inset-x-0 bottom-0 h-[44px] bg-gradient-to-t from-white via-white/85 dark:from-slate-800 dark:via-slate-800/85 to-transparent pointer-events-none z-10"
       />
 
       {/* Scroll-Snap Picker Wheel Viewport */}
@@ -174,8 +174,8 @@ export const CategoryWheelPicker: React.FC<CategoryWheelPickerProps> = ({
               style={{ height: ITEM_HEIGHT }}
               className={`w-full px-4 snap-center flex items-center justify-between gap-2 transition-all cursor-pointer ${
                 isSelected
-                  ? 'text-slate-900 font-bold scale-100 opacity-100'
-                  : 'text-slate-400 font-medium scale-[0.97] opacity-75 hover:opacity-100'
+                  ? 'text-slate-900 dark:text-slate-50 font-bold scale-100 opacity-100'
+                  : 'text-slate-400 dark:text-slate-500 font-medium scale-[0.97] opacity-75 hover:opacity-100'
               }`}
             >
               <span className="flex items-center gap-2.5 min-w-0">
@@ -186,7 +186,7 @@ export const CategoryWheelPicker: React.FC<CategoryWheelPickerProps> = ({
               </span>
               <span
                 className={`text-[11px] truncate hidden sm:inline ${
-                  isSelected ? 'text-slate-500 font-normal' : 'text-slate-300'
+                  isSelected ? 'text-slate-500 dark:text-slate-300 font-normal' : 'text-slate-300 dark:text-slate-600'
                 }`}
               >
                 {lang === 'zh' ? cat.shortDescZh : cat.shortDescEn}
@@ -207,7 +207,7 @@ export const CategoryWheelPicker: React.FC<CategoryWheelPickerProps> = ({
             aria-label={lang === 'zh' ? '上一個分類' : 'Previous category'}
             disabled={selectedIndex === 0}
             onClick={() => selectByIndex(selectedIndex - 1)}
-            className="w-8 h-8 rounded-lg border border-slate-200 bg-white/95 hover:bg-slate-50 disabled:opacity-35 flex items-center justify-center text-slate-700 cursor-pointer disabled:cursor-not-allowed shadow-2xs"
+            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-600 bg-white/95 dark:bg-slate-700 hover:bg-slate-50 dark:hover:bg-slate-600 disabled:opacity-35 flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer disabled:cursor-not-allowed shadow-2xs"
           >
             <ChevronUp className="w-4 h-4" />
           </button>
@@ -216,7 +216,7 @@ export const CategoryWheelPicker: React.FC<CategoryWheelPickerProps> = ({
             aria-label={lang === 'zh' ? '下一個分類' : 'Next category'}
             disabled={selectedIndex === SEVEN_TASK_CATEGORIES.length - 1}
             onClick={() => selectByIndex(selectedIndex + 1)}
-            className="w-8 h-8 rounded-lg border border-slate-200 bg-white/95 hover:bg-slate-50 disabled:opacity-35 flex items-center justify-center text-slate-700 cursor-pointer disabled:cursor-not-allowed shadow-2xs"
+            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-600 bg-white/95 dark:bg-slate-700 hover:bg-slate-50 dark:hover:bg-slate-600 disabled:opacity-35 flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer disabled:cursor-not-allowed shadow-2xs"
           >
             <ChevronDown className="w-4 h-4" />
           </button>

@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
+import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
 import {
   PostItem,
   OrderItem,
@@ -168,14 +170,19 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const categoryBadgeLabel = getCategoryLabel(post.category, lang);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden text-xs flex flex-col max-h-[90vh]">
+    <div className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 ${GLASS_MODAL_BACKDROP}`}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={SPRING_PHYSICS}
+        className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[90vh] ${LIQUID_GLASS_CARD}`}
+      >
         {/* Header (Red Emergency Styling for SOS, Slate for standard) */}
         <div
-          className={`p-4 sm:p-5 border-b flex items-center justify-between shrink-0 text-white ${
+          className={`p-4 sm:p-5 border-b flex items-center justify-between shrink-0 text-white backdrop-blur-md ${
             isEmergency
-              ? 'bg-rose-950 border-rose-800'
-              : 'bg-slate-900 border-slate-800'
+              ? 'bg-rose-950/90 border-rose-800/70'
+              : 'bg-slate-900/90 dark:bg-slate-950/90 border-white/10'
           }`}
         >
           <div className="flex items-center gap-2 flex-wrap">
@@ -237,7 +244,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           {/* Creator Header Row */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-bold text-slate-900 text-sm">
+              <span className="font-bold text-slate-900 dark:text-slate-50 text-sm">
                 {isSexRestricted
                   ? post.creatorRealName
                     ? `${resolvedCreatorName}（${post.creatorRealName}）`
@@ -249,36 +256,36 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     : resolvedCreatorName}
               </span>
               {!post.isCreatorAnonymous && creatorProfile?.majorGrade && (
-                <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium border border-slate-200">
+                <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium border border-slate-200 dark:border-slate-600">
                   {creatorProfile.majorGrade}
                 </span>
               )}
               {post.isCreatorAnonymous === true && !isSexRestricted && (
-                <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold border border-slate-200">
+                <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold border border-slate-200 dark:border-slate-600">
                   {lang === 'zh' ? '🛡️ 匿名防護中' : '🛡️ Anonymous'}
                 </span>
               )}
-              <span className="text-emerald-700 font-mono font-semibold">
+              <span className="text-emerald-700 dark:text-emerald-400 font-mono font-semibold">
                 {lang === 'zh' ? `信任 ${resolvedTrustScore}` : `Trust ${resolvedTrustScore}`}
               </span>
               {creatorRating && creatorRating.count > 0 && creatorRating.avgRating !== null && (
-                <span className="text-amber-600 font-mono font-semibold">
+                <span className="text-amber-600 dark:text-amber-400 font-mono font-semibold">
                   ★ {creatorRating.avgRating.toFixed(1)} ({creatorRating.count})
                 </span>
               )}
-              <span className="text-slate-400">·</span>
-              <span className="text-slate-500">{localizeTimeString(post.createdAt, lang)}</span>
+              <span className="text-slate-400 dark:text-slate-500">·</span>
+              <span className="text-slate-500 dark:text-slate-400">{localizeTimeString(post.createdAt, lang)}</span>
             </div>
 
-            <span className="font-mono text-xs text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg font-bold shrink-0 tabular-nums">
+            <span className="font-mono text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 rounded-lg font-bold shrink-0 tabular-nums">
               {post.rewardAmount === 0 ? t.free : `NT$ ${post.rewardAmount}`}
             </span>
           </div>
 
           {/* Emergency SOS Banner */}
           {isEmergency && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-rose-900 text-xs font-semibold">
-              <Siren className="w-4 h-4 text-rose-600 shrink-0" />
+            <div className="p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-xl flex items-center gap-2 text-rose-900 dark:text-rose-200 text-xs font-semibold">
+              <Siren className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
               <span>
                 {lang === 'zh'
                   ? '校園緊急求助：若您在附近且能提供協助，請點擊下方按鈕立刻聯絡！'
@@ -289,24 +296,24 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
           {/* Dorm / Biological Sex Safety Policy Banner (Strictly Neutral Styling) */}
           {isSexRestricted && (
-            <div className="p-3 bg-stone-100 border border-stone-300 rounded-xl flex items-center gap-2 text-slate-800 text-xs font-semibold">
-              <Lock className="w-4 h-4 text-slate-600 shrink-0" />
+            <div className="p-3 bg-stone-100 dark:bg-slate-900/70 border border-stone-300 dark:border-slate-700 rounded-xl flex items-center gap-2 text-slate-800 dark:text-slate-200 text-xs font-semibold">
+              <Lock className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" />
               <span>{effSex === 'female' ? t.femaleLockNotice : t.maleLockNotice}</span>
             </div>
           )}
 
           {/* Auto-translated Title */}
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-50 leading-snug">
               {displayTitle}
             </h2>
           </div>
 
           {/* Quota Panel — STRICTLY ONLY for leftovers & group_buy */}
           {showQuotaPanel && (
-            <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl flex items-center justify-between text-xs text-amber-950">
+            <div className="p-3 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 rounded-xl flex items-center justify-between text-xs text-amber-950 dark:text-amber-200">
               <div className="flex items-center gap-2 font-bold">
-                <Users className="w-4 h-4 text-amber-700 shrink-0" />
+                <Users className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
                 <span>
                   {isSoldOut
                     ? lang === 'zh'
@@ -321,50 +328,50 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         : `🛒 ${post.remainingQuota} group-buy spots left`}
                 </span>
               </div>
-              <span className="text-[11px] font-mono text-amber-800">
+              <span className="text-[11px] font-mono text-amber-800 dark:text-amber-300">
                 {lang === 'zh' ? `總名額 ${post.totalQuota} 份` : `${post.totalQuota} total`}
               </span>
             </div>
           )}
 
           {/* Auto-translated Description */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+          <div className="bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
             {displayDesc}
           </div>
 
           {/* Location & Distance */}
-          <div className="p-3 bg-emerald-50/60 border border-emerald-200 rounded-xl flex items-center justify-between text-xs text-emerald-950">
+          <div className="p-3 bg-emerald-50/60 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 rounded-xl flex items-center justify-between text-xs text-emerald-950 dark:text-emerald-100">
             <div className="flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-emerald-700 shrink-0" />
+              <MapPin className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
               <div>
                 <span className="font-bold block">{displayLocation}</span>
-                <span className="text-[11px] text-emerald-800">
+                <span className="text-[11px] text-emerald-800 dark:text-emerald-300">
                   {lang === 'zh' ? '目前距您約' : 'Approx. distance:'} <strong>{formattedDist}</strong>
                 </span>
               </div>
             </div>
-            <div className="flex items-center gap-1 text-[11px] font-mono text-slate-700 bg-white/90 px-2.5 py-1 rounded-lg border border-emerald-200 tabular-nums">
-              <Clock className="w-3.5 h-3.5 text-slate-400" />
+            <div className="flex items-center gap-1 text-[11px] font-mono text-slate-700 dark:text-slate-200 bg-white/90 dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800 tabular-nums">
+              <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
               <span>{displayTime}</span>
             </div>
           </div>
 
           {/* Payment Info */}
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+          <div className="p-3 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                <CreditCard className="w-3.5 h-3.5 text-slate-500" />
+              <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-100">
+                <CreditCard className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span>
                   {lang === 'zh' ? '付款方式：' : 'Payment: '}
                   {paymentLabel}
                 </span>
               </div>
-              <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+              <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-md">
                 {directionLabel}
               </span>
             </div>
             {displayPaymentNote && (
-              <p className="text-[11px] text-slate-600 pl-5">
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 pl-5">
                 {lang === 'zh' ? '收款備註：' : 'Payment note: '}
                 {displayPaymentNote}
               </p>
@@ -372,8 +379,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           </div>
 
           {post.femaleOnlyRecommended && !isSexRestricted && (
-            <div className="p-2.5 bg-stone-100 border border-stone-200 rounded-xl flex items-center gap-2 text-slate-800 text-xs">
-              <ShieldAlert className="w-4 h-4 text-slate-600 shrink-0" />
+            <div className="p-2.5 bg-stone-100 dark:bg-slate-900/70 border border-stone-200 dark:border-slate-700 rounded-xl flex items-center gap-2 text-slate-800 dark:text-slate-200 text-xs">
+              <ShieldAlert className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" />
               <span>
                 {lang === 'zh'
                   ? '提醒標籤：發布者勾選「建議女性接單」。'
@@ -386,7 +393,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             {displayTags.map((tg, i) => (
               <span
                 key={i}
-                className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md"
+                className="text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-md"
               >
                 {tg}
               </span>
@@ -395,8 +402,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0 bg-slate-50">
-          <div className="text-slate-500 text-[11px] truncate">
+        <div className="p-4 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 shrink-0 bg-slate-50 dark:bg-slate-900">
+          <div className="text-slate-500 dark:text-slate-400 text-[11px] truncate">
             {post.rewardAmount === 0
               ? lang === 'zh'
                 ? '免費校園互助'
@@ -413,7 +420,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     onClose();
                     onEditPost(post);
                   }}
-                  className="px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   <span>{lang === 'zh' ? '編輯任務' : 'Edit Task'}</span>
@@ -424,7 +431,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     onClose();
                     onDeletePost(post);
                   }}
-                  className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{lang === 'zh' ? '刪除任務' : 'Delete'}</span>
@@ -437,13 +444,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   onClose();
                   onOpenOrderChat(existingOrder);
                 }}
-                className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer text-xs flex items-center gap-1.5"
+                className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer text-xs flex items-center gap-1.5"
               >
                 <MessageSquare className="w-3.5 h-3.5" />
                 <span>{lang === 'zh' ? '進入專屬 1-on-1 聊天室' : 'Open Order Chat'}</span>
               </button>
             ) : isBlockedBySex ? (
-              <span className="px-3 py-2 bg-stone-200 text-slate-800 border border-stone-300 font-bold rounded-xl text-[11px]">
+              <span className="px-3 py-2 bg-stone-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 border border-stone-300 dark:border-slate-600 font-bold rounded-xl text-[11px]">
                 {effSex === 'female'
                   ? lang === 'zh'
                     ? '僅限生理女性接單'
@@ -483,13 +490,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 </span>
               </button>
             ) : isExpired ? (
-              <span className="px-3 py-2 bg-slate-200 text-slate-600 font-bold rounded-xl text-[11px]">
+              <span className="px-3 py-2 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold rounded-xl text-[11px]">
                 {lang === 'zh' ? '任務已過期' : 'Task Expired'}
               </span>
             ) : null}
           </div>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };

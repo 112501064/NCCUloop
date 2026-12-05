@@ -29,6 +29,8 @@
         "maliciousReportCount": { "type": "number" },
         "reportSuspendedUntil": { "type": "number" },
         "isVerifiedStudent": { "type": "boolean" },
+        "isProfileSetup": { "type": "boolean" },
+        "seenTips": { "type": "object", "description": "One-time contextual feature tips dismissal flags" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "nccuEmail", "nickname", "isVerifiedStudent", "updatedAt"]
@@ -141,6 +143,9 @@
         "noFaultCancelledByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "creatorReportDismissed": { "type": "boolean" },
         "accepterReportDismissed": { "type": "boolean" },
+        "lastMessageText": { "type": "string", "maxLength": 200 },
+        "lastMessageSenderUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastMessageAtMs": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -219,6 +224,25 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["recipientUid", "type", "title", "message", "read", "createdAt"]
+    },
+    "FeedbackItem": {
+      "title": "FeedbackItem",
+      "description": "Direct user feedback, sex change request, or support inquiry stored under feedbacks/{feedbackId}",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 128, "pattern": "^[a-zA-Z0-9._%+\\-]+@g\\.nccu\\.edu\\.tw$" },
+        "nickname": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "enum": ["bug_report", "sex_change", "suggestion", "appeal"] },
+        "content": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["pending", "in_progress", "resolved"] },
+        "adminReply": { "type": "string", "maxLength": 1000 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "nickname", "category", "content", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -253,6 +277,10 @@
     "/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/NotificationItem" },
       "description": "Formal user notifications created strictly by admins upon resolution"
+    },
+    "/feedbacks/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackItem" },
+      "description": "User feedback & admin support tickets"
     }
   }
 }

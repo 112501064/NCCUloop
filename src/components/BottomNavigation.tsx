@@ -1,7 +1,9 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { LayoutGrid, MapPin, Plus, MessageCircle, User } from 'lucide-react';
 import { Language } from '../types';
 import { I18N } from '../data/i18n';
+import { LIQUID_GLASS_CARD, SPRING_PHYSICS, TACTILE_SPRING } from '../utils/glass';
 
 export type AppNavTab = 'tasks' | 'locations' | 'post' | 'chats' | 'profile';
 
@@ -23,66 +25,97 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
   const t = I18N[lang];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-30 bg-white/90 backdrop-blur-md border-t border-slate-200/80">
-      <div className="max-w-xl mx-auto px-2 h-16 grid grid-cols-5 items-center">
+    <nav
+      aria-label={lang === 'zh' ? '主導覽列' : 'Main Navigation'}
+      className="fixed bottom-3 sm:bottom-4 left-3 right-3 z-30 pointer-events-none"
+    >
+      <div
+        className={`relative max-w-md mx-auto pointer-events-auto rounded-full px-1.5 py-1.5 grid grid-cols-5 items-center overflow-hidden transition-colors ${LIQUID_GLASS_CARD}`}
+      >
         {/* 1. 任務 (Tasks / Categories) */}
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.9 }}
+          transition={TACTILE_SPRING}
           onClick={() => onChangeTab('tasks')}
-          className={`min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 text-center transition-colors cursor-pointer ${
+          className={`relative z-10 min-h-[46px] flex flex-col items-center justify-center gap-0.5 py-1 text-center rounded-full transition-colors cursor-pointer ${
             activeTab === 'tasks'
-              ? 'text-slate-900 font-bold'
-              : 'text-slate-400 hover:text-slate-600 font-medium'
+              ? 'text-slate-900 dark:text-slate-50 font-bold'
+              : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-medium'
           }`}
         >
-          <LayoutGrid className={`w-5 h-5 ${activeTab === 'tasks' ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
-          <span className="text-[11px] leading-none whitespace-nowrap">{t.tabTasks}</span>
-        </button>
+          {activeTab === 'tasks' && (
+            <motion.div
+              layoutId="activeNavBubble"
+              transition={SPRING_PHYSICS}
+              className="absolute inset-0.5 rounded-full bg-slate-900/10 dark:bg-white/15 border border-white/60 dark:border-white/15 -z-10"
+            />
+          )}
+          <LayoutGrid className={`w-[18px] h-[18px] ${activeTab === 'tasks' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+          <span className="text-[10px] leading-none whitespace-nowrap">{t.tabTasks}</span>
+        </motion.button>
 
         {/* 2. 地點 (Locations / Nearby) */}
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.9 }}
+          transition={TACTILE_SPRING}
           onClick={() => onChangeTab('locations')}
-          className={`min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 text-center transition-colors cursor-pointer ${
+          className={`relative z-10 min-h-[46px] flex flex-col items-center justify-center gap-0.5 py-1 text-center rounded-full transition-colors cursor-pointer ${
             activeTab === 'locations'
-              ? 'text-slate-900 font-bold'
-              : 'text-slate-400 hover:text-slate-600 font-medium'
+              ? 'text-slate-900 dark:text-slate-50 font-bold'
+              : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-medium'
           }`}
         >
-          <MapPin className={`w-5 h-5 ${activeTab === 'locations' ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
-          <span className="text-[11px] leading-none whitespace-nowrap">{t.tabLocations}</span>
-        </button>
+          {activeTab === 'locations' && (
+            <motion.div
+              layoutId="activeNavBubble"
+              transition={SPRING_PHYSICS}
+              className="absolute inset-0.5 rounded-full bg-slate-900/10 dark:bg-white/15 border border-white/60 dark:border-white/15 -z-10"
+            />
+          )}
+          <MapPin className={`w-[18px] h-[18px] ${activeTab === 'locations' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+          <span className="text-[10px] leading-none whitespace-nowrap">{t.tabLocations}</span>
+        </motion.button>
 
-        {/* 3. 發布 (Post) - Centered Elevated Circular Button */}
-        <div className="flex flex-col items-center justify-center">
-          <button
+        {/* 3. 發布 (Post) - Centered Tactile Spring Circular Action */}
+        <div className="relative z-10 flex items-center justify-center">
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.9 }}
+            whileHover={{ scale: 1.04 }}
+            transition={TACTILE_SPRING}
             onClick={onOpenCreatePost}
-            className="flex flex-col items-center justify-center -mt-4 cursor-pointer group"
+            aria-label={lang === 'zh' ? '發布任務' : 'Create Task'}
             title={lang === 'zh' ? '發布任務' : 'Create Task'}
+            className="w-11 h-11 rounded-full bg-slate-900 dark:bg-emerald-500 text-white dark:text-slate-950 flex items-center justify-center shadow-[0_6px_16px_rgba(15,23,42,0.22)] dark:shadow-[0_6px_18px_rgba(16,185,129,0.35)] border border-white/25 dark:border-white/30 hover:bg-emerald-700 dark:hover:bg-emerald-400 transition-colors cursor-pointer"
           >
-            <div className="w-12 h-12 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-md ring-4 ring-white/95 group-hover:bg-emerald-700 transition-all group-active:scale-95">
-              <Plus className="w-6 h-6 stroke-[2.5]" />
-            </div>
-            <span className="text-[10px] text-slate-700 font-bold mt-1 leading-none whitespace-nowrap">
-              {t.tabPost}
-            </span>
-          </button>
+            <Plus className="w-5 h-5 stroke-[2.6]" />
+          </motion.button>
         </div>
 
         {/* 4. 聊天 (Chat / Orders) - MessageCircle Icon + Unread/Pending Red Badge */}
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.9 }}
+          transition={TACTILE_SPRING}
           onClick={() => onChangeTab('chats')}
-          className={`relative min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 text-center transition-colors cursor-pointer ${
+          className={`relative z-10 min-h-[46px] flex flex-col items-center justify-center gap-0.5 py-1 text-center rounded-full transition-colors cursor-pointer ${
             activeTab === 'chats'
-              ? 'text-slate-900 font-bold'
-              : 'text-slate-400 hover:text-slate-600 font-medium'
+              ? 'text-slate-900 dark:text-slate-50 font-bold'
+              : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-medium'
           }`}
         >
+          {activeTab === 'chats' && (
+            <motion.div
+              layoutId="activeNavBubble"
+              transition={SPRING_PHYSICS}
+              className="absolute inset-0.5 rounded-full bg-slate-900/10 dark:bg-white/15 border border-white/60 dark:border-white/15 -z-10"
+            />
+          )}
           <div className="relative">
             <MessageCircle
-              className={`w-5 h-5 ${activeTab === 'chats' ? 'stroke-[2.4]' : 'stroke-[1.8]'}`}
+              className={`w-[18px] h-[18px] ${activeTab === 'chats' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`}
             />
             {activeChatsCount > 0 && (
               <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white font-mono text-[9px] font-bold flex items-center justify-center shadow-2xs tabular-nums">
@@ -90,22 +123,31 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
               </span>
             )}
           </div>
-          <span className="text-[11px] leading-none whitespace-nowrap">{t.tabChats}</span>
-        </button>
+          <span className="text-[10px] leading-none whitespace-nowrap">{t.tabChats}</span>
+        </motion.button>
 
         {/* 5. 個人 (Profile) */}
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.9 }}
+          transition={TACTILE_SPRING}
           onClick={() => onChangeTab('profile')}
-          className={`min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 text-center transition-colors cursor-pointer ${
+          className={`relative z-10 min-h-[46px] flex flex-col items-center justify-center gap-0.5 py-1 text-center rounded-full transition-colors cursor-pointer ${
             activeTab === 'profile'
-              ? 'text-slate-900 font-bold'
-              : 'text-slate-400 hover:text-slate-600 font-medium'
+              ? 'text-slate-900 dark:text-slate-50 font-bold'
+              : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-medium'
           }`}
         >
-          <User className={`w-5 h-5 ${activeTab === 'profile' ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
-          <span className="text-[11px] leading-none whitespace-nowrap">{t.tabProfile}</span>
-        </button>
+          {activeTab === 'profile' && (
+            <motion.div
+              layoutId="activeNavBubble"
+              transition={SPRING_PHYSICS}
+              className="absolute inset-0.5 rounded-full bg-slate-900/10 dark:bg-white/15 border border-white/60 dark:border-white/15 -z-10"
+            />
+          )}
+          <User className={`w-[18px] h-[18px] ${activeTab === 'profile' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+          <span className="text-[10px] leading-none whitespace-nowrap">{t.tabProfile}</span>
+        </motion.button>
       </div>
     </nav>
   );

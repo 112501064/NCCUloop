@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { signInWithPopup, signOut } from 'firebase/auth';
-import { auth, googleProvider } from '../firebase';
-import { UserProfile, Language, CampusZone, BiologicalSex } from '../types';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db, googleProvider } from '../firebase';
+import { UserProfile, Language, CampusZone, BiologicalSex, SeenTipsMap } from '../types';
 import { APP_CONFIG, isAllowedNccuEmail } from '../config/appConfig';
 import { NccuLoopLogo } from './NccuLoopLogo';
 import {
@@ -20,6 +21,7 @@ import {
 
 interface OnboardingGateProps {
   onComplete: (userProfile: Partial<UserProfile>) => void;
+  onExistingAccountLogin?: (userProfile: Partial<UserProfile>) => void;
   onQuickDemoLogin?: () => void;
   lang: Language;
   onToggleLang: () => void;
@@ -32,6 +34,7 @@ const PROGRAM_SUGGESTIONS = ['金融科技學程', '創意實驗室', '人工智
 
 export const OnboardingGate: React.FC<OnboardingGateProps> = ({
   onComplete,
+  onExistingAccountLogin,
   onQuickDemoLogin,
   lang,
   onToggleLang,
@@ -81,6 +84,77 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
             : 'Only @g.nccu.edu.tw accounts are allowed.'
         );
         return;
+      }
+
+      // Immediately inspect Firestore users/{uid}: returning users skip onboarding Step 2/3 completely
+      const existingSnap = await getDoc(doc(db, 'users', user.uid)).catch(() => null);
+      if (existingSnap && existingSnap.exists()) {
+        const u = existingSnap.data();
+        const hasSetup =
+          u.isProfileSetup === true ||
+          (Boolean(u.majorGrade || u.department) &&
+            (u.biologicalSex === 'female' || u.biologicalSex === 'male'));
+        if (hasSetup) {
+          const bioSex: BiologicalSex =
+            u.biologicalSex === 'male' || u.biologicalSex === 'female'
+              ? u.biologicalSex
+              : 'female';
+          const nick = String(u.nickname || user.displayName || email.split('@')[0]);
+          const hydrated: Partial<UserProfile> = {
+            id: user.uid,
+            nccuEmail: email,
+            studentId: String(u.studentId || email.split('@')[0]),
+            name: nick,
+            nickname: nick,
+            realName: String(u.realName || nick),
+            nameEn: nick,
+            avatar: user.photoURL || undefined,
+            biologicalSex: bioSex,
+            gender: bioSex,
+            isProfileSetup: true,
+            department: String(u.department || u.majorGrade || ''),
+            year: String(u.year || ''),
+            majorGrade: u.majorGrade ? String(u.majorGrade) : undefined,
+            doubleMajors: Array.isArray(u.doubleMajors) ? u.doubleMajors.map(String) : [],
+            minors: Array.isArray(u.minors) ? u.minors.map(String) : [],
+            programs: Array.isArray(u.programs) ? u.programs.map(String) : [],
+            dormLocation: String(u.dormLocation || ''),
+            bio: u.bio !== undefined ? String(u.bio) : '',
+            zone: (u.zone as CampusZone) || 'downhill',
+            canTutorSubjects: Array.isArray(u.canTutorSubjects)
+              ? u.canTutorSubjects.map(String)
+              : [],
+            subscribedTags: Array.isArray(u.subscribedTags) ? u.subscribedTags.map(String) : [],
+            trustScore: typeof u.trustScore === 'number' ? u.trustScore : 90,
+            helpCount:
+              typeof u.helpCount === 'number'
+                ? u.helpCount
+                : typeof u.completedTasks === 'number'
+                  ? u.completedTasks
+                  : 0,
+            completedTasks: typeof u.completedTasks === 'number' ? u.completedTasks : 0,
+            maliciousReportCount:
+              typeof u.maliciousReportCount === 'number' ? u.maliciousReportCount : 0,
+            reportSuspendedUntil:
+              typeof u.reportSuspendedUntil === 'number' ? u.reportSuspendedUntil : undefined,
+            seenTips:
+              u.seenTips && typeof u.seenTips === 'object'
+                ? ({
+                    map: Boolean((u.seenTips as Record<string, unknown>).map),
+                    post: Boolean((u.seenTips as Record<string, unknown>).post),
+                    chatRoom: Boolean((u.seenTips as Record<string, unknown>).chatRoom),
+                    profile: Boolean((u.seenTips as Record<string, unknown>).profile),
+                  } satisfies SeenTipsMap)
+                : undefined,
+            isVerifiedStudent: true,
+          };
+          if (onExistingAccountLogin) {
+            onExistingAccountLogin(hydrated);
+          } else {
+            onComplete(hydrated);
+          }
+          return;
+        }
       }
 
       setVerifiedUid(user.uid);
@@ -213,37 +287,37 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-between items-center p-4 sm:p-6 font-sans relative">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-900 text-slate-900 dark:text-slate-50 flex flex-col justify-between items-center p-4 sm:p-6 font-sans relative transition-colors">
       {/* Top Bar with fixed Bilingual Toggle */}
       <header className="w-full max-w-4xl flex items-center justify-between py-2">
         <div className="flex items-center gap-3">
           <NccuLoopLogo size="sm" />
-          <span className="font-bold text-slate-900 text-sm tracking-tight hidden sm:inline">
+          <span className="font-bold text-slate-900 dark:text-slate-50 text-sm tracking-tight hidden sm:inline">
             {lang === 'zh' ? '政大圈圈' : APP_CONFIG.appNameEn}
           </span>
         </div>
 
         <button
           onClick={onToggleLang}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
           title="切換語言 / Toggle Language"
         >
-          <Globe className="w-3.5 h-3.5 text-slate-500" />
+          <Globe className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
           <span>{lang === 'zh' ? 'English' : '繁體中文'}</span>
         </button>
       </header>
 
       {/* Center Card Gate */}
       <main className="w-full max-w-md my-auto py-4">
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 sm:p-7 space-y-5">
+        <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-sm p-6 sm:p-7 space-y-5">
           <div className="text-center space-y-2">
             <div className="flex justify-center mb-1">
               <NccuLoopLogo size="lg" />
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
               {lang === 'zh' ? '政大圈圈' : APP_CONFIG.appNameEn}
             </h1>
-            <p className="text-xs text-slate-500 leading-relaxed max-w-xs mx-auto">
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
               {lang === 'zh' ? APP_CONFIG.tagline : APP_CONFIG.taglineEn}
             </p>
           </div>
@@ -255,10 +329,10 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                 key={s}
                 className={`h-1.5 rounded-full transition-all duration-200 ${
                   step === s
-                    ? 'w-8 bg-emerald-600'
+                    ? 'w-8 bg-emerald-600 dark:bg-emerald-500'
                     : step > s
-                      ? 'w-4 bg-slate-800'
-                      : 'w-4 bg-slate-200'
+                      ? 'w-4 bg-slate-800 dark:bg-slate-400'
+                      : 'w-4 bg-slate-200 dark:bg-slate-700'
                 }`}
               />
             ))}
@@ -268,21 +342,21 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
           {step === 1 && (
             <div className="space-y-5 pt-1 animate-in fade-in duration-150">
               <div className="space-y-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-800">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
                   STEP 1 / 3
                 </span>
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
                   {lang === 'zh' ? '政大專屬身分驗證' : 'NCCU Google Verification'}
                 </h2>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                   {lang === 'zh'
                     ? '請使用政大 Google 教育帳號 @g.nccu.edu.tw 登入，確保一人一號實名安全'
                     : 'Please sign in with your @g.nccu.edu.tw Google Education account to ensure one-account real-name safety.'}
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5 text-[11px] text-slate-600">
-                <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700 flex items-center gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
+                <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <span>
                   {lang === 'zh'
                     ? '僅開放 @g.nccu.edu.tw 網域登入，外部與其他網域信箱皆無法進入。'
@@ -295,7 +369,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                   type="button"
                   onClick={handleNccuGoogleSignIn}
                   disabled={isSigningIn}
-                  className="w-full py-3.5 px-4 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2.5"
+                  className="w-full py-3.5 px-4 bg-slate-900 dark:bg-emerald-700 hover:bg-slate-800 dark:hover:bg-emerald-600 disabled:opacity-60 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2.5"
                 >
                   {isSigningIn ? (
                     <Loader2 className="w-4 h-4 animate-spin text-white" />
@@ -331,8 +405,8 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                 </button>
 
                 {authError && (
-                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center gap-2 text-rose-700 text-xs font-semibold">
-                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 flex items-center gap-2 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+                    <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                     <span>{authError}</span>
                   </div>
                 )}
@@ -344,21 +418,21 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
           {step === 2 && (
             <div className="space-y-4 pt-1 animate-in fade-in duration-150">
               <div className="space-y-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-800">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
                   STEP 2 / 3
                 </span>
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
                   {lang === 'zh' ? '建立個人與學籍檔案' : 'Create Profile & Academic Info'}
                 </h2>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-mono font-semibold text-emerald-800">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-[11px] font-mono font-semibold text-emerald-800 dark:text-emerald-300">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span className="truncate">{verifiedEmail}</span>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                     {lang === 'zh' ? '校園暱稱 (必填)' : 'Nickname (Required)'}
                   </label>
                   <input
@@ -367,12 +441,12 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                     value={nickname}
                     onChange={(e) => setNickname(e.target.value)}
                     placeholder={lang === 'zh' ? '例：政大巧芸、山道騎手' : 'e.g. Audrey'}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition-all"
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500 focus:bg-white dark:focus:bg-slate-900 transition-all"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                     {lang === 'zh' ? '真實姓名 (必填)' : 'Real Name (Required)'}
                   </label>
                   <input
@@ -381,26 +455,26 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                     value={realName}
                     onChange={(e) => setRealName(e.target.value)}
                     placeholder={lang === 'zh' ? '例：陳巧芸' : 'e.g. Audrey Chen'}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 focus:bg-white transition-all"
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500 focus:bg-white dark:focus:bg-slate-900 transition-all"
                   />
                 </div>
               </div>
-              <p className="text-[10px] text-slate-400 -mt-2">
+              <p className="text-[10px] text-slate-400 dark:text-slate-500 -mt-2">
                 {lang === 'zh'
                   ? '平時大廳與個人主頁僅顯示「暱稱」；唯有雙方同意解除匿名或宿區實名任務時，才顯示「暱稱（本名）」。'
                   : 'Only your nickname is shown publicly unless both consent or for dorm real-ID tasks.'}
               </p>
 
               {/* Academic Background Section */}
-              <div className="p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                  <GraduationCap className="w-4 h-4 text-emerald-700" />
+              <div className="p-3.5 rounded-2xl bg-slate-50/90 dark:bg-slate-900/70 border border-slate-200/90 dark:border-slate-700 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+                  <GraduationCap className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                   <span>{lang === 'zh' ? '學籍背景設定' : 'Academic Background'}</span>
                 </div>
 
                 {/* 1. Required Major + Grade (Clean pure text input) */}
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-700">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
                     {lang === 'zh' ? '主修系級 (必填)' : 'Major & Grade (Required)'}
                   </label>
                   <input
@@ -413,7 +487,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                         ? '輸入系級，如：資管三、法律二'
                         : 'Enter major & grade, e.g. MIS Junior'
                     }
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
                   />
                 </div>
 
@@ -452,8 +526,8 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                           }
                           className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
                             isActive
-                              ? 'bg-slate-900 text-white border-slate-900'
-                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                              ? 'bg-slate-900 dark:bg-emerald-700 text-white border-slate-900 dark:border-emerald-700'
+                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                           }`}
                         >
                           {lang === 'zh' ? btn.zh : btn.en}
@@ -487,7 +561,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                             ? '輸入雙主修系所（按 Enter 或 + 可連續新增）'
                             : 'Enter double major (Enter or + to add)'
                         }
-                        className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                        className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
                       />
                       <button
                         type="button"
@@ -501,7 +575,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                           )
                         }
                         disabled={!doubleMajorInput.trim()}
-                        className="px-2.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
+                        className="px-2.5 py-1.5 bg-slate-900 dark:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
                       >
                         <Plus className="w-3 h-3" />
                       </button>
@@ -526,7 +600,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                             ? '輸入輔系名稱（按 Enter 或 + 可連續新增）'
                             : 'Enter minor (Enter or + to add)'
                         }
-                        className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                        className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
                       />
                       <button
                         type="button"
@@ -534,7 +608,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                           addChip(minorInput, minors, setMinors, setMinorInput, 10)
                         }
                         disabled={!minorInput.trim()}
-                        className="px-2.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
+                        className="px-2.5 py-1.5 bg-slate-900 dark:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
                       >
                         <Plus className="w-3 h-3" />
                       </button>
@@ -566,7 +640,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                               ? '輸入學分學程 / 微學程（按 Enter 或 + 可連續新增）'
                               : 'Enter program (Enter or + to add)'
                           }
-                          className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                          className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
                         />
                         <button
                           type="button"
@@ -580,7 +654,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                             )
                           }
                           disabled={!programInput.trim()}
-                          className="px-2.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
+                          className="px-2.5 py-1.5 bg-slate-900 dark:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -592,7 +666,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                               key={sug}
                               type="button"
                               onClick={() => setPrograms([...programs, sug])}
-                              className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-900 hover:border-slate-300 text-[10px] cursor-pointer"
+                              className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-500 text-[10px] cursor-pointer"
                             >
                               + {sug}
                             </button>
@@ -607,9 +681,9 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                       {doubleMajors.map((item) => (
                         <span
                           key={`dm-${item}`}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-800 text-[11px] font-medium"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-medium"
                         >
-                          <span className="text-[10px] text-slate-500 font-semibold">
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
                             {lang === 'zh' ? '[雙主修]' : '[2nd]'}
                           </span>
                           <span>{item}</span>
@@ -618,7 +692,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                             onClick={() =>
                               setDoubleMajors(doubleMajors.filter((x) => x !== item))
                             }
-                            className="text-slate-400 hover:text-slate-800 cursor-pointer"
+                            className="text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 cursor-pointer"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -627,16 +701,16 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                       {minors.map((item) => (
                         <span
                           key={`mn-${item}`}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-800 text-[11px] font-medium"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-medium"
                         >
-                          <span className="text-[10px] text-slate-500 font-semibold">
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
                             {lang === 'zh' ? '[輔系]' : '[Minor]'}
                           </span>
                           <span>{item}</span>
                           <button
                             type="button"
                             onClick={() => setMinors(minors.filter((x) => x !== item))}
-                            className="text-slate-400 hover:text-slate-800 cursor-pointer"
+                            className="text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 cursor-pointer"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -645,16 +719,16 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                       {programs.map((item) => (
                         <span
                           key={`pg-${item}`}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-medium"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-[11px] font-medium"
                         >
-                          <span className="text-[10px] text-emerald-700 font-semibold">
+                          <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">
                             {lang === 'zh' ? '[學程]' : '[Prog]'}
                           </span>
                           <span>{item}</span>
                           <button
                             type="button"
                             onClick={() => setPrograms(programs.filter((x) => x !== item))}
-                            className="text-emerald-700 hover:text-slate-900 cursor-pointer"
+                            className="text-emerald-700 dark:text-emerald-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -668,8 +742,8 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
               {/* Required Biological Sex (Neutral styling + Lock notice) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-slate-700 flex items-center gap-1">
-                    <Lock className="w-3.5 h-3.5 text-slate-500" />
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1">
+                    <Lock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                     <span>
                       {lang === 'zh' ? '生理性別 (必填 · 送出後鎖定)' : 'Biological Sex (Required · Locked)'}
                     </span>
@@ -686,16 +760,16 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                       onClick={() => setBiologicalSex(g.id as BiologicalSex)}
                       className={`py-2.5 px-3 rounded-xl border text-xs text-center cursor-pointer transition-all ${
                         biologicalSex === g.id
-                          ? 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs'
-                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          ? 'bg-slate-900 dark:bg-emerald-700 text-white border-slate-900 dark:border-emerald-700 font-bold shadow-2xs'
+                          : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
                     >
                       {lang === 'zh' ? g.zh : g.en}
                     </button>
                   ))}
                 </div>
-                <p className="text-[11px] text-slate-600 bg-stone-100 border border-stone-200 rounded-xl px-3 py-2 flex items-center gap-1.5 font-medium">
-                  <Lock className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-stone-100 dark:bg-slate-900/70 border border-stone-200 dark:border-slate-700 rounded-xl px-3 py-2 flex items-center gap-1.5 font-medium">
+                  <Lock className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 shrink-0" />
                   <span>
                     {lang === 'zh'
                       ? '為維護宿舍任務安全，送出後將鎖定無法自行更改'
@@ -706,7 +780,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
 
               {/* Campus Zone Capsules */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-700">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
                   {lang === 'zh' ? '常駐校區 (選填)' : 'Frequent Campus Area'}
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -721,8 +795,8 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                       onClick={() => setSelectedZone(z.id as CampusZone)}
                       className={`py-2 px-2 rounded-xl border text-xs text-center cursor-pointer transition-all ${
                         selectedZone === z.id
-                          ? 'bg-emerald-50 text-emerald-950 border-emerald-600 font-bold shadow-2xs'
-                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-950 dark:text-emerald-200 border-emerald-600 dark:border-emerald-500 font-bold shadow-2xs'
+                          : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
                     >
                       {lang === 'zh' ? z.zh : z.en}
@@ -735,7 +809,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="px-4 py-2.5 border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 text-xs font-medium cursor-pointer transition-colors"
+                  className="px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium cursor-pointer transition-colors"
                 >
                   <ArrowLeft className="w-3.5 h-3.5 inline mr-1" />
                   {lang === 'zh' ? '上一步' : 'Back'}
@@ -744,7 +818,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                   type="button"
                   disabled={!nickname.trim() || !realName.trim() || !majorGrade.trim() || !biologicalSex}
                   onClick={handleVerifyStep2}
-                  className="flex-1 py-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                  className="flex-1 py-3 bg-slate-900 dark:bg-emerald-700 hover:bg-slate-800 dark:hover:bg-emerald-600 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <span>{lang === 'zh' ? '前往步驟 3 (付款偏好)' : 'Next Step (Payment)'}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -757,13 +831,13 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
           {step === 3 && (
             <div className="space-y-4 pt-1 animate-in fade-in duration-150">
               <div className="space-y-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-800">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
                   STEP 3 / 3
                 </span>
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
                   {lang === 'zh' ? '偏好的支付與收款方式' : 'Preferred Payment Methods'}
                 </h2>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                   {lang === 'zh'
                     ? '本平台採「線下現金 / 事前轉帳雙向確認制」，不會自動扣款。勾選常用工具供發單快速預填：'
                     : 'Uses offline/manual payment confirmation (no auto-charge). Select preferred methods:'}
@@ -779,22 +853,22 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                       onClick={() => toggleGateway(opt.id)}
                       className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
                         isChecked
-                          ? 'bg-emerald-50/70 border-emerald-500 text-emerald-950 shadow-2xs'
-                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                          ? 'bg-emerald-50/70 dark:bg-emerald-950/60 border-emerald-500 text-emerald-950 dark:text-emerald-200 shadow-2xs'
+                          : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
                     >
                       <div className="flex items-center gap-2.5">
                         <span className="text-base">{opt.icon}</span>
                         <div>
-                          <div className="font-bold text-xs text-slate-900">{opt.name}</div>
-                          <div className="text-[10px] text-slate-500">{opt.desc}</div>
+                          <div className="font-bold text-xs text-slate-900 dark:text-slate-50">{opt.name}</div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400">{opt.desc}</div>
                         </div>
                       </div>
                       <input
                         type="checkbox"
                         checked={isChecked}
                         onChange={() => {}}
-                        className="accent-emerald-600 w-4 h-4 cursor-pointer"
+                        className="accent-emerald-600 dark:accent-emerald-500 w-4 h-4 cursor-pointer"
                       />
                     </div>
                   );
@@ -814,7 +888,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                 <button
                   type="button"
                   onClick={() => handleFinish(false)}
-                  className="w-full py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-xl text-xs font-medium transition-colors cursor-pointer text-center"
+                  className="w-full py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-medium transition-colors cursor-pointer text-center"
                 >
                   {lang === 'zh' ? '稍後再說，直接進入大廳' : 'Skip for now, enter lobby directly'}
                 </button>
@@ -824,7 +898,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="text-[11px] text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="text-[11px] text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                 >
                   ← {lang === 'zh' ? '返回修改基本資料' : 'Back to Profile'}
                 </button>
@@ -834,7 +908,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
         </div>
       </main>
 
-      <footer className="w-full max-w-4xl flex items-center justify-between py-2 text-[11px] text-slate-400">
+      <footer className="w-full max-w-4xl flex items-center justify-between py-2 text-[11px] text-slate-400 dark:text-slate-500">
         <span>© 2026 {APP_CONFIG.appNameEn} · National Chengchi University</span>
         <div className="flex items-center gap-3">
           <span>{lang === 'zh' ? '政大 @g.nccu.edu.tw 實名驗證' : 'Verified @g.nccu.edu.tw Account'}</span>
@@ -842,7 +916,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
             <button
               type="button"
               onClick={onQuickDemoLogin}
-              className="text-[11px] text-slate-400 hover:text-slate-600 underline underline-offset-2 cursor-pointer"
+              className="text-[11px] text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 underline underline-offset-2 cursor-pointer"
             >
               {lang === 'zh' ? 'Demo 快速登入' : 'Quick Demo Login'}
             </button>

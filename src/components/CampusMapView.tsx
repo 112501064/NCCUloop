@@ -15,6 +15,8 @@ import {
 } from '../hooks/useAutoTranslate';
 import { I18N } from '../data/i18n';
 import { ArrowRight, Crosshair, Loader2, MapPin, X } from 'lucide-react';
+import { motion, AnimatePresence, type PanInfo } from 'motion/react';
+import { LIQUID_GLASS_CARD, SPRING_PHYSICS, TACTILE_SPRING } from '../utils/glass';
 
 export type MapZoneFilter = 'all' | 'downhill' | 'uphill_dorms' | 'zhinan';
 
@@ -114,14 +116,32 @@ const MapPreviewCard: React.FC<{
   );
   const isEmergency = post.category === 'emergency';
 
+  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    if (info.offset.y > 55 || info.velocity.y > 280) {
+      onClose();
+    }
+  };
+
   return (
-    <div className="absolute inset-x-3 bottom-3 z-[450] bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl p-3.5 shadow-xl animate-in fade-in slide-in-from-bottom-2 duration-150">
+    <motion.div
+      initial={{ opacity: 0, y: 28, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 24, scale: 0.96 }}
+      transition={SPRING_PHYSICS}
+      drag="y"
+      dragConstraints={{ top: 0, bottom: 0 }}
+      dragElastic={{ top: 0.16, bottom: 0.65 }}
+      onDragEnd={handleDragEnd}
+      className={`absolute inset-x-3 bottom-3 z-[450] rounded-3xl p-3.5 pt-2.5 overflow-hidden cursor-grab active:cursor-grabbing ${LIQUID_GLASS_CARD}`}
+    >
+      <div className="w-9 h-1 rounded-full bg-slate-300/90 dark:bg-white/25 mx-auto mb-2.5" />
+
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 flex-wrap">
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 flex-wrap">
             <span
               className={`font-semibold ${
-                isEmergency ? 'text-rose-600' : 'text-slate-700'
+                isEmergency ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-100'
               }`}
             >
               {getCategoryLabel(post.category, lang)}
@@ -129,14 +149,14 @@ const MapPreviewCard: React.FC<{
             <span aria-hidden="true">·</span>
             <span className="truncate max-w-[140px]">{displayLocation}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono font-semibold text-emerald-700 tabular-nums">
+            <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
               {lang === 'zh'
                 ? `距您 ${formatDistance(distanceMeters)}`
                 : `${formatDistance(distanceMeters)} away`}
             </span>
           </div>
 
-          <h4 className="text-sm font-bold text-slate-900 line-clamp-1 leading-snug">
+          <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50 line-clamp-1 leading-snug">
             {displayTitle}
           </h4>
         </div>
@@ -144,36 +164,40 @@ const MapPreviewCard: React.FC<{
         <button
           type="button"
           aria-label={lang === 'zh' ? '關閉預覽' : 'Close preview'}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={onClose}
-          className="w-8 h-8 -mt-1 -mr-1 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0 transition-colors"
+          className="w-8 h-8 -mt-1 -mr-1 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-900/5 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-3">
-        <div className="font-mono font-bold text-sm text-slate-900 tabular-nums">
+      <div className="mt-2.5 pt-2.5 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between gap-3">
+        <div className="font-mono font-bold text-sm text-slate-900 dark:text-slate-50 tabular-nums">
           {post.rewardAmount === 0 ? (
-            <span className="text-emerald-700">{t.free}</span>
+            <span className="text-emerald-700 dark:text-emerald-400">{t.free}</span>
           ) : (
             <span>NT$ {post.rewardAmount}</span>
           )}
         </div>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.95 }}
+          transition={TACTILE_SPRING}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={() => onSelectPost(post)}
           className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
             isEmergency
               ? 'bg-rose-600 hover:bg-rose-700'
-              : 'bg-slate-900 hover:bg-slate-800'
+              : 'bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500'
           }`}
         >
           <span>{lang === 'zh' ? '查看詳情' : 'View Details'}</span>
           <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+        </motion.button>
       </div>
-    </div>
+    </motion.div>
   );
 };
 
@@ -186,6 +210,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const userMarkerRef = useRef<L.Marker | null>(null);
   const onUpdateLocationRef = useRef(onUpdateLocation);
@@ -242,9 +267,14 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
     );
   };
 
-  // Initialize Leaflet Map with CartoDB Positron light minimalist tiles
+  // Initialize Leaflet Map with CartoDB Positron / Dark Matter tiles matching theme
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
+
+    const getTileUrl = () =>
+      document.documentElement.classList.contains('dark')
+        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
 
     const map = L.map(mapContainerRef.current, {
       center: [NCCU_CENTER.lat, NCCU_CENTER.lng],
@@ -255,7 +285,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
 
     L.control.zoom({ position: 'topleft' }).addTo(map);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    const tileLayer = L.tileLayer(getTileUrl(), {
       subdomains: 'abcd',
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap &copy; CARTO',
@@ -268,14 +298,26 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
     });
 
     mapInstanceRef.current = map;
+    tileLayerRef.current = tileLayer;
     markersLayerRef.current = markersLayer;
+
+    // Watch .dark class mutations to swap basemap tiles dynamically
+    const observer = new MutationObserver(() => {
+      tileLayerRef.current?.setUrl(getTileUrl());
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
 
     // Auto-request browser geolocation on entering Locations tab
     requestGpsLocation(true);
 
     return () => {
+      observer.disconnect();
       map.remove();
       mapInstanceRef.current = null;
+      tileLayerRef.current = null;
       markersLayerRef.current = null;
       userMarkerRef.current = null;
     };
@@ -339,11 +381,14 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
 
         const isEmergency = post.category === 'emergency';
         const isSelected = post.id === selectedPostId;
+        const toneClass = isEmergency ? 'is-emergency' : 'is-normal';
         const pinIcon = L.divIcon({
           className: 'nccu-task-marker-wrapper',
-          html: `<div class="nccu-task-pin ${
-            isEmergency ? 'is-emergency' : 'is-normal'
-          } ${isSelected ? 'is-selected' : ''}"><span class="nccu-task-pin-dot"></span></div>`,
+          html: `${
+            isSelected ? `<span class="nccu-task-pin-halo ${toneClass}"></span>` : ''
+          }<div class="nccu-task-pin ${toneClass} ${
+            isSelected ? 'is-selected' : ''
+          }"><span class="nccu-task-pin-dot"></span></div>`,
           iconSize: [26, 26],
           iconAnchor: [13, 26],
         });
@@ -412,8 +457,8 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
               onClick={() => handleSelectZone(opt.id)}
               className={`min-h-[40px] px-3.5 py-2 rounded-full text-xs whitespace-nowrap shrink-0 font-semibold border transition-colors cursor-pointer ${
                 zoneFilter === opt.id
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-slate-900 text-white border-slate-900 dark:bg-emerald-600 dark:border-emerald-500'
+                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
               }`}
             >
               {opt.label}
@@ -421,32 +466,36 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           ))}
         </div>
 
-        <span className="text-[11px] font-mono font-semibold text-slate-500 whitespace-nowrap shrink-0 tabular-nums hidden sm:inline">
+        <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 tabular-nums hidden sm:inline">
           {visiblePosts.length} {lang === 'zh' ? '件進行中' : 'pins'}
         </span>
       </div>
 
-      {/* Interactive CartoDB Positron Campus Map */}
-      <div className="relative w-full h-[calc(100dvh-215px)] min-h-[420px] max-h-[680px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shadow-2xs">
+      {/* Interactive CartoDB Campus Map */}
+      <div className="relative w-full h-[calc(100dvh-215px)] min-h-[420px] max-h-[680px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-2xs">
         <div ref={mapContainerRef} className="w-full h-full z-10" />
 
         {/* Subtle Top-Right Pin Count & Legend Indicator */}
-        <div className="absolute top-3 right-3 z-[420] bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-xl px-3 py-1.5 shadow-xs flex items-center gap-2.5 text-[11px] text-slate-700 pointer-events-none">
+        <div
+          className={`absolute top-3 right-3 z-[420] rounded-2xl px-3 py-1.5 flex items-center gap-2.5 text-[11px] text-slate-800 dark:text-slate-100 pointer-events-none overflow-hidden ${LIQUID_GLASS_CARD}`}
+        >
           <span className="inline-flex items-center gap-1 font-medium">
-            <MapPin className="w-3 h-3 text-slate-800" />
+            <MapPin className="w-3 h-3 text-slate-800 dark:text-slate-200" />
             <span className="font-mono font-bold tabular-nums">{visiblePosts.length}</span>
             <span>{lang === 'zh' ? '個任務點' : 'tasks'}</span>
           </span>
-          <span className="text-slate-300">|</span>
-          <span className="inline-flex items-center gap-1 text-rose-600 font-semibold">
-            <span className="w-2 h-2 rounded-full bg-rose-600" />
+          <span className="text-slate-300 dark:text-slate-600">|</span>
+          <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 font-semibold">
+            <span className="w-2 h-2 rounded-full bg-rose-600 dark:bg-rose-400" />
             <span>{lang === 'zh' ? '急件' : 'SOS'}</span>
           </span>
         </div>
 
         {/* GPS Denied Quiet Fallback Hint */}
         {gpsStatus === 'denied' && !selectedPost && (
-          <div className="absolute bottom-4 left-3 z-[420] max-w-[230px] bg-white/90 backdrop-blur-md border border-slate-200 rounded-xl px-3 py-2 text-[11px] text-slate-600 shadow-xs">
+          <div
+            className={`absolute bottom-4 left-3 z-[420] max-w-[230px] rounded-2xl px-3 py-2 text-[11px] text-slate-700 dark:text-slate-200 overflow-hidden ${LIQUID_GLASS_CARD}`}
+          >
             {lang === 'zh'
               ? '未取得 GPS 權限，目前顯示政大校區中心視野。'
               : 'Location access denied; showing NCCU campus center.'}
@@ -454,34 +503,39 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
         )}
 
         {/* Bottom-Right Floating "Back to My Location" Button */}
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.94 }}
+          transition={TACTILE_SPRING}
           onClick={handleRecenterToUser}
           aria-label={lang === 'zh' ? '回到我的位置' : 'Back to my location'}
-          className={`absolute right-3 z-[440] min-h-[44px] px-3.5 py-2 rounded-2xl bg-white/95 hover:bg-white text-slate-900 border border-slate-200 shadow-lg flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-all active:scale-95 ${
-            selectedPost ? 'bottom-[138px]' : 'bottom-4'
+          className={`absolute right-3 z-[440] min-h-[44px] px-3.5 py-2 rounded-2xl text-slate-900 dark:text-slate-50 flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-[bottom] duration-200 overflow-hidden ${LIQUID_GLASS_CARD} ${
+            selectedPost ? 'bottom-[146px]' : 'bottom-4'
           }`}
         >
           {gpsStatus === 'locating' ? (
-            <Loader2 className="w-4 h-4 text-sky-600 animate-spin" />
+            <Loader2 className="w-4 h-4 text-sky-600 dark:text-sky-400 animate-spin" />
           ) : (
-            <Crosshair className="w-4 h-4 text-sky-600" />
+            <Crosshair className="w-4 h-4 text-sky-600 dark:text-sky-400" />
           )}
           <span className="whitespace-nowrap">
             {lang === 'zh' ? '回到我的位置' : 'My Location'}
           </span>
-        </button>
+        </motion.button>
 
-        {/* Bottom Smooth Preview Sheet on Pin Tap */}
-        {selectedPost && (
-          <MapPreviewCard
-            post={selectedPost}
-            userCoords={activeReferenceCoords}
-            onSelectPost={onSelectPost}
-            onClose={() => setSelectedPostId(null)}
-            lang={lang}
-          />
-        )}
+        {/* Bottom Draggable Liquid Glass Preview Sheet on Pin Tap */}
+        <AnimatePresence>
+          {selectedPost && (
+            <MapPreviewCard
+              key={selectedPost.id}
+              post={selectedPost}
+              userCoords={activeReferenceCoords}
+              onSelectPost={onSelectPost}
+              onClose={() => setSelectedPostId(null)}
+              lang={lang}
+            />
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );

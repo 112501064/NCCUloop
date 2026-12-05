@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { motion, MotionConfig } from 'motion/react';
+import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from './utils/glass';
 import { onAuthStateChanged, signOut, User as FirebaseUser } from 'firebase/auth';
 import {
   doc,
@@ -38,6 +40,12 @@ import {
   PostStatus,
   BiologicalSex,
   SexRestriction,
+  ThemePreference,
+  TipKey,
+  SeenTipsMap,
+  FeedbackItem,
+  FeedbackCategory,
+  FeedbackStatus,
 } from './types';
 import { DEMO_USERS, INITIAL_POSTS } from './data/mockData';
 import { formatRemainingMinutes } from './utils/formatters';
@@ -60,11 +68,13 @@ import { PeerProfileModal } from './components/PeerProfileModal';
 import { ReportDisputeModal } from './components/ReportDisputeModal';
 import { AdminReviewModal } from './components/AdminReviewModal';
 import { NotificationsModal } from './components/NotificationsModal';
+import { FeedbackSupportModal } from './components/FeedbackSupportModal';
 import { OnboardingGate } from './components/OnboardingGate';
 import { FeatureOnboardingModal } from './components/FeatureOnboardingModal';
 import { PwaInstallGuideModal } from './components/PwaInstallGuideModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { CheckCircle2, Trash2, AlertTriangle } from 'lucide-react';
+import { ContextualFeatureTip } from './components/ContextualFeatureTip';
+import { CheckCircle2, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
 
 const STORAGE_KEYS = {
   ONBOARDED: 'nccu_loop_onboarded_v1',
@@ -75,8 +85,38 @@ const STORAGE_KEYS = {
   REVIEWS: 'nccu_loop_reviews_v1',
   REPORTS: 'nccu_loop_reports_v1',
   NOTIFICATIONS: 'nccu_loop_notifications_v1',
+  FEEDBACKS: 'nccu_loop_feedbacks_v1',
+  CHAT_READ: 'nccu_loop_chat_read_v1',
+  SEEN_TIPS: 'nccu_loop_seen_tips_v1',
+  THEME: 'nccu_loop_theme_v1',
   LANG: 'nccu_loop_lang_v1',
 };
+
+const DEFAULT_SEEN_TIPS: SeenTipsMap = {
+  map: false,
+  post: false,
+  chatRoom: false,
+  profile: false,
+};
+
+function normalizeSeenTips(raw: unknown): SeenTipsMap {
+  const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  return {
+    map: Boolean(r.map),
+    post: Boolean(r.post),
+    chatRoom: Boolean(r.chatRoom),
+    profile: Boolean(r.profile),
+  };
+}
+
+function mergeSeenTips(a?: Partial<SeenTipsMap>, b?: Partial<SeenTipsMap>): SeenTipsMap {
+  return {
+    map: Boolean(a?.map || b?.map),
+    post: Boolean(a?.post || b?.post),
+    chatRoom: Boolean(a?.chatRoom || b?.chatRoom),
+    profile: Boolean(a?.profile || b?.profile),
+  };
+}
 
 const isDemoEnabled =
   import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO === 'true';
@@ -279,6 +319,9 @@ function mapOrderDocToOrderItem(docSnap: QueryDocumentSnapshot<DocumentData>): O
     noFaultCancelledByUid: d.noFaultCancelledByUid ? String(d.noFaultCancelledByUid) : undefined,
     creatorReportDismissed: Boolean(d.creatorReportDismissed),
     accepterReportDismissed: Boolean(d.accepterReportDismissed),
+    lastMessageText: d.lastMessageText ? String(d.lastMessageText) : undefined,
+    lastMessageSenderUid: d.lastMessageSenderUid ? String(d.lastMessageSenderUid) : undefined,
+    lastMessageAtMs: typeof d.lastMessageAtMs === 'number' ? d.lastMessageAtMs : undefined,
     createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
     updatedAtMs: updatedTs ? updatedTs.getTime() : createdTs ? createdTs.getTime() : Date.now(),
   };
@@ -349,6 +392,36 @@ function mapNotificationDocToItem(
   };
 }
 
+function mapFeedbackDocToItem(
+  docSnap: QueryDocumentSnapshot<DocumentData>
+): FeedbackItem {
+  const d = docSnap.data();
+  const createdTs = d.createdAt?.toDate ? (d.createdAt.toDate() as Date) : null;
+  const updatedTs = d.updatedAt?.toDate ? (d.updatedAt.toDate() as Date) : null;
+  return {
+    id: docSnap.id,
+    uid: String(d.uid || ''),
+    email: String(d.email || ''),
+    nickname: String(d.nickname || '政大同學'),
+    category: (d.category as FeedbackCategory) || 'bug_report',
+    content: String(d.content || ''),
+    status: (d.status as FeedbackStatus) || 'pending',
+    adminReply: d.adminReply ? String(d.adminReply) : undefined,
+    reviewedBy: d.reviewedBy ? String(d.reviewedBy) : undefined,
+    reviewedAtMs: typeof d.reviewedAtMs === 'number' ? d.reviewedAtMs : undefined,
+    createdAt: createdTs
+      ? createdTs.toLocaleString('zh-TW', {
+          month: 'numeric',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '剛剛',
+    createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
+    updatedAtMs: updatedTs ? updatedTs.getTime() : Date.now(),
+  };
+}
+
 function getDisputeCategoryLabel(cat: DisputeCategory): string {
   switch (cat) {
     case 'no_show':
@@ -392,9 +465,20 @@ export default function App() {
   const [lang, setLang] = useState<Language>(() =>
     readStorage<Language>(STORAGE_KEYS.LANG, 'zh')
   );
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() =>
+    readStorage<ThemePreference>(STORAGE_KEYS.THEME, 'system')
+  );
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
+  const resolvedDarkMode =
+    themePreference === 'dark' || (themePreference === 'system' && systemPrefersDark);
+
   const [isOnboarded, setIsOnboarded] = useState<boolean>(() =>
     readStorage<boolean>(STORAGE_KEYS.ONBOARDED, false)
   );
+  const [authCheckLoading, setAuthCheckLoading] = useState<boolean>(true);
   const [currentUser, setCurrentUser] = useState<UserProfile>(() =>
     readStorage<UserProfile>(STORAGE_KEYS.USER, DEMO_USERS[0])
   );
@@ -426,6 +510,15 @@ export default function App() {
   const [localNotifications, setLocalNotifications] = useState<NotificationItem[]>(() =>
     readStorage<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, [])
   );
+  const [localFeedbacks, setLocalFeedbacks] = useState<FeedbackItem[]>(() =>
+    readStorage<FeedbackItem[]>(STORAGE_KEYS.FEEDBACKS, [])
+  );
+  const [chatReadMap, setChatReadMap] = useState<Record<string, number>>(() =>
+    readStorage<Record<string, number>>(STORAGE_KEYS.CHAT_READ, {})
+  );
+  const [seenTipsByUid, setSeenTipsByUid] = useState<Record<string, SeenTipsMap>>(() =>
+    readStorage<Record<string, SeenTipsMap>>(STORAGE_KEYS.SEEN_TIPS, {})
+  );
 
   // Live Firestore synced state
   const [firestorePosts, setFirestorePosts] = useState<PostItem[]>([]);
@@ -436,6 +529,8 @@ export default function App() {
   const [firestoreMyMaliciousReports, setFirestoreMyMaliciousReports] = useState<ReportItem[]>([]);
   const [firestoreAdminReports, setFirestoreAdminReports] = useState<ReportItem[]>([]);
   const [firestoreNotifications, setFirestoreNotifications] = useState<NotificationItem[]>([]);
+  const [firestoreMyFeedbacks, setFirestoreMyFeedbacks] = useState<FeedbackItem[]>([]);
+  const [firestoreAdminFeedbacks, setFirestoreAdminFeedbacks] = useState<FeedbackItem[]>([]);
   const [ordersReady, setOrdersReady] = useState<boolean>(false);
   const [reviewsReady, setReviewsReady] = useState<boolean>(false);
   const [reportsReady, setReportsReady] = useState<boolean>(false);
@@ -468,6 +563,21 @@ export default function App() {
   const adminReports = useMemo(
     () => (isFirebaseVerified ? firestoreAdminReports : localReports),
     [isFirebaseVerified, firestoreAdminReports, localReports]
+  );
+  const myFeedbacks = useMemo(
+    () =>
+      (isFirebaseVerified
+        ? firestoreMyFeedbacks
+        : localFeedbacks.filter((f) => f.uid === currentUser.id)
+      ).sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)),
+    [isFirebaseVerified, firestoreMyFeedbacks, localFeedbacks, currentUser.id]
+  );
+  const adminFeedbacks = useMemo(
+    () =>
+      (isFirebaseVerified ? firestoreAdminFeedbacks : localFeedbacks).sort(
+        (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
+      ),
+    [isFirebaseVerified, firestoreAdminFeedbacks, localFeedbacks]
   );
   const notifications = useMemo(
     () =>
@@ -522,6 +632,7 @@ export default function App() {
   const [isTranscriptModalOpen, setIsTranscriptModalOpen] = useState<boolean>(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState<boolean>(false);
   const [isNotificationsModalOpen, setIsNotificationsModalOpen] = useState<boolean>(false);
+  const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState<boolean>(false);
   const [showFeatureTour, setShowFeatureTour] = useState<boolean>(false);
   const [showPwaGuide, setShowPwaGuide] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -533,6 +644,35 @@ export default function App() {
     Record<string, ReviewItem[]>
   >({});
 
+  // Live system color-scheme listener + dark class synchronization
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    setSystemPrefersDark(mq.matches);
+    const handler = (e: MediaQueryListEvent) => {
+      setSystemPrefersDark(e.matches);
+    };
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.THEME, JSON.stringify(themePreference));
+    } catch {
+      // ignore
+    }
+  }, [themePreference]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('dark', resolvedDarkMode);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', resolvedDarkMode ? '#0B1120' : '#F8FAFC');
+    }
+  }, [resolvedDarkMode]);
+
   // Periodic clock tick for live expiration countdowns & status
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -541,31 +681,109 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Firebase Auth observer + real-time own user document listener
+  // Firebase Auth observer + direct Firestore users/{uid} check (prevents returning login onboarding loop)
   useEffect(() => {
     let unsubUserDoc: (() => void) | null = null;
+    let cancelled = false;
+
+    const applyUserDocSnapshot = (fbUser: FirebaseUser, email: string, u: DocumentData) => {
+      const bioSex: BiologicalSex | undefined =
+        u.biologicalSex === 'female' || u.biologicalSex === 'male'
+          ? u.biologicalSex
+          : undefined;
+      const hasSetup =
+        u.isProfileSetup === true ||
+        (Boolean(u.majorGrade || u.department) && Boolean(bioSex));
+      const nick = String(u.nickname || fbUser.displayName || email.split('@')[0]);
+
+      setCurrentUser((prev) => ({
+        ...prev,
+        id: fbUser.uid,
+        nccuEmail: email,
+        studentId: String(u.studentId || email.split('@')[0]),
+        name: nick,
+        nickname: nick,
+        realName: u.realName ? String(u.realName) : prev.realName || nick,
+        biologicalSex: bioSex || prev.biologicalSex || 'female',
+        isProfileSetup: hasSetup,
+        department: String(u.department || u.majorGrade || prev.department),
+        year: String(u.year || prev.year),
+        majorGrade: u.majorGrade ? String(u.majorGrade) : prev.majorGrade,
+        doubleMajors: Array.isArray(u.doubleMajors)
+          ? u.doubleMajors.map(String)
+          : prev.doubleMajors,
+        minors: Array.isArray(u.minors) ? u.minors.map(String) : prev.minors,
+        programs: Array.isArray(u.programs) ? u.programs.map(String) : prev.programs,
+        dormLocation: String(u.dormLocation || prev.dormLocation),
+        bio: u.bio !== undefined ? String(u.bio) : prev.bio,
+        gender: (u.gender as UserProfile['gender']) || bioSex || prev.gender,
+        zone: (u.zone as CampusZone) || prev.zone,
+        canTutorSubjects: Array.isArray(u.canTutorSubjects)
+          ? u.canTutorSubjects.map(String)
+          : prev.canTutorSubjects,
+        subscribedTags: Array.isArray(u.subscribedTags)
+          ? u.subscribedTags.map(String)
+          : prev.subscribedTags,
+        trustScore: typeof u.trustScore === 'number' ? u.trustScore : 90,
+        helpCount:
+          typeof u.helpCount === 'number'
+            ? u.helpCount
+            : typeof u.completedTasks === 'number'
+              ? u.completedTasks
+              : 0,
+        completedTasks:
+          typeof u.completedTasks === 'number' ? u.completedTasks : prev.completedTasks,
+        maliciousReportCount:
+          typeof u.maliciousReportCount === 'number'
+            ? u.maliciousReportCount
+            : prev.maliciousReportCount ?? 0,
+        reportSuspendedUntil:
+          typeof u.reportSuspendedUntil === 'number'
+            ? u.reportSuspendedUntil
+            : prev.reportSuspendedUntil,
+        seenTips: mergeSeenTips(prev.seenTips, normalizeSeenTips(u.seenTips)),
+        isVerifiedStudent: true,
+      }));
+
+      if (u.seenTips && typeof u.seenTips === 'object') {
+        const remoteTips = normalizeSeenTips(u.seenTips);
+        setSeenTipsByUid((prev) => ({
+          ...prev,
+          [fbUser.uid]: mergeSeenTips(prev[fbUser.uid], remoteTips),
+        }));
+      }
+
+      if (hasSetup) {
+        setIsOnboarded(true);
+      }
+    };
 
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       unsubUserDoc?.();
       unsubUserDoc = null;
 
       if (!fbUser) {
-        setFirebaseUser(null);
-        setUserDocExists(false);
+        if (!cancelled) {
+          setFirebaseUser(null);
+          setUserDocExists(false);
+          setAuthCheckLoading(false);
+        }
         return;
       }
 
       const email = fbUser.email?.trim() || '';
       if (!isAllowedNccuEmail(email)) {
         await signOut(auth);
-        setFirebaseUser(null);
-        setUserDocExists(false);
-        setIsOnboarded(false);
+        if (!cancelled) {
+          setFirebaseUser(null);
+          setUserDocExists(false);
+          setIsOnboarded(false);
+          setAuthCheckLoading(false);
+        }
         return;
       }
 
       setFirebaseUser(fbUser);
-
       setCurrentUser((prev) => ({
         ...prev,
         id: fbUser.uid,
@@ -575,64 +793,31 @@ export default function App() {
         isVerifiedStudent: true,
       }));
 
+      // Immediate Firestore query to decide Onboarding vs Direct Lobby entry
+      try {
+        const initialSnap = await getDoc(doc(db, 'users', fbUser.uid));
+        if (!cancelled) {
+          if (initialSnap.exists()) {
+            setUserDocExists(true);
+            applyUserDocSnapshot(fbUser, email, initialSnap.data());
+          } else {
+            setUserDocExists(false);
+          }
+        }
+      } catch {
+        // Fallback to live snapshot below
+      } finally {
+        if (!cancelled) {
+          setAuthCheckLoading(false);
+        }
+      }
+
       unsubUserDoc = onSnapshot(
         doc(db, 'users', fbUser.uid),
         (userSnap) => {
           if (userSnap.exists()) {
             setUserDocExists(true);
-            const u = userSnap.data();
-            const bioSex: BiologicalSex | undefined =
-              u.biologicalSex === 'female' || u.biologicalSex === 'male'
-                ? u.biologicalSex
-                : undefined;
-            setCurrentUser((prev) => ({
-              ...prev,
-              id: fbUser.uid,
-              nccuEmail: email,
-              studentId: String(u.studentId || email.split('@')[0]),
-              name: String(u.nickname || prev.name),
-              nickname: String(u.nickname || prev.nickname),
-              realName: u.realName
-                ? String(u.realName)
-                : prev.realName || String(u.nickname || prev.name),
-              biologicalSex: bioSex || prev.biologicalSex || 'female',
-              department: String(u.department || prev.department),
-              year: String(u.year || prev.year),
-              majorGrade: u.majorGrade ? String(u.majorGrade) : prev.majorGrade,
-              doubleMajors: Array.isArray(u.doubleMajors)
-                ? u.doubleMajors.map(String)
-                : prev.doubleMajors,
-              minors: Array.isArray(u.minors) ? u.minors.map(String) : prev.minors,
-              programs: Array.isArray(u.programs) ? u.programs.map(String) : prev.programs,
-              dormLocation: String(u.dormLocation || prev.dormLocation),
-              bio: u.bio !== undefined ? String(u.bio) : prev.bio,
-              gender: (u.gender as UserProfile['gender']) || bioSex || prev.gender,
-              zone: (u.zone as CampusZone) || prev.zone,
-              canTutorSubjects: Array.isArray(u.canTutorSubjects)
-                ? u.canTutorSubjects.map(String)
-                : prev.canTutorSubjects,
-              subscribedTags: Array.isArray(u.subscribedTags)
-                ? u.subscribedTags.map(String)
-                : prev.subscribedTags,
-              trustScore: typeof u.trustScore === 'number' ? u.trustScore : 90,
-              helpCount:
-                typeof u.helpCount === 'number'
-                  ? u.helpCount
-                  : typeof u.completedTasks === 'number'
-                    ? u.completedTasks
-                    : 0,
-              completedTasks:
-                typeof u.completedTasks === 'number' ? u.completedTasks : prev.completedTasks,
-              maliciousReportCount:
-                typeof u.maliciousReportCount === 'number'
-                  ? u.maliciousReportCount
-                  : prev.maliciousReportCount ?? 0,
-              reportSuspendedUntil:
-                typeof u.reportSuspendedUntil === 'number'
-                  ? u.reportSuspendedUntil
-                  : prev.reportSuspendedUntil,
-              isVerifiedStudent: true,
-            }));
+            applyUserDocSnapshot(fbUser, email, userSnap.data());
           } else {
             setUserDocExists(false);
           }
@@ -644,6 +829,7 @@ export default function App() {
     });
 
     return () => {
+      cancelled = true;
       unsubUserDoc?.();
       unsubscribe();
     };
@@ -904,6 +1090,41 @@ export default function App() {
       }
     );
 
+    const qMyFeedbacks = query(
+      collection(db, 'feedbacks'),
+      where('uid', '==', firebaseUser.uid)
+    );
+    const unsubMyFeedbacks = onSnapshot(
+      qMyFeedbacks,
+      (snapshot) => {
+        const list = snapshot.docs
+          .map(mapFeedbackDocToItem)
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+        setFirestoreMyFeedbacks(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'feedbacks');
+      }
+    );
+
+    let unsubAdminFeedbacks: (() => void) | null = null;
+    if (isAdminEmail(firebaseUser.email)) {
+      unsubAdminFeedbacks = onSnapshot(
+        collection(db, 'feedbacks'),
+        (snapshot) => {
+          const list = snapshot.docs
+            .map(mapFeedbackDocToItem)
+            .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+          setFirestoreAdminFeedbacks(list);
+        },
+        (error) => {
+          handleFirestoreError(error, OperationType.LIST, 'feedbacks');
+        }
+      );
+    } else {
+      setFirestoreAdminFeedbacks([]);
+    }
+
     return () => {
       unsubReceived();
       unsubGiven();
@@ -911,6 +1132,8 @@ export default function App() {
       unsubMyMalicious();
       unsubAdminReports?.();
       unsubNotifications();
+      unsubMyFeedbacks();
+      unsubAdminFeedbacks?.();
     };
   }, [isFirebaseVerified, firebaseUser]);
 
@@ -1294,6 +1517,87 @@ export default function App() {
     }
   }, [localNotifications]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(localFeedbacks));
+    } catch {
+      // ignore
+    }
+  }, [localFeedbacks]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.CHAT_READ, JSON.stringify(chatReadMap));
+    } catch {
+      // ignore
+    }
+  }, [chatReadMap]);
+
+  const currentUserChatReadMap = useMemo(() => {
+    const prefix = `${currentUser.id}::`;
+    const mapped: Record<string, number> = {};
+    Object.entries(chatReadMap).forEach(([key, val]) => {
+      if (key.startsWith(prefix)) {
+        mapped[key.slice(prefix.length)] = val;
+      }
+    });
+    return mapped;
+  }, [chatReadMap, currentUser.id]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.SEEN_TIPS, JSON.stringify(seenTipsByUid));
+    } catch {
+      // ignore
+    }
+  }, [seenTipsByUid]);
+
+  const currentSeenTips = useMemo(
+    () => mergeSeenTips(seenTipsByUid[currentUser.id], currentUser.seenTips),
+    [seenTipsByUid, currentUser.id, currentUser.seenTips]
+  );
+
+  const handleDismissContextualTip = (tipKey: TipKey) => {
+    const nextTips: SeenTipsMap = {
+      ...currentSeenTips,
+      [tipKey]: true,
+    };
+    setSeenTipsByUid((prev) => {
+      const nextMap = {
+        ...prev,
+        [currentUser.id]: mergeSeenTips(prev[currentUser.id], nextTips),
+      };
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.SEEN_TIPS, JSON.stringify(nextMap));
+      } catch {
+        // ignore
+      }
+      return nextMap;
+    });
+    setCurrentUser((prev) => ({
+      ...prev,
+      seenTips: mergeSeenTips(prev.seenTips, nextTips),
+    }));
+
+    if (isFirebaseVerified && firebaseUser) {
+      updateDoc(doc(db, 'users', firebaseUser.uid), {
+        seenTips: nextTips,
+        updatedAt: serverTimestamp(),
+      }).catch((error) => {
+        handleFirestoreError(error, OperationType.UPDATE, `users/${firebaseUser.uid}`);
+      });
+    }
+  };
+
+  const handleMarkOrderRead = (orderId: string, timestampMs?: number) => {
+    const ts = timestampMs || Date.now();
+    const storageKey = `${currentUser.id}::${orderId}`;
+    setChatReadMap((prev) => {
+      if ((prev[storageKey] ?? 0) >= ts) return prev;
+      return { ...prev, [storageKey]: ts };
+    });
+  };
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
@@ -1303,8 +1607,11 @@ export default function App() {
     setLang((prev) => (prev === 'zh' ? 'en' : 'zh'));
   };
 
-  // Sync verified NCCU user profile to Firestore (`users` + `public_profiles`)
-  const syncUserToFirestore = async (profile: UserProfile) => {
+  // Sync verified NCCU user profile to Firestore (`users` + `public_profiles`) with immutable identity locks
+  const syncUserToFirestore = async (
+    profile: UserProfile,
+    options?: { markSetupComplete?: boolean }
+  ) => {
     const fbUser = auth.currentUser;
     if (!fbUser || !isAllowedNccuEmail(fbUser.email)) return;
 
@@ -1325,11 +1632,22 @@ export default function App() {
           existingData.biologicalSex === 'male' || existingData.biologicalSex === 'female'
             ? existingData.biologicalSex
             : bioSex;
+        const existingRealName =
+          typeof existingData.realName === 'string' && existingData.realName.trim()
+            ? existingData.realName.trim()
+            : '';
+        const immutableRealName = existingRealName || real;
+        const nextSetupDone = Boolean(
+          existingData.isProfileSetup ||
+            options?.markSetupComplete ||
+            (Boolean(profile.majorGrade || profile.department) && Boolean(immutableSex))
+        );
 
         await updateDoc(userRef, {
           nickname: nick,
-          realName: real,
+          realName: immutableRealName,
           biologicalSex: immutableSex,
+          isProfileSetup: nextSetupDone,
           department: (profile.department || '').slice(0, 64),
           year: (profile.year || '').slice(0, 32),
           majorGrade: (profile.majorGrade || '').slice(0, 64),
@@ -1375,6 +1693,8 @@ export default function App() {
           helpCount: 0,
           completedTasks: 0,
           isVerifiedStudent: true,
+          isProfileSetup: true,
+          seenTips: mergeSeenTips(DEFAULT_SEEN_TIPS, profile.seenTips),
           updatedAt: serverTimestamp(),
         });
         setUserDocExists(true);
@@ -1856,6 +2176,8 @@ export default function App() {
             ? '［接單通知］我已申請接單，請發布者點擊我的個人檔案與評價審核確認！'
             : '［接單通知］我已申請接單，請先於聊天室解除匿名並檢視資料後確認接單！';
 
+        const initialNoticeAtMs = Date.now();
+
         // 2. Create independent child Order in `pending_approval`
         const orderPayload: Record<string, unknown> = {
           taskId: post.id,
@@ -1880,6 +2202,9 @@ export default function App() {
           accepterDoneConfirmed: false,
           revealCreator: initialRevealed,
           revealAccepter: initialRevealed,
+          lastMessageText: initialNoticeText.slice(0, 200),
+          lastMessageSenderUid: firebaseUser.uid,
+          lastMessageAtMs: initialNoticeAtMs,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
@@ -1942,8 +2267,11 @@ export default function App() {
           accepterDoneConfirmed: false,
           revealCreator: initialRevealed,
           revealAccepter: initialRevealed,
-          createdAtMs: Date.now(),
-          updatedAtMs: Date.now(),
+          lastMessageText: initialNoticeText.slice(0, 200),
+          lastMessageSenderUid: firebaseUser.uid,
+          lastMessageAtMs: initialNoticeAtMs,
+          createdAtMs: initialNoticeAtMs,
+          updatedAtMs: initialNoticeAtMs,
         };
 
         return {
@@ -1993,6 +2321,7 @@ export default function App() {
         : '［接單通知］我已申請接單，請先於聊天室解除匿名並檢視資料後確認接單！';
 
     const demoOrderId = `order_${Date.now()}`;
+    const demoNowMs = Date.now();
     const demoOrder: OrderItem = {
       id: demoOrderId,
       taskId: post.id,
@@ -2029,20 +2358,23 @@ export default function App() {
       accepterDoneConfirmed: false,
       revealCreator: initialRevealed,
       revealAccepter: initialRevealed,
-      createdAtMs: Date.now(),
-      updatedAtMs: Date.now(),
+      lastMessageText: initialNoticeText.slice(0, 200),
+      lastMessageSenderUid: currentUser.id,
+      lastMessageAtMs: demoNowMs,
+      createdAtMs: demoNowMs,
+      updatedAtMs: demoNowMs,
     };
     setLocalOrders((prev) => [demoOrder, ...prev]);
     setLocalOrderMessagesMap((prev) => ({
       ...prev,
       [demoOrderId]: [
         {
-          id: `msg_${Date.now()}`,
+          id: `msg_${demoNowMs}`,
           text: initialNoticeText,
           senderUid: currentUser.id,
           senderName: myNick,
-          createdAtMs: Date.now(),
-          timestampText: new Date().toLocaleTimeString('zh-TW', {
+          createdAtMs: demoNowMs,
+          timestampText: new Date(demoNowMs).toLocaleTimeString('zh-TW', {
             hour: '2-digit',
             minute: '2-digit',
           }),
@@ -2063,19 +2395,24 @@ export default function App() {
   // Creator declines applicant -> cancel order + restore +1 spot & reopen task
   const handleDeclineOrder = async (order: OrderItem) => {
     if (order.creatorUid !== currentUser.id) return;
+    const declineText = '［系統通知］發布者已婉拒此申請，任務名額已重新釋出。';
+    const nowMs = Date.now();
 
     if (isFirebaseVerified && firebaseUser) {
       try {
-        await updateDoc(doc(db, 'orders', order.id), {
-          status: 'cancelled',
-          updatedAt: serverTimestamp(),
-        });
-
         await addDoc(collection(db, 'orders', order.id, 'messages'), {
-          text: '［系統通知］發布者已婉拒此申請，任務名額已重新釋出。',
+          text: declineText,
           senderUid: firebaseUser.uid,
           senderName: currentUser.nickname || currentUser.name,
           createdAt: serverTimestamp(),
+        });
+
+        await updateDoc(doc(db, 'orders', order.id), {
+          status: 'cancelled',
+          lastMessageText: declineText.slice(0, 200),
+          lastMessageSenderUid: firebaseUser.uid,
+          lastMessageAtMs: nowMs,
+          updatedAt: serverTimestamp(),
         });
 
         await runTransaction(db, async (tx) => {
@@ -2104,11 +2441,8 @@ export default function App() {
         return;
       }
     } else {
+      handleLocalSendMessage(order.id, declineText);
       handleLocalUpdateOrder(order.id, { status: 'cancelled' });
-      handleLocalSendMessage(
-        order.id,
-        '［系統通知］發布者已婉拒此申請，任務名額已重新釋出。'
-      );
       setLocalPosts((prev) =>
         prev.map((p) => {
           if (p.id !== order.taskId) return p;
@@ -2140,16 +2474,21 @@ export default function App() {
   // Creator confirms applicant from PeerProfileModal -> transition order to in_progress & enter chat
   const handleApproveOrder = async (order: OrderItem) => {
     if (order.creatorUid !== currentUser.id) return;
+    const approveText = '［系統通知］發布者已正式確認由您接單，訂單成立進行中！';
+    const nowMs = Date.now();
 
     if (isFirebaseVerified && firebaseUser) {
       try {
         await updateDoc(doc(db, 'orders', order.id), {
           status: 'in_progress',
+          lastMessageText: approveText.slice(0, 200),
+          lastMessageSenderUid: firebaseUser.uid,
+          lastMessageAtMs: nowMs,
           updatedAt: serverTimestamp(),
         });
 
         await addDoc(collection(db, 'orders', order.id, 'messages'), {
-          text: '［系統通知］發布者已正式確認由您接單，訂單成立進行中！',
+          text: approveText,
           senderUid: firebaseUser.uid,
           senderName: currentUser.nickname || currentUser.name,
           createdAt: serverTimestamp(),
@@ -2160,10 +2499,7 @@ export default function App() {
       }
     } else {
       handleLocalUpdateOrder(order.id, { status: 'in_progress' });
-      handleLocalSendMessage(
-        order.id,
-        '［系統通知］發布者已正式確認由您接單，訂單成立進行中！'
-      );
+      handleLocalSendMessage(order.id, approveText);
     }
 
     setReviewModalOrderId(null);
@@ -2180,6 +2516,8 @@ export default function App() {
     const isCreator = currentUser.id === order.creatorUid;
     const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
     const myReal = (currentUser.realName || myNick).slice(0, 64);
+    const revealText = '［身分揭曉］我已同意解除匿名（雙方皆同意後將顯示暱稱與本名）。';
+    const nowMs = Date.now();
     const patch: Partial<OrderItem> = isCreator
       ? {
           revealCreator: true,
@@ -2196,10 +2534,13 @@ export default function App() {
       try {
         await updateDoc(doc(db, 'orders', order.id), {
           ...patch,
+          lastMessageText: revealText.slice(0, 200),
+          lastMessageSenderUid: firebaseUser.uid,
+          lastMessageAtMs: nowMs,
           updatedAt: serverTimestamp(),
         });
         await addDoc(collection(db, 'orders', order.id, 'messages'), {
-          text: '［身分揭曉］我已同意解除匿名（雙方皆同意後將顯示暱稱與本名）。',
+          text: revealText,
           senderUid: firebaseUser.uid,
           senderName: myNick,
           createdAt: serverTimestamp(),
@@ -2210,10 +2551,7 @@ export default function App() {
       }
     } else {
       handleLocalUpdateOrder(order.id, patch);
-      handleLocalSendMessage(
-        order.id,
-        '［身分揭曉］我已同意解除匿名（雙方皆同意後將顯示暱稱與本名）。'
-      );
+      handleLocalSendMessage(order.id, revealText);
     }
 
     showToast(
@@ -2225,13 +2563,14 @@ export default function App() {
 
   // Dev demo fallback local message & order update
   const handleLocalSendMessage = (orderId: string, text: string) => {
+    const nowMs = Date.now();
     const newMsg: OrderMessage = {
-      id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: `msg_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
       text,
       senderUid: currentUser.id,
       senderName: currentUser.nickname || currentUser.name,
-      createdAtMs: Date.now(),
-      timestampText: new Date().toLocaleTimeString('zh-TW', {
+      createdAtMs: nowMs,
+      timestampText: new Date(nowMs).toLocaleTimeString('zh-TW', {
         hour: '2-digit',
         minute: '2-digit',
       }),
@@ -2240,6 +2579,20 @@ export default function App() {
       ...prev,
       [orderId]: [...(prev[orderId] || []), newMsg],
     }));
+    setLocalOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              lastMessageText: text.slice(0, 200),
+              lastMessageSenderUid: currentUser.id,
+              lastMessageAtMs: nowMs,
+              updatedAtMs: nowMs,
+            }
+          : o
+      )
+    );
+    handleMarkOrderRead(orderId, nowMs);
   };
 
   const handleLocalUpdateOrder = (orderId: string, patch: Partial<OrderItem>) => {
@@ -3097,10 +3450,111 @@ export default function App() {
     );
   };
 
+  // Submit Direct Feedback / Support Ticket to Firestore `feedbacks`
+  const handleSubmitFeedback = async (
+    category: FeedbackCategory,
+    content: string
+  ): Promise<boolean> => {
+    const cleanContent = content.trim().slice(0, 2000);
+    if (!cleanContent) return false;
+    const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        await addDoc(collection(db, 'feedbacks'), {
+          uid: firebaseUser.uid,
+          email: (firebaseUser.email || currentUser.nccuEmail).slice(0, 128),
+          nickname: myNick,
+          category,
+          content: cleanContent,
+          status: 'pending',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, 'feedbacks');
+        return false;
+      }
+    } else {
+      const localItem: FeedbackItem = {
+        id: `fb_${Date.now()}`,
+        uid: currentUser.id,
+        email: currentUser.nccuEmail,
+        nickname: myNick,
+        category,
+        content: cleanContent,
+        status: 'pending',
+        createdAt: new Date().toLocaleDateString('zh-TW'),
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now(),
+      };
+      setLocalFeedbacks((prev) => [localItem, ...prev]);
+    }
+
+    showToast(
+      lang === 'zh'
+        ? '✅ 意見回饋已送出至管理員後台，感謝您的協助！'
+        : '✅ Feedback submitted to admin console!'
+    );
+    return true;
+  };
+
+  // Admin Reply / Status Update on Feedback Ticket
+  const handleAdminReplyFeedback = async (
+    feedback: FeedbackItem,
+    status: FeedbackStatus,
+    adminReply: string
+  ) => {
+    if (!isAdminUser) return;
+    const cleanReply = adminReply.trim().slice(0, 1000);
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        const patch: Record<string, unknown> = {
+          status,
+          reviewedBy: (firebaseUser.email || currentUser.nccuEmail).slice(0, 128),
+          reviewedAtMs: Date.now(),
+          updatedAt: serverTimestamp(),
+        };
+        if (cleanReply) {
+          patch.adminReply = cleanReply;
+        }
+        await updateDoc(doc(db, 'feedbacks', feedback.id), patch);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `feedbacks/${feedback.id}`);
+        return;
+      }
+    } else {
+      setLocalFeedbacks((prev) =>
+        prev.map((f) =>
+          f.id === feedback.id
+            ? {
+                ...f,
+                status,
+                adminReply: cleanReply || f.adminReply,
+                reviewedBy: currentUser.nccuEmail,
+                reviewedAtMs: Date.now(),
+                updatedAtMs: Date.now(),
+              }
+            : f
+        )
+      );
+    }
+
+    showToast(
+      lang === 'zh'
+        ? status === 'resolved'
+          ? '✅ 已回覆並結案該筆意見回饋。'
+          : '✅ 已將該筆回饋標記為處理中。'
+        : '✅ Feedback ticket updated.'
+    );
+  };
+
   // No-Fault Cancellation after dismissed review (0 trustScore penalty, restores +1 slot to parent task)
   const handleNoFaultCancelOrder = async (order: OrderItem) => {
     const cancelNoticeText =
       '🤝 訂單已透過「無責取消」結束（雙方皆不扣信任指數），任務名額已自動釋出回大廳。';
+    const nowMs = Date.now();
 
     if (isFirebaseVerified && firebaseUser) {
       try {
@@ -3116,6 +3570,9 @@ export default function App() {
           status: 'cancelled',
           canNoFaultCancel: false,
           noFaultCancelledByUid: firebaseUser.uid,
+          lastMessageText: cancelNoticeText.slice(0, 200),
+          lastMessageSenderUid: firebaseUser.uid,
+          lastMessageAtMs: nowMs,
           updatedAt: serverTimestamp(),
         });
 
@@ -3169,6 +3626,156 @@ export default function App() {
       lang === 'zh'
         ? '🤝 已完成無責取消（雙方皆不扣分），原任務名額已自動釋出回大廳！'
         : '🤝 Order cancelled with zero trust penalty; task spot released to Feed!'
+    );
+  };
+
+  // Creator adjusts price or extends deadline from inside ChatRoomModal `•••` sheet
+  const handleAdjustOrderDeal = async (
+    order: OrderItem,
+    nextPriceInput: number,
+    extendMinutes: number
+  ) => {
+    if (order.creatorUid !== currentUser.id) return;
+    if (
+      order.status === 'completed' ||
+      order.status === 'cancelled' ||
+      order.status === 'terminated_violation' ||
+      order.status === 'under_review'
+    ) {
+      return;
+    }
+
+    const clampedPrice = Math.max(0, Math.min(100000, Math.round(nextPriceInput)));
+    const nextMethod =
+      clampedPrice === 0
+        ? 'free_aid'
+        : order.paymentMethod === 'free_aid'
+          ? 'cash_meetup'
+          : normalizeFirestorePaymentMethod(order.paymentMethod);
+    const nextDirection: PaymentDirection =
+      clampedPrice === 0
+        ? 'free'
+        : order.paymentDirection && order.paymentDirection !== 'free'
+          ? order.paymentDirection
+          : 'accepter_pays';
+
+    const nowMs = Date.now();
+    const hasTimeExt = extendMinutes > 0;
+    const baseExpire = order.taskExpireAt && order.taskExpireAt > nowMs ? order.taskExpireAt : nowMs;
+    const nextExpireAt = hasTimeExt ? baseExpire + extendMinutes * 60000 : order.taskExpireAt;
+
+    const changes: string[] = [];
+    if (clampedPrice !== order.taskPrice) {
+      changes.push(
+        lang === 'zh'
+          ? `金額調整為 ${clampedPrice === 0 ? '免費互助' : `NT$${clampedPrice}`}`
+          : `price updated to ${clampedPrice === 0 ? 'Free Aid' : `NT$${clampedPrice}`}`
+      );
+    }
+    if (hasTimeExt) {
+      changes.push(
+        lang === 'zh' ? `截止時間延長 +${extendMinutes} 分鐘` : `deadline extended +${extendMinutes}m`
+      );
+    }
+    if (changes.length === 0) return;
+
+    const noticeText = `［條件調整］發布者已更新任務條件：${changes.join('、')}。`;
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        const orderPatch: Record<string, unknown> = {
+          taskPrice: clampedPrice,
+          paymentMethod: nextMethod,
+          paymentDirection: nextDirection,
+          lastMessageText: noticeText.slice(0, 200),
+          lastMessageSenderUid: firebaseUser.uid,
+          lastMessageAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        };
+        if (nextExpireAt) {
+          orderPatch.taskExpireAt = nextExpireAt;
+        }
+        await updateDoc(doc(db, 'orders', order.id), orderPatch);
+
+        await addDoc(collection(db, 'orders', order.id, 'messages'), {
+          text: noticeText,
+          senderUid: firebaseUser.uid,
+          senderName: currentUser.nickname || currentUser.name,
+          createdAt: serverTimestamp(),
+        });
+
+        const taskRef = doc(db, 'tasks', order.taskId);
+        const taskSnap = await getDoc(taskRef);
+        if (taskSnap.exists()) {
+          const td = taskSnap.data();
+          if (td.creatorUid === firebaseUser.uid && td.status !== 'completed' && td.status !== 'cancelled') {
+            const taskPatch: Record<string, unknown> = {
+              price: clampedPrice,
+              paymentMethod: nextMethod,
+              paymentDirection: nextDirection,
+              updatedAt: serverTimestamp(),
+            };
+            if (nextDirection !== 'free') {
+              taskPatch.payerRole = nextDirection === 'creator_pays' ? 'creator' : 'fulfiller';
+            }
+            if (hasTimeExt && nextExpireAt) {
+              taskPatch.expireAt = nextExpireAt;
+              taskPatch.remainingMinutes = Math.max(
+                1,
+                Math.min(10080, Math.round((nextExpireAt - nowMs) / 60000))
+              );
+            }
+            await updateDoc(taskRef, taskPatch);
+          }
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+        return;
+      }
+    } else {
+      handleLocalUpdateOrder(order.id, {
+        taskPrice: clampedPrice,
+        paymentMethod: nextMethod,
+        paymentDirection: nextDirection,
+        ...(nextExpireAt ? { taskExpireAt: nextExpireAt } : {}),
+      });
+      handleLocalSendMessage(order.id, noticeText);
+      setLocalPosts((prev) =>
+        prev.map((p) => {
+          if (p.id !== order.taskId) return p;
+          const extendedRemainingMins =
+            hasTimeExt && nextExpireAt
+              ? Math.max(1, Math.min(10080, Math.round((nextExpireAt - nowMs) / 60000)))
+              : undefined;
+          return {
+            ...p,
+            rewardAmount: clampedPrice,
+            escrowDeposit: clampedPrice,
+            paymentMethod: nextMethod,
+            paymentDirection: nextDirection,
+            payerRole:
+              nextDirection === 'free'
+                ? undefined
+                : nextDirection === 'creator_pays'
+                  ? 'creator'
+                  : 'fulfiller',
+            ...(extendedRemainingMins !== undefined && nextExpireAt
+              ? {
+                  expireAtMs: nextExpireAt,
+                  remainingMinutes: extendedRemainingMins,
+                  timeRemainingText: formatRemainingMinutes(extendedRemainingMins, lang),
+                  expiresAt: formatRemainingMinutes(extendedRemainingMins, lang),
+                }
+              : {}),
+          };
+        })
+      );
+    }
+
+    showToast(
+      lang === 'zh'
+        ? '✅ 已更新任務金額與截止時間，雙方聊天室已同步紀錄！'
+        : '✅ Task price and deadline updated!'
     );
   };
 
@@ -3358,11 +3965,19 @@ export default function App() {
     );
   };
 
-  // Editable Profile Info handler
+  // Editable Profile Info handler (strictly blocks tampering with locked realName/email/biologicalSex)
   const handleUpdateProfile = (updates: Partial<UserProfile>) => {
+    const {
+      id: _id,
+      nccuEmail: _email,
+      realName: _realName,
+      biologicalSex: _bioSex,
+      gender: _gender,
+      ...safeUpdates
+    } = updates;
     const nextUser: UserProfile = {
       ...currentUser,
-      ...updates,
+      ...safeUpdates,
     };
     setCurrentUser(nextUser);
     void syncUserToFirestore(nextUser);
@@ -3518,17 +4133,61 @@ export default function App() {
       r.status === 'frozen_escrow'
   ).length;
 
+  // Prevent flashing OnboardingGate while checking Firebase Auth session + Firestore profile
+  if (authCheckLoading && !isOnboarded) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col items-center justify-center p-6 text-slate-600 dark:text-slate-300 font-sans gap-3">
+        <Loader2 className="w-7 h-7 animate-spin text-emerald-700 dark:text-emerald-400" />
+        <p className="text-xs font-semibold">
+          {lang === 'zh' ? '政大圈圈帳號驗證與同步中...' : 'Verifying NCCU Loop session...'}
+        </p>
+      </div>
+    );
+  }
+
   // Mandatory Onboarding Gate
   if (!isOnboarded) {
     return (
-      <div className="relative">
-        {toastMessage && (
-          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-xl border border-slate-700 text-xs flex items-center gap-2 max-w-sm w-full mx-4 animate-in fade-in duration-150">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="truncate">{toastMessage}</span>
-          </div>
-        )}
+      <MotionConfig reducedMotion="user">
+        <div className="relative bg-[#F8FAFC] dark:bg-[#0B1120] min-h-screen">
+          {toastMessage && (
+            <motion.div
+              initial={{ opacity: 0, y: -10, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={SPRING_PHYSICS}
+              className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900/85 dark:bg-slate-800/85 backdrop-blur-xl text-white px-4 py-2.5 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.28)] border border-white/15 text-xs flex items-center gap-2 max-w-sm w-full mx-4"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="truncate">{toastMessage}</span>
+            </motion.div>
+          )}
         <OnboardingGate
+          onExistingAccountLogin={(hydrated) => {
+            const hydratedTips = mergeSeenTips(
+              hydrated.id ? seenTipsByUid[hydrated.id] : undefined,
+              hydrated.seenTips
+            );
+            if (hydrated.id && hydrated.seenTips) {
+              setSeenTipsByUid((prev) => ({
+                ...prev,
+                [hydrated.id as string]: hydratedTips,
+              }));
+            }
+            setCurrentUser((prev) => ({
+              ...prev,
+              ...hydrated,
+              seenTips: hydratedTips,
+            }));
+            setUserDocExists(true);
+            setShowFeatureTour(false);
+            setShowPwaGuide(false);
+            setIsOnboarded(true);
+            showToast(
+              lang === 'zh'
+                ? '歡迎回來！已直接載入您的政大圈圈帳號資料。'
+                : 'Welcome back! Loaded your NCCU Loop profile.'
+            );
+          }}
           onComplete={(profileData) => {
             const baseUser = DEMO_USERS[0];
             const updatedNick = profileData.nickname || profileData.name || baseUser.nickname;
@@ -3549,16 +4208,18 @@ export default function App() {
               realName: updatedReal,
               biologicalSex: bioSex,
               gender: bioSex,
+              isProfileSetup: true,
               trustScore: 90,
               helpCount: 0,
               completedTasks: 0,
               avatar: profileData.avatar || baseUser.avatar,
               isVerifiedStudent: true,
+              seenTips: mergeSeenTips(DEFAULT_SEEN_TIPS, profileData.seenTips),
             };
             setCurrentUser(nextUser);
             setIsOnboarded(true);
             setShowFeatureTour(true);
-            void syncUserToFirestore(nextUser);
+            void syncUserToFirestore(nextUser, { markSetupComplete: true });
             showToast(
               lang === 'zh'
                 ? '🎉 政大 Google 帳號驗證完成！歡迎進入 NCCU Loop 政大圈圈。'
@@ -3582,21 +4243,28 @@ export default function App() {
           lang={lang}
           onToggleLang={handleToggleLang}
         />
-      </div>
+        </div>
+      </MotionConfig>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900">
-      <OfflineIndicator lang={lang} />
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col font-sans text-slate-900 dark:text-slate-50 transition-colors">
+        <OfflineIndicator lang={lang} />
 
-      {/* Toast notification banner */}
-      {toastMessage && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 text-xs flex items-center gap-2 max-w-sm w-full mx-4 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span className="truncate">{toastMessage}</span>
-        </div>
-      )}
+        {/* Toast notification banner */}
+        {toastMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={SPRING_PHYSICS}
+            className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900/85 dark:bg-slate-800/85 backdrop-blur-xl text-white px-4 py-3 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.28)] border border-white/15 text-xs flex items-center gap-2 max-w-sm w-full mx-4"
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="truncate">{toastMessage}</span>
+          </motion.div>
+        )}
 
       {/* Minimalist Top App Header */}
       <AppHeader
@@ -3651,9 +4319,13 @@ export default function App() {
               if (isCreatorPending) {
                 setReviewModalOrderId(order.id);
               } else {
+                handleMarkOrderRead(order.id, order.lastMessageAtMs || order.updatedAtMs || Date.now());
                 setActiveChatOrderId(order.id);
               }
             }}
+            onOpenPeerProfile={(order) => setReviewModalOrderId(order.id)}
+            localOrderMessagesMap={localOrderMessagesMap}
+            lastReadAtMap={currentUserChatReadMap}
             lang={lang}
           />
         )}
@@ -3662,13 +4334,31 @@ export default function App() {
           <ProfileView
             currentUser={currentUser}
             myPosts={myPosts}
+            orders={orders}
             receivedReviews={receivedReviews}
+            reportsAgainstMe={reportsAgainstMe}
             isAdmin={isAdminUser}
             pendingReportsCount={pendingReportsCount}
             unreadNotificationsCount={unreadNotificationsCount}
             underReviewTaskIds={underReviewTaskIds}
+            myFeedbacksCount={myFeedbacks.length}
+            themePreference={themePreference}
+            onChangeThemePreference={setThemePreference}
+            onToggleLang={handleToggleLang}
+            onOpenFeedbackSupport={() => setIsFeedbackModalOpen(true)}
             onOpenNotifications={() => setIsNotificationsModalOpen(true)}
             onOpenAdminReview={() => setIsAdminModalOpen(true)}
+            onOpenOrder={(order) => {
+              const isCreatorPending =
+                order.creatorUid === currentUser.id &&
+                (order.status === 'pending_approval' || order.status === 'pending_confirm');
+              if (isCreatorPending) {
+                setReviewModalOrderId(order.id);
+              } else {
+                handleMarkOrderRead(order.id, order.lastMessageAtMs || order.updatedAtMs || Date.now());
+                setActiveChatOrderId(order.id);
+              }
+            }}
             onUpdateProfile={handleUpdateProfile}
             onRequestSexChange={handleRequestSexChange}
             onOpenPwaGuide={() => setShowPwaGuide(true)}
@@ -3765,6 +4455,8 @@ export default function App() {
           onLocalUpdateOrder={handleLocalUpdateOrder}
           onDeclineOrder={handleDeclineOrder}
           onNoFaultCancelOrder={handleNoFaultCancelOrder}
+          onAdjustOrderDeal={handleAdjustOrderDeal}
+          onMarkOrderRead={handleMarkOrderRead}
           onOpenPeerProfile={(ord) => setReviewModalOrderId(ord.id)}
           onSubmitReview={handleSubmitReview}
           onOpenDispute={(ord) => {
@@ -3825,17 +4517,22 @@ export default function App() {
 
       {/* In-App Task Delete Confirmation Dialog */}
       {pendingDeletePost && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl max-w-sm w-full border border-slate-200 shadow-2xl p-5 space-y-4 text-xs">
+        <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={SPRING_PHYSICS}
+            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${LIQUID_GLASS_CARD}`}
+          >
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5 text-rose-600" />
+              <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
                   {lang === 'zh' ? '確認刪除此任務？' : 'Delete This Task?'}
                 </h3>
-                <p className="text-slate-600 leading-relaxed">
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                   {lang === 'zh'
                     ? `確定要刪除「${pendingDeletePost.title}」嗎？刪除後將從大廳下架且無法復原。`
                     : `Delete "${pendingDeletePost.title}"? This action removes it from the campus feed permanently.`}
@@ -3847,7 +4544,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPendingDeletePost(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-semibold cursor-pointer"
               >
                 {lang === 'zh' ? '取消' : 'Cancel'}
               </button>
@@ -3860,7 +4557,7 @@ export default function App() {
                 <span>{lang === 'zh' ? '確認刪除' : 'Delete'}</span>
               </button>
             </div>
-          </div>
+          </motion.div>
         </div>
       )}
 
@@ -3870,12 +4567,24 @@ export default function App() {
           isOpen={isAdminModalOpen}
           onClose={() => setIsAdminModalOpen(false)}
           reports={adminReports}
+          feedbacks={adminFeedbacks}
           useFirestoreRealtime={isFirebaseVerified}
           localOrderMessagesMap={localOrderMessagesMap}
           onDecideReport={handleAdminDecideReport}
+          onReplyFeedback={handleAdminReplyFeedback}
           lang={lang}
         />
       )}
+
+      {/* AI Support Chatbot + Direct Admin Feedback Modal */}
+      <FeedbackSupportModal
+        isOpen={isFeedbackModalOpen}
+        onClose={() => setIsFeedbackModalOpen(false)}
+        currentUser={currentUser}
+        myFeedbacks={myFeedbacks}
+        onSubmitFeedback={handleSubmitFeedback}
+        lang={lang}
+      />
 
       {/* Transcript Verification Modal */}
       <TranscriptVerifyModal
@@ -3917,6 +4626,40 @@ export default function App() {
           onDismiss={() => setShowPwaGuide(false)}
         />
       )}
-    </div>
+
+      {/* Contextual First-Visit Coach Marks (One-Time per Scene) */}
+      {!showFeatureTour &&
+        !showPwaGuide &&
+        !isNotificationsModalOpen &&
+        !isAdminModalOpen &&
+        !isFeedbackModalOpen &&
+        !isTranscriptModalOpen &&
+        !pendingDeletePost &&
+        !activeDisputeTarget &&
+        !reviewModalOrder && (
+          <ContextualFeatureTip
+            tipKey={
+              activeChatOrder
+                ? !currentSeenTips.chatRoom
+                  ? 'chatRoom'
+                  : null
+                : isCreateModalOpen
+                  ? !currentSeenTips.post
+                    ? 'post'
+                    : null
+                  : selectedDetailPost
+                    ? null
+                    : currentNavTab === 'locations' && !currentSeenTips.map
+                      ? 'map'
+                      : currentNavTab === 'profile' && !currentSeenTips.profile
+                        ? 'profile'
+                        : null
+            }
+            lang={lang}
+            onDismiss={handleDismissContextualTip}
+          />
+        )}
+      </div>
+    </MotionConfig>
   );
 }

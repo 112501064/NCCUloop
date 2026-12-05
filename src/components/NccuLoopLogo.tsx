@@ -35,7 +35,7 @@ export const NccuLoopLogo: React.FC<NccuLoopLogoProps> = ({
           width="23"
           height="19"
           rx="9.5"
-          stroke="#0F172A"
+          className="stroke-slate-900 dark:stroke-slate-100"
           strokeWidth="2.8"
           strokeLinecap="round"
         />
@@ -53,14 +53,14 @@ export const NccuLoopLogo: React.FC<NccuLoopLogoProps> = ({
         {/* Subtle over-under crossing segment to create true interlocking depth */}
         <path
           d="M19.2 6.4C21.3 4.6 24.0 3.5 27.0 3.5"
-          stroke="#0F172A"
+          className="stroke-slate-900 dark:stroke-slate-100"
           strokeWidth="2.8"
           strokeLinecap="round"
           opacity="0.18"
         />
         <path
           d="M16.0 22.5C19.2 22.5 22.0 21.1 23.8 18.8"
-          stroke="#0F172A"
+          className="stroke-slate-900 dark:stroke-slate-100"
           strokeWidth="2.8"
           strokeLinecap="round"
         />
@@ -68,7 +68,7 @@ export const NccuLoopLogo: React.FC<NccuLoopLogoProps> = ({
 
       {/* Wide-tracked minimal uppercase NCCU label */}
       <span
-        className={`font-bold tracking-[0.25em] uppercase text-slate-600 leading-none ${textSize}`}
+        className={`font-bold tracking-[0.25em] uppercase text-slate-600 dark:text-slate-400 leading-none ${textSize}`}
       >
         NCCU
       </span>

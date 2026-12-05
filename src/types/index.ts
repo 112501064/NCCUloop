@@ -70,6 +70,17 @@ export type TimeOption =
   | 'custom_time'
   | 'flexible';
 
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+export type TipKey = 'map' | 'post' | 'chatRoom' | 'profile';
+
+export interface SeenTipsMap {
+  map: boolean;
+  post: boolean;
+  chatRoom: boolean;
+  profile: boolean;
+}
+
 export interface UserProfile {
   id: string;
   studentId: string;
@@ -79,6 +90,7 @@ export interface UserProfile {
   realName: string;
   nameEn: string;
   biologicalSex?: BiologicalSex;
+  isProfileSetup?: boolean;
   gender?: 'female' | 'male' | 'undisclosed' | 'other';
   avatar: string;
   department: string;
@@ -103,6 +115,7 @@ export interface UserProfile {
   hasScooter: boolean;
   canTutorSubjects: string[];
   subscribedTags: string[];
+  seenTips?: SeenTipsMap;
   walletBalance: number;
   boundPaymentGateways: string[];
 }
@@ -331,6 +344,9 @@ export interface OrderItem {
   noFaultCancelledByUid?: string;
   creatorReportDismissed?: boolean;
   accepterReportDismissed?: boolean;
+  lastMessageText?: string;
+  lastMessageSenderUid?: string;
+  lastMessageAtMs?: number;
   createdAtMs?: number;
   updatedAtMs?: number;
 }
@@ -379,3 +395,28 @@ export interface ReviewItem {
   scoreDelta: number;
   createdAtMs?: number;
 }
+
+export type FeedbackCategory =
+  | 'bug_report'
+  | 'sex_change'
+  | 'suggestion'
+  | 'appeal';
+
+export type FeedbackStatus = 'pending' | 'in_progress' | 'resolved';
+
+export interface FeedbackItem {
+  id: string;
+  uid: string;
+  email: string;
+  nickname: string;
+  category: FeedbackCategory;
+  content: string;
+  status: FeedbackStatus;
+  adminReply?: string;
+  reviewedBy?: string;
+  reviewedAtMs?: number;
+  createdAt?: string;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+

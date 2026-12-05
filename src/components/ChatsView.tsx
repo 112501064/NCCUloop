@@ -1,29 +1,54 @@
-import React from 'react';
-import { OrderItem, UserProfile, Language, SexRestriction } from '../types';
-import { I18N } from '../data/i18n';
-import { formatPaymentMethodLabel, formatRemainingMinutes } from '../utils/formatters';
-import { isFemaleDormLocationName, isMaleDormLocationName } from '../utils/lbs';
+import React, { useState } from 'react';
 import {
-  useAutoTranslateText,
-  useAutoTranslateLocation,
-} from '../hooks/useAutoTranslate';
-import { MessageSquare, Clock, ArrowRight, UserCheck } from 'lucide-react';
+  OrderItem,
+  OrderMessage,
+  UserProfile,
+  Language,
+  SexRestriction,
+} from '../types';
+import { I18N } from '../data/i18n';
+import { localizeChatMessageText } from '../utils/formatters';
+import { isFemaleDormLocationName, isMaleDormLocationName } from '../utils/lbs';
+import { useAutoTranslateText } from '../hooks/useAutoTranslate';
+import { ChevronLeft, ChevronRight, MessageSquare, UserCheck } from 'lucide-react';
 
 interface ChatsViewProps {
   orders: OrderItem[];
   currentUser: UserProfile;
   onOpenOrderChat: (order: OrderItem) => void;
+  onOpenPeerProfile?: (order: OrderItem) => void;
+  localOrderMessagesMap?: Record<string, OrderMessage[]>;
+  lastReadAtMap?: Record<string, number>;
   lang: Language;
 }
 
-const OrderListCard: React.FC<{
-  order: OrderItem;
-  currentUser: UserProfile;
-  onSelect: (order: OrderItem) => void;
-  lang: Language;
-}> = ({ order, currentUser, onSelect, lang }) => {
-  const t = I18N[lang];
-  const isCreator = order.creatorUid === currentUser.id;
+function formatInboxTime(ms: number | undefined, lang: Language): string {
+  if (!ms) return lang === 'zh' ? '剛剛' : 'Now';
+  const diffMs = Math.max(0, Date.now() - ms);
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return lang === 'zh' ? '剛剛' : 'Now';
+  if (diffMin < 60) return lang === 'zh' ? `${diffMin}分前` : `${diffMin}m`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) {
+    return new Date(ms).toLocaleTimeString(lang === 'zh' ? 'zh-TW' : 'en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  }
+  if (diffHr < 48) return lang === 'zh' ? '昨天' : 'Yesterday';
+  return new Date(ms).toLocaleDateString(lang === 'zh' ? 'zh-TW' : 'en-US', {
+    month: 'numeric',
+    day: 'numeric',
+  });
+}
+
+function resolvePeerIdentity(
+  order: OrderItem,
+  currentUserId: string,
+  lang: Language
+): { displayName: string; avatarInitial: string; isEmergency: boolean } {
+  const isCreator = order.creatorUid === currentUserId;
   const effSex: SexRestriction =
     order.sexRestriction ??
     (order.isFemaleDormOnly || isFemaleDormLocationName(order.taskLocation)
@@ -41,7 +66,7 @@ const OrderListCard: React.FC<{
   const peerNick = isCreator ? order.accepterName : order.creatorName;
   const peerReal = isCreator ? order.accepterRealName : order.creatorRealName;
 
-  const otherPartyName = bothRevealed
+  const displayName = bothRevealed
     ? peerReal
       ? `${peerNick}（${peerReal}）`
       : peerNick
@@ -49,171 +74,192 @@ const OrderListCard: React.FC<{
       ? '匿名同學'
       : 'Anonymous Peer';
 
-  const avatarInitial = bothRevealed ? peerNick.slice(0, 1) : lang === 'zh' ? '匿' : '?';
+  const avatarInitial = bothRevealed
+    ? peerNick.slice(0, 1)
+    : lang === 'zh'
+      ? '匿'
+      : '?';
 
-  const isUnderReview = order.status === 'under_review';
-  const isTerminatedViolation = order.status === 'terminated_violation';
-  const isReporter = currentUser.id === (order.reportedByUid || order.disputedByUid);
+  return {
+    displayName,
+    avatarInitial,
+    isEmergency: order.taskCategory === 'emergency',
+  };
+}
 
-  const minsLeft =
-    !isUnderReview && order.taskExpireAt
-      ? Math.max(0, Math.round((order.taskExpireAt - Date.now()) / 60000))
-      : undefined;
-  const displayTime = isUnderReview
-    ? lang === 'zh'
-      ? '⏸️ 暫停計時'
-      : '⏸️ Paused'
-    : isTerminatedViolation
-      ? lang === 'zh'
-        ? '已終止'
-        : 'Terminated'
-      : minsLeft !== undefined
-        ? formatRemainingMinutes(minsLeft, lang)
-        : lang === 'zh'
-          ? '進行中'
-          : 'Active';
-
-  const displayTitle = useAutoTranslateText(order.taskTitle, lang, order.taskTitleEn);
-  const localizedLocation = useAutoTranslateLocation(
-    order.taskLocation,
-    lang,
-    order.taskLocationEn
+const InboxMessageRow: React.FC<{
+  order: OrderItem;
+  currentUser: UserProfile;
+  localMessages?: OrderMessage[];
+  lastReadAtMs: number;
+  onSelect: (order: OrderItem) => void;
+  lang: Language;
+}> = ({ order, currentUser, localMessages, lastReadAtMs, onSelect, lang }) => {
+  const { displayName, avatarInitial, isEmergency } = resolvePeerIdentity(
+    order,
+    currentUser.id,
+    lang
   );
 
-  const isPendingApproval =
-    order.status === 'pending_approval' || order.status === 'pending_confirm';
+  const localLatest =
+    localMessages && localMessages.length > 0
+      ? localMessages[localMessages.length - 1]
+      : undefined;
 
-  const statusBadgeClass =
-    order.status === 'in_progress'
-      ? 'bg-emerald-100 text-emerald-800'
-      : isPendingApproval
-        ? 'bg-sky-100 text-sky-800'
-        : isUnderReview
-          ? 'bg-amber-100 text-amber-800'
-          : order.status === 'completed'
-            ? 'bg-slate-100 text-slate-700'
-            : order.status === 'cancelled'
-              ? 'bg-slate-200 text-slate-600'
-              : 'bg-rose-100 text-rose-800';
+  const latestTextRaw = order.lastMessageText || localLatest?.text || '';
+  const latestSenderUid = order.lastMessageSenderUid || localLatest?.senderUid || '';
+  const latestAtMs =
+    order.lastMessageAtMs ??
+    localLatest?.createdAtMs ??
+    order.updatedAtMs ??
+    order.createdAtMs;
 
-  const statusLabel =
-    order.status === 'in_progress'
+  const isUnderReview = order.status === 'under_review';
+  const isReporter = currentUser.id === (order.reportedByUid || order.disputedByUid);
+
+  let fallbackPreview = '';
+  if (isUnderReview) {
+    fallbackPreview = isReporter
       ? lang === 'zh'
-        ? '進行中'
-        : 'In Progress'
-      : order.status === 'pending_approval'
-        ? isCreator
-          ? lang === 'zh'
-            ? '待您審核接單申請'
-            : 'Review Applicant'
-          : lang === 'zh'
-            ? '待發布者審核'
-            : 'Pending Approval'
-        : order.status === 'pending_confirm'
-          ? lang === 'zh'
-            ? '待發布者確認接單'
-            : 'Pending Confirm'
-          : isUnderReview
-            ? isReporter
-              ? lang === 'zh'
-                ? '🛡️ 審核凍結中'
-                : '🛡️ Under Review'
-              : lang === 'zh'
-                ? '⏳ 安全確認中'
-                : '⏳ Safety Check'
-            : isTerminatedViolation
-              ? lang === 'zh'
-                ? '⛔ 違規終止'
-                : '⛔ Terminated'
-              : order.status === 'completed'
-                ? lang === 'zh'
-                  ? '已結案'
-                  : 'Completed'
-                : order.status === 'cancelled'
-                  ? lang === 'zh'
-                    ? '已取消 / 婉拒'
-                    : 'Declined / Cancelled'
-                  : lang === 'zh'
-                    ? '爭議凍結'
-                    : 'Disputed';
+        ? '🛡️ 舉報憑證已送出，等待管理員審核'
+        : '🛡️ Report submitted, awaiting admin review'
+      : lang === 'zh'
+        ? '⏳ 系統正在進行交易安全確認...'
+        : '⏳ Transaction safety check in progress...';
+  } else if (latestTextRaw) {
+    fallbackPreview = localizeChatMessageText(latestTextRaw, lang);
+  } else if (order.status === 'pending_approval' || order.status === 'pending_confirm') {
+    fallbackPreview =
+      lang === 'zh'
+        ? '已送出接單申請，等待對方確認'
+        : 'Application sent, awaiting confirmation';
+  } else if (order.status === 'completed') {
+    fallbackPreview = lang === 'zh' ? '任務已完成並結案' : 'Order completed';
+  } else if (order.status === 'cancelled') {
+    fallbackPreview = lang === 'zh' ? '此申請已取消' : 'Application cancelled';
+  } else if (order.status === 'terminated_violation') {
+    fallbackPreview = lang === 'zh' ? '訂單已結束' : 'Order closed';
+  } else {
+    fallbackPreview = lang === 'zh' ? '點擊開啟對話' : 'Tap to open chat';
+  }
+
+  const displayTaskTitle = useAutoTranslateText(order.taskTitle, lang, order.taskTitleEn);
+  const displayPreview = useAutoTranslateText(fallbackPreview, lang);
+
+  const isUnread = Boolean(
+    latestAtMs &&
+      latestAtMs > lastReadAtMs &&
+      latestSenderUid &&
+      latestSenderUid !== currentUser.id &&
+      order.status !== 'cancelled'
+  );
 
   return (
-    <div
+    <button
+      type="button"
       onClick={() => onSelect(order)}
-      className={`bg-white border rounded-2xl p-4 shadow-2xs hover:shadow-xs transition-all cursor-pointer flex items-center justify-between gap-3 text-xs ${
-        isPendingApproval && isCreator
-          ? 'border-sky-300 hover:border-sky-400 ring-1 ring-sky-100'
-          : 'border-slate-200 hover:border-slate-300'
-      }`}
+      className="w-full min-h-[68px] px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
     >
-      <div className="flex items-center gap-3 min-w-0">
-        <div className="relative shrink-0">
-          <div
-            className={`w-11 h-11 rounded-xl border flex items-center justify-center font-bold text-sm ${
-              order.taskCategory === 'emergency'
-                ? 'bg-rose-50 border-rose-200 text-rose-700'
-                : isPendingApproval && isCreator
-                  ? 'bg-sky-50 border-sky-200 text-sky-800'
-                  : 'bg-emerald-700/10 border-emerald-600/30 text-emerald-800'
-            }`}
-          >
-            {avatarInitial}
-          </div>
-          <span
-            className={`w-2.5 h-2.5 rounded-full absolute -bottom-0.5 -right-0.5 border-2 border-white ${
-              order.status === 'completed' || order.status === 'cancelled'
-                ? 'bg-slate-400'
-                : isUnderReview
-                  ? 'bg-amber-500'
-                  : isTerminatedViolation || order.status === 'disputed'
-                    ? 'bg-rose-500'
-                    : isPendingApproval
-                      ? 'bg-sky-500'
-                      : 'bg-emerald-500'
-            }`}
-          ></span>
-        </div>
-
-        <div className="min-w-0 space-y-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-bold text-slate-900 text-sm truncate">{otherPartyName}</span>
-            <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${statusBadgeClass}`}>
-              {statusLabel}
-            </span>
-            <span className="text-[10px] text-slate-400 font-mono">
-              {isCreator ? (lang === 'zh' ? '我發布' : 'Creator') : lang === 'zh' ? '我接單' : 'Accepter'}
-            </span>
-          </div>
-
-          <p className="text-slate-600 truncate font-medium">{displayTitle}</p>
-
-          <div className="text-[11px] text-slate-400 truncate flex items-center gap-1.5">
-            <span>
-              {lang === 'zh'
-                ? `地點：${localizedLocation} · ${formatPaymentMethodLabel(order.paymentMethod, lang)}`
-                : `${localizedLocation} · ${formatPaymentMethodLabel(order.paymentMethod, lang)}`}
-            </span>
-            {isPendingApproval && isCreator && (
-              <span className="text-sky-700 font-bold inline-flex items-center gap-0.5 shrink-0">
-                · <UserCheck className="w-3 h-3" />
-                {lang === 'zh' ? '點擊先看檔案審核' : 'Tap to review profile'}
-              </span>
-            )}
-          </div>
-        </div>
+      <div
+        className={`w-11 h-11 rounded-full flex items-center justify-center font-semibold text-sm shrink-0 border ${
+          isEmergency
+            ? 'bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-300'
+            : 'bg-stone-100 border-slate-200/80 text-slate-700 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-100'
+        }`}
+      >
+        {avatarInitial}
       </div>
 
-      <div className="text-right shrink-0 flex flex-col items-end gap-1">
-        <span className="font-mono font-bold text-emerald-800 text-xs tabular-nums">
-          {order.taskPrice === 0 ? t.free : `NT$ ${order.taskPrice}`}
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex items-baseline gap-1.5 min-w-0">
+          <span className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
+            {displayName}
+          </span>
+          <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
+            · {displayTaskTitle}
+          </span>
+        </div>
+
+        <p
+          className={`text-xs truncate ${
+            isUnread
+              ? 'text-slate-900 dark:text-slate-100 font-medium'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          {displayPreview}
+        </p>
+      </div>
+
+      <div className="shrink-0 flex flex-col items-end justify-center gap-1.5 pl-1">
+        <span className="text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums">
+          {formatInboxTime(latestAtMs, lang)}
         </span>
-        <div className="flex items-center gap-1 text-[11px] text-slate-400 tabular-nums">
-          <Clock className="w-3 h-3" />
-          <span>{displayTime}</span>
-        </div>
-        <ArrowRight className="w-4 h-4 text-slate-300 mt-1" />
+        {isUnread ? (
+          <span
+            className="w-2.5 h-2.5 rounded-full bg-rose-500"
+            aria-label={lang === 'zh' ? '未讀訊息' : 'Unread'}
+          />
+        ) : (
+          <span className="w-2.5 h-2.5" aria-hidden="true" />
+        )}
       </div>
-    </div>
+    </button>
+  );
+};
+
+const PendingApplicationRow: React.FC<{
+  order: OrderItem;
+  currentUser: UserProfile;
+  onReview: (order: OrderItem) => void;
+  lang: Language;
+}> = ({ order, currentUser, onReview, lang }) => {
+  const { displayName, avatarInitial, isEmergency } = resolvePeerIdentity(
+    order,
+    currentUser.id,
+    lang
+  );
+  const displayTaskTitle = useAutoTranslateText(order.taskTitle, lang, order.taskTitleEn);
+
+  return (
+    <button
+      type="button"
+      onClick={() => onReview(order)}
+      className="w-full min-h-[68px] px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
+    >
+      <div
+        className={`w-11 h-11 rounded-full flex items-center justify-center font-semibold text-sm shrink-0 border ${
+          isEmergency
+            ? 'bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-300'
+            : 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-300'
+        }`}
+      >
+        {avatarInitial}
+      </div>
+
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex items-baseline gap-1.5 min-w-0">
+          <span className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
+            {displayName}
+          </span>
+          <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
+            · {displayTaskTitle}
+          </span>
+        </div>
+        <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium truncate">
+          {lang === 'zh'
+            ? '點擊查看對方檔案與評價並審核接單'
+            : 'Tap to inspect profile & reviews'}
+        </p>
+      </div>
+
+      <div className="shrink-0 flex items-center gap-1.5 text-slate-400 dark:text-slate-500">
+        <span className="text-[11px] font-mono tabular-nums">
+          {formatInboxTime(order.createdAtMs, lang)}
+        </span>
+        <ChevronRight className="w-4 h-4" />
+      </div>
+    </button>
   );
 };
 
@@ -221,116 +267,154 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
   orders,
   currentUser,
   onOpenOrderChat,
+  onOpenPeerProfile,
+  localOrderMessagesMap,
+  lastReadAtMap,
   lang,
 }) => {
   const t = I18N[lang];
-  const [chatFilter, setChatFilter] = React.useState<'all' | 'pending' | 'active'>('all');
+  const [showPendingList, setShowPendingList] = useState<boolean>(false);
 
   const userOrders = orders.filter(
     (o) => o.creatorUid === currentUser.id || o.accepterUid === currentUser.id
   );
 
-  const getOrderPriority = (o: OrderItem): number => {
-    const isPending = o.status === 'pending_approval' || o.status === 'pending_confirm';
-    if (isPending && o.creatorUid === currentUser.id) return 0;
-    if (isPending) return 1;
-    if (o.status === 'in_progress' || o.status === 'under_review') return 2;
-    return 3;
-  };
+  // Incoming pending applications awaiting creator's review
+  const creatorPendingOrders = userOrders
+    .filter(
+      (o) =>
+        o.creatorUid === currentUser.id &&
+        (o.status === 'pending_approval' || o.status === 'pending_confirm')
+    )
+    .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
 
-  const sortedOrders = [...userOrders].sort((a, b) => {
-    const pDiff = getOrderPriority(a) - getOrderPriority(b);
-    if (pDiff !== 0) return pDiff;
-    return (b.updatedAtMs ?? b.createdAtMs ?? 0) - (a.updatedAtMs ?? a.createdAtMs ?? 0);
-  });
+  const pendingIds = new Set(creatorPendingOrders.map((o) => o.id));
 
-  const pendingCount = sortedOrders.filter(
-    (o) => o.status === 'pending_approval' || o.status === 'pending_confirm'
-  ).length;
-  const activeCount = sortedOrders.filter(
-    (o) => o.status === 'in_progress' || o.status === 'under_review'
-  ).length;
+  // Pure inbox threads (sorted strictly by most recent activity / message)
+  const inboxOrders = userOrders
+    .filter((o) => !pendingIds.has(o.id))
+    .sort((a, b) => {
+      const aLocal = localOrderMessagesMap?.[a.id];
+      const bLocal = localOrderMessagesMap?.[b.id];
+      const aTime =
+        a.lastMessageAtMs ??
+        aLocal?.[aLocal.length - 1]?.createdAtMs ??
+        a.updatedAtMs ??
+        a.createdAtMs ??
+        0;
+      const bTime =
+        b.lastMessageAtMs ??
+        bLocal?.[bLocal.length - 1]?.createdAtMs ??
+        b.updatedAtMs ??
+        b.createdAtMs ??
+        0;
+      return bTime - aTime;
+    });
 
-  const displayedOrders = sortedOrders.filter((o) => {
-    if (chatFilter === 'pending') {
-      return o.status === 'pending_approval' || o.status === 'pending_confirm';
-    }
-    if (chatFilter === 'active') {
-      return o.status === 'in_progress' || o.status === 'under_review';
-    }
-    return true;
-  });
-
-  return (
-    <div className="space-y-3.5 pb-24">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-          <MessageSquare className="w-4 h-4 text-emerald-700" />
-          <span>{t.activeChatsTitle}</span>
-          <span className="text-xs bg-emerald-100 text-emerald-800 font-mono px-2 py-0.5 rounded-full font-bold tabular-nums">
-            {userOrders.length}
+  // Sub-View: Dedicated Pending Applications List
+  if (showPendingList && creatorPendingOrders.length > 0) {
+    return (
+      <div className="space-y-4 pb-24">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setShowPendingList(false)}
+            className="min-h-[44px] px-2 -ml-2 inline-flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>{lang === 'zh' ? '返回聊天列表' : 'Back to Messages'}</span>
+          </button>
+          <span className="text-xs font-mono text-slate-400 dark:text-slate-500 tabular-nums">
+            {creatorPendingOrders.length}{' '}
+            {lang === 'zh' ? '件待審核' : 'pending'}
           </span>
+        </div>
+
+        <h2 className="text-base font-bold text-slate-900 dark:text-slate-50 px-0.5">
+          {lang === 'zh' ? '待確認的接單申請' : 'Pending Applications'}
         </h2>
-        <span className="text-[11px] text-slate-500 whitespace-nowrap">
-          {lang === 'zh'
-            ? `${pendingCount} 待審核 · ${activeCount} 進行中`
-            : `${pendingCount} pending · ${activeCount} active`}
-        </span>
-      </div>
 
-      {userOrders.length > 0 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
-          {[
-            { id: 'all' as const, label: lang === 'zh' ? '全部' : 'All' },
-            {
-              id: 'pending' as const,
-              label: lang === 'zh' ? `待審核申請 (${pendingCount})` : `Pending (${pendingCount})`,
-            },
-            {
-              id: 'active' as const,
-              label: lang === 'zh' ? `進行中訂單 (${activeCount})` : `Active (${activeCount})`,
-            },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setChatFilter(tab.id)}
-              className={`min-h-[36px] px-3 py-1.5 rounded-full text-xs whitespace-nowrap shrink-0 font-semibold border transition-colors cursor-pointer ${
-                chatFilter === tab.id
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {displayedOrders.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3">
-          <div className="w-12 h-12 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto">
-            <MessageSquare className="w-6 h-6" />
-          </div>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-            {chatFilter === 'pending'
-              ? lang === 'zh'
-                ? '目前沒有待審核的接單申請。'
-                : 'No pending approval requests right now.'
-              : chatFilter === 'active'
-                ? lang === 'zh'
-                  ? '目前沒有進行中的訂單聊天室。'
-                  : 'No active order chats right now.'
-                : t.noActiveChats}
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {displayedOrders.map((order) => (
-            <OrderListCard
+        <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden shadow-2xs">
+          {creatorPendingOrders.map((order) => (
+            <PendingApplicationRow
               key={order.id}
               order={order}
               currentUser={currentUser}
+              onReview={(ord) => {
+                if (onOpenPeerProfile) {
+                  onOpenPeerProfile(ord);
+                } else {
+                  onOpenOrderChat(ord);
+                }
+              }}
+              lang={lang}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 pb-24">
+      <div className="flex items-baseline justify-between gap-2 px-0.5">
+        <h2 className="text-base font-bold text-slate-900 dark:text-slate-50 tracking-tight">
+          {lang === 'zh' ? '聊天' : 'Messages'}
+        </h2>
+        {inboxOrders.length > 0 && (
+          <span className="text-xs text-slate-400 dark:text-slate-500 font-mono tabular-nums">
+            {inboxOrders.length}
+          </span>
+        )}
+      </div>
+
+      {/* Minimalist Pending Applications Banner */}
+      {creatorPendingOrders.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowPendingList(true)}
+          className="w-full min-h-[52px] px-4 py-3 bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 active:scale-[0.99] rounded-2xl flex items-center justify-between gap-3 transition-all cursor-pointer shadow-2xs"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800 flex items-center justify-center shrink-0">
+              <UserCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+            </div>
+            <span className="text-xs font-semibold text-slate-900 dark:text-slate-50 truncate">
+              {lang === 'zh'
+                ? `待確認的接單申請 (${creatorPendingOrders.length})`
+                : `Pending Applications (${creatorPendingOrders.length})`}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="w-2 h-2 rounded-full bg-rose-500" />
+            <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+          </div>
+        </button>
+      )}
+
+      {/* Clean iMessage-style Inbox List */}
+      {inboxOrders.length === 0 ? (
+        <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-12 text-center space-y-3">
+          <div className="w-11 h-11 bg-stone-100 dark:bg-slate-700 text-slate-400 dark:text-slate-400 rounded-full flex items-center justify-center mx-auto">
+            <MessageSquare className="w-5 h-5" strokeWidth={1.7} />
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
+            {creatorPendingOrders.length > 0
+              ? lang === 'zh'
+                ? '點擊上方提示即可審核接單申請並開啟對話。'
+                : 'Tap the banner above to review pending applications.'
+              : t.noActiveChats}
+          </p>
+        </div>
+      ) : (
+        <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden shadow-2xs">
+          {inboxOrders.map((order) => (
+            <InboxMessageRow
+              key={order.id}
+              order={order}
+              currentUser={currentUser}
+              localMessages={localOrderMessagesMap?.[order.id]}
+              lastReadAtMs={lastReadAtMap?.[order.id] ?? 0}
               onSelect={onOpenOrderChat}
               lang={lang}
             />

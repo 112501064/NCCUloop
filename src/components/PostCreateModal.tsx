@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { motion } from 'motion/react';
+import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
 import {
   PostCategory,
   CampusZone,
@@ -441,10 +443,15 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl max-w-xl w-full border border-slate-200 shadow-2xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
+    <div className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 ${GLASS_MODAL_BACKDROP}`}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={SPRING_PHYSICS}
+        className={`relative rounded-3xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD}`}
+      >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0 bg-slate-900 text-white">
+        <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between shrink-0 bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white">
           <div>
             <div className="text-[10px] font-mono text-emerald-400 font-bold uppercase tracking-wider">
               NCCU LOOP
@@ -464,8 +471,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
         {/* Scrollable Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
           {lockCoreFields && (
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-amber-950 font-semibold">
-              <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+            <div className="p-3 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl flex items-center gap-2 text-amber-950 dark:text-amber-200 font-semibold">
+              <AlertCircle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
               <span>
                 {lang === 'zh'
                   ? '已有同學接單，僅可修改補充說明（標題、地點、金額與截止時間已鎖定）。'
@@ -477,10 +484,10 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           {/* Category Picker Wheel (7 Core Categories) */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-slate-700 font-bold">
+              <label className="block text-slate-700 dark:text-slate-200 font-bold">
                 {lang === 'zh' ? '選擇任務分類' : 'Category'}
               </label>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
                 {lang === 'zh' ? '滑動或點擊輪盤切換' : 'Scroll or tap to select'}
               </span>
             </div>
@@ -494,14 +501,14 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
           {/* Dynamic Multi-Quota Selector for Leftovers & Group Buy */}
           {showQuotaSelector && !isEditing && (
-            <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-2xl flex items-center justify-between gap-3">
+            <div className="p-3.5 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-amber-700 shrink-0" />
+                <Users className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
                 <div>
-                  <span className="font-bold text-amber-950 block text-xs">
+                  <span className="font-bold text-amber-950 dark:text-amber-200 block text-xs">
                     {lang === 'zh' ? '開放名額 / 份數' : 'Available Spots / Portions'}
                   </span>
-                  <span className="text-[11px] text-amber-800">
+                  <span className="text-[11px] text-amber-800 dark:text-amber-300">
                     {lang === 'zh'
                       ? '每有一位同學接單即減 1，名額歸零才下架'
                       : 'Each claim reserves 1 spot independently until 0 left'}
@@ -509,11 +516,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 bg-white border border-amber-300 rounded-xl p-1">
+              <div className="flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 rounded-xl p-1">
                 <button
                   type="button"
                   onClick={() => setQuotaCount((q) => Math.max(1, q - 1))}
-                  className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-amber-100 text-amber-900 cursor-pointer"
+                  className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-900 dark:text-amber-200 cursor-pointer"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
@@ -526,12 +533,12 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                     const val = Math.max(1, Math.min(20, Number(e.target.value) || 1));
                     setQuotaCount(val);
                   }}
-                  className="w-10 text-center font-mono font-bold text-sm text-slate-900 focus:outline-none tabular-nums"
+                  className="w-10 text-center font-mono font-bold text-sm text-slate-900 dark:text-slate-50 bg-transparent focus:outline-none tabular-nums"
                 />
                 <button
                   type="button"
                   onClick={() => setQuotaCount((q) => Math.min(20, q + 1))}
-                  className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-amber-100 text-amber-900 cursor-pointer"
+                  className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-900 dark:text-amber-200 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -542,23 +549,23 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           {/* Title Input */}
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label className="block text-slate-700 font-bold">
+              <label className="block text-slate-700 dark:text-slate-200 font-bold">
                 {lang === 'zh' ? '任務標題' : 'Task Title'}
               </label>
               <button
                 type="button"
                 onClick={handleAiRefine}
                 disabled={isRefining}
-                className="flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                className="flex items-center gap-1 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700 px-2.5 py-1 rounded-lg transition-all cursor-pointer"
               >
                 {isRefining ? (
                   <>
-                    <div className="w-3 h-3 border-2 border-emerald-700 border-t-transparent rounded-full animate-spin" />
+                    <div className="w-3 h-3 border-2 border-emerald-700 dark:border-emerald-400 border-t-transparent rounded-full animate-spin" />
                     <span>{t.aiRefining}</span>
                   </>
                 ) : (
                   <>
-                    <Wand2 className="w-3 h-3 text-emerald-600" />
+                    <Wand2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                     <span>{t.aiRefine}</span>
                   </>
                 )}
@@ -576,13 +583,13 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   ? getCategoryMeta(category).defaultTitlePlaceholderZh
                   : getCategoryMeta(category).defaultTitlePlaceholderEn
               }
-              className="w-full bg-slate-50 disabled:opacity-60 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-700"
+              className="w-full bg-slate-50 dark:bg-slate-800 disabled:opacity-60 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-700 dark:focus:ring-emerald-500"
             />
           </div>
 
           {/* Content Description (Always editable for supplementary notes) */}
           <div>
-            <label className="block text-slate-700 font-bold mb-1">
+            <label className="block text-slate-700 dark:text-slate-200 font-bold mb-1">
               {lockCoreFields
                 ? lang === 'zh'
                   ? '補充說明（可修改）'
@@ -601,18 +608,18 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   ? '請說明交付位置、物資細節或聯絡注意事項...'
                   : 'Meeting point, item details, or notes...'
               }
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-700 leading-relaxed font-sans"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-700 dark:focus:ring-emerald-500 leading-relaxed font-sans"
             />
           </div>
 
           {/* Location Picker */}
           <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
             <div className="flex items-center justify-between">
-              <label className="text-slate-700 font-bold flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-emerald-700" />
+              <label className="text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>{lang === 'zh' ? '面交／集合地點' : 'Campus Location'}</span>
               </label>
-              <span className="text-[11px] text-slate-500 font-mono">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                 {localizeLocationName(currentLocName, lang)}
               </span>
             </div>
@@ -635,8 +642,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   }}
                   className={`px-3 py-1.5 rounded-xl border text-xs cursor-pointer transition-all ${
                     !isCustomLoc && selectedLocName === loc.name
-                      ? 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      ? 'bg-slate-900 dark:bg-emerald-700 text-white border-slate-900 dark:border-emerald-700 font-bold shadow-2xs'
+                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
                 >
                   {localizeLocationName(loc.name, lang)}
@@ -648,7 +655,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 className={`px-3 py-1.5 rounded-xl border text-xs cursor-pointer transition-all ${
                   isCustomLoc
                     ? 'bg-emerald-700 text-white border-emerald-700 font-bold shadow-2xs'
-                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
                 }`}
               >
                 + {lang === 'zh' ? '自訂地點' : 'Custom'}
@@ -677,15 +684,15 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                     ? '請輸入政大校園或指南路地點（例：季陶樓一樓）...'
                     : 'Enter custom campus spot...'
                 }
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-700"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-700 dark:focus:ring-emerald-500"
               />
             )}
           </fieldset>
 
           {/* Deadline Picker */}
           <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
-            <label className="text-slate-700 font-bold flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 text-emerald-700" />
+            <label className="text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
               <span>{lang === 'zh' ? '截止時間設定' : 'Deadline'}</span>
             </label>
 
@@ -707,8 +714,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   }
                   className={`px-3 py-1.5 rounded-full border text-xs cursor-pointer transition-all ${
                     timeOption === opt.id
-                      ? 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      ? 'bg-slate-900 dark:bg-emerald-700 text-white border-slate-900 dark:border-emerald-700 font-bold shadow-2xs'
+                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
                 >
                   {lang === 'zh' ? opt.zh : opt.en}
@@ -717,7 +724,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-[11px] text-slate-500 shrink-0">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
                 {lang === 'zh' ? '精確截止時間：' : 'Exact Deadline:'}
               </span>
               <input
@@ -728,23 +735,23 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   setTimeOption('custom_time');
                   setDeadlineValue(e.target.value);
                 }}
-                className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-1 focus:ring-emerald-700"
+                className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 font-mono focus:outline-none focus:ring-1 focus:ring-emerald-700 dark:focus:ring-emerald-500"
               />
             </div>
           </fieldset>
 
           {/* Pricing & Payment Direction (Hidden & auto-free for Lost & Found) */}
           {category === 'lost_found' ? (
-            <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-slate-700">
-                <Wallet className="w-4 h-4 text-slate-600 shrink-0" />
+            <div className="p-3.5 bg-stone-50 dark:bg-slate-800 border border-stone-200 dark:border-slate-700 rounded-2xl flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
+                <Wallet className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" />
                 <div>
-                  <div className="font-bold text-xs text-slate-900">
+                  <div className="font-bold text-xs text-slate-900 dark:text-slate-50">
                     {lang === 'zh'
                       ? '失物招領專屬設定：0 元免費互助'
                       : 'Lost & Found: Free Mutual Aid (NT$ 0)'}
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     {lang === 'zh'
                       ? '已自動略過付款設定，請確實填寫物品特徵與政大地標即可發布。'
                       : 'Payment options hidden automatically — just describe the item & campus spot.'}
@@ -755,11 +762,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           ) : (
             <fieldset
               disabled={lockCoreFields}
-              className="p-3.5 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-3 disabled:opacity-60"
+              className="p-3.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700 rounded-2xl space-y-3 disabled:opacity-60"
             >
               <div className="flex items-center justify-between">
-                <label className="font-bold text-slate-900 flex items-center gap-1">
-                  <Wallet className="w-3.5 h-3.5 text-emerald-700" />
+                <label className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1">
+                  <Wallet className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                   <span>{lang === 'zh' ? '價格與交易付款方向' : 'Price & Payment Direction'}</span>
                 </label>
                 <div className="flex gap-1 text-[11px]">
@@ -769,7 +776,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                     className={`px-2.5 py-1 rounded-lg cursor-pointer transition-all ${
                       priceType === 'free'
                         ? 'bg-emerald-700 text-white font-bold shadow-2xs'
-                        : 'text-slate-600 hover:bg-slate-200'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                   >
                     {lang === 'zh' ? '0 元免費互助' : 'Free Aid'}
@@ -779,8 +786,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                     onClick={() => setPriceType('fixed')}
                     className={`px-2.5 py-1 rounded-lg cursor-pointer transition-all ${
                       priceType === 'fixed'
-                        ? 'bg-slate-900 text-white font-bold shadow-2xs'
-                        : 'text-slate-600 hover:bg-slate-200'
+                        ? 'bg-slate-900 dark:bg-slate-600 text-white font-bold shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                   >
                     {lang === 'zh' ? '自訂金額' : 'Paid'}
@@ -791,24 +798,24 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               {priceType === 'fixed' ? (
               <div className="space-y-3 pt-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-600 text-xs">
+                  <span className="text-slate-600 dark:text-slate-300 text-xs">
                     {lang === 'zh' ? '金額（新台幣）：' : 'Amount (NTD):'}
                   </span>
                   <div className="flex items-center gap-1">
-                    <span className="font-bold font-mono">NT$</span>
+                    <span className="font-bold font-mono text-slate-900 dark:text-slate-100">NT$</span>
                     <input
                       type="number"
                       min="1"
                       max="10000"
                       value={rewardAmount}
                       onChange={(e) => setRewardAmount(Number(e.target.value))}
-                      className="w-24 bg-white border border-slate-300 rounded-lg p-1.5 font-mono font-bold text-right text-slate-900"
+                      className="w-24 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg p-1.5 font-mono font-bold text-right text-slate-900 dark:text-slate-50"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <span className="text-[11px] font-semibold text-slate-700 block">
+                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 block">
                     {lang === 'zh' ? '誰付款、誰收款（交易方向）：' : 'Who Pays Whom:'}
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -817,12 +824,12 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                       onClick={() => setPaymentDirection('creator_pays')}
                       className={`p-2.5 rounded-xl border text-left cursor-pointer text-xs transition-all ${
                         paymentDirection === 'creator_pays'
-                          ? 'bg-emerald-50 border-emerald-600 text-emerald-950 font-bold shadow-2xs'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-600 dark:border-emerald-500 text-emerald-950 dark:text-emerald-200 font-bold shadow-2xs'
+                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
                     >
                       <div>🙋 {lang === 'zh' ? '發布者付錢請人幫忙' : 'Creator Pays Accepter'}</div>
-                      <div className="text-[10px] font-normal text-slate-500 mt-0.5">
+                      <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400 mt-0.5">
                         {lang === 'zh' ? '例：徵代買、徵家教、徵求物資' : 'e.g. Errands, Tutoring'}
                       </div>
                     </button>
@@ -831,12 +838,12 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                       onClick={() => setPaymentDirection('accepter_pays')}
                       className={`p-2.5 rounded-xl border text-left cursor-pointer text-xs transition-all ${
                         paymentDirection === 'accepter_pays'
-                          ? 'bg-emerald-50 border-emerald-600 text-emerald-950 font-bold shadow-2xs'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-600 dark:border-emerald-500 text-emerald-950 dark:text-emerald-200 font-bold shadow-2xs'
+                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
                     >
                       <div>🛍️ {lang === 'zh' ? '接單者付錢購買/領取' : 'Accepter Pays Creator'}</div>
-                      <div className="text-[10px] font-normal text-slate-500 mt-0.5">
+                      <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400 mt-0.5">
                         {lang === 'zh' ? '例：二手出清、團購分售、有償剩食' : 'e.g. Resale, Group Buy'}
                       </div>
                     </button>
@@ -844,7 +851,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 </div>
 
                 <div>
-                  <span className="text-[11px] text-slate-500 block mb-1">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-1">
                     {lang === 'zh' ? '交易付款方式：' : 'Payment Method:'}
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -853,8 +860,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                       onClick={() => setPaymentMethod('cash_meetup')}
                       className={`p-2 rounded-xl border text-left cursor-pointer text-xs transition-all ${
                         paymentMethod === 'cash_meetup'
-                          ? 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          ? 'bg-slate-900 dark:bg-emerald-700 text-white border-slate-900 dark:border-emerald-700 font-bold shadow-2xs'
+                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
                     >
                       💵 {lang === 'zh' ? '面交現金' : 'Cash at Meetup'}
@@ -864,8 +871,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                       onClick={() => setPaymentMethod('pre_transfer')}
                       className={`p-2 rounded-xl border text-left cursor-pointer text-xs transition-all ${
                         paymentMethod === 'pre_transfer'
-                          ? 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          ? 'bg-slate-900 dark:bg-emerald-700 text-white border-slate-900 dark:border-emerald-700 font-bold shadow-2xs'
+                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
                     >
                       📲 {lang === 'zh' ? '轉帳（街口 / 台灣 Pay / Line Pay）' : 'Transfer (JKOPAY / Line Pay)'}
@@ -874,7 +881,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                  <label className="text-[11px] text-slate-600 dark:text-slate-300 font-medium block mb-1">
                     {lang === 'zh' ? '收款帳號或面交備註 (選填)' : 'Payment Note (Optional)'}
                   </label>
                   <input
@@ -886,12 +893,12 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                         ? '例：街口帳號 901234567 / 現場掃 Line Pay...'
                         : 'e.g. JKOPAY ID / Line Pay QR at meetup...'
                     }
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
                   />
                 </div>
               </div>
               ) : (
-                <div className="text-xs text-emerald-900 bg-emerald-50/80 p-2.5 rounded-xl border border-emerald-200/80">
+                <div className="text-xs text-emerald-900 dark:text-emerald-200 bg-emerald-50/80 dark:bg-emerald-950/50 p-2.5 rounded-xl border border-emerald-200/80 dark:border-emerald-800">
                   ❤️{' '}
                   {lang === 'zh'
                     ? '本任務為 0 元免費互助/贈送，面交後雙方確認完成即可！'
@@ -902,19 +909,19 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           )}
 
           {/* Bidirectional Sex Restriction (Neutral Styling) + Anonymous Toggle */}
-          <div className="space-y-2.5 pt-1 border-t border-slate-100">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+          <div className="space-y-2.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
               {lang === 'zh' ? '安全規範與接單對象設定' : 'Safety & Eligibility Settings'}
             </span>
 
-            <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl space-y-2">
+            <div className="p-3 bg-stone-50 dark:bg-slate-800/70 border border-stone-200 dark:border-slate-700 rounded-xl space-y-2">
               <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-slate-700 shrink-0" />
+                <Lock className="w-4 h-4 text-slate-700 dark:text-slate-300 shrink-0" />
                 <div>
-                  <span className="font-bold text-slate-900 block text-xs">
+                  <span className="font-bold text-slate-900 dark:text-slate-50 block text-xs">
                     {t.femaleReminder}
                   </span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     {lang === 'zh'
                       ? '選擇對象限制可即時過濾大廳顯示，編輯時亦可隨時改回「不限」'
                       : 'Controls campus visibility; can be switched back to Open to All when editing'}
@@ -955,16 +962,16 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                       onClick={() => handleSelectSexRestriction(opt.id)}
                       className={`p-2 rounded-xl border text-[11px] text-left transition-all flex items-center gap-1.5 ${
                         disabled
-                          ? 'opacity-45 cursor-not-allowed bg-slate-100 border-slate-200 text-slate-400'
+                          ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500'
                           : selected
-                            ? 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs cursor-pointer'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 cursor-pointer'
+                            ? 'bg-slate-900 dark:bg-emerald-700 text-white border-slate-900 dark:border-emerald-700 font-bold shadow-2xs cursor-pointer'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer'
                       }`}
                     >
                       {opt.id !== 'none' && (
                         <Lock
                           className={`w-3 h-3 shrink-0 ${
-                            selected ? 'text-emerald-400' : 'text-slate-500'
+                            selected ? 'text-emerald-400 dark:text-emerald-200' : 'text-slate-500 dark:text-slate-400'
                           }`}
                         />
                       )}
@@ -976,24 +983,24 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             </div>
 
             {hasSexRestriction && (
-              <div className="p-2.5 bg-stone-100 border border-stone-300 rounded-xl text-[11px] text-slate-800 font-semibold flex items-center gap-2">
-                <Lock className="w-3.5 h-3.5 text-slate-700 shrink-0" />
+              <div className="p-2.5 bg-stone-100 dark:bg-slate-800 border border-stone-300 dark:border-slate-700 rounded-xl text-[11px] text-slate-800 dark:text-slate-200 font-semibold flex items-center gap-2">
+                <Lock className="w-3.5 h-3.5 text-slate-700 dark:text-slate-300 shrink-0" />
                 <span>{t.femaleLockNotice}</span>
               </div>
             )}
 
             <div
-              className={`flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-xl ${
+              className={`flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl ${
                 hasSexRestriction ? 'opacity-50' : ''
               }`}
             >
               <div className="flex items-center gap-2">
-                <UserX className="w-4 h-4 text-slate-600" />
+                <UserX className="w-4 h-4 text-slate-600 dark:text-slate-300" />
                 <div>
-                  <span className="font-bold text-slate-900 block text-xs">
+                  <span className="font-bold text-slate-900 dark:text-slate-50 block text-xs">
                     {t.anonymousToggle}
                   </span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     {hasSexRestriction
                       ? lang === 'zh'
                         ? '宿區實名限制任務已強制關閉匿名（改回「不限」即可恢復）'
@@ -1009,17 +1016,17 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 disabled={lockCoreFields || hasSexRestriction}
                 checked={effectiveAnonymous}
                 onChange={(e) => setIsAnonymous(e.target.checked)}
-                className="accent-slate-900 w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
+                className="accent-slate-900 dark:accent-emerald-500 w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
               />
             </div>
           </div>
 
           {/* Action Footer */}
-          <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-3 shrink-0">
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-3 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 text-slate-600 hover:text-slate-900 cursor-pointer text-xs"
+              className="px-4 py-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer text-xs"
             >
               {lang === 'zh' ? '取消' : 'Cancel'}
             </button>
@@ -1044,7 +1051,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
+      </motion.div>
     </div>
   );
 };

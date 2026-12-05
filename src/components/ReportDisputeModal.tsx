@@ -1,4 +1,6 @@
 import React, { useState, useRef } from 'react';
+import { motion } from 'motion/react';
+import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { auth, storage } from '../firebase';
 import { OrderItem, PostItem, UserProfile, DisputeCategory, Language } from '../types';
@@ -232,10 +234,15 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/65 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden text-xs flex flex-col max-h-[92vh]">
+    <div className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 ${GLASS_MODAL_BACKDROP}`}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={SPRING_PHYSICS}
+        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[92vh] ${LIQUID_GLASS_CARD}`}
+      >
         {/* Header */}
-        <div className="bg-rose-950 text-white p-4 flex items-center justify-between shrink-0">
+        <div className="bg-rose-950/90 backdrop-blur-md text-white p-4 flex items-center justify-between shrink-0 border-b border-rose-800/60">
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
             <div className="min-w-0">
@@ -255,8 +262,8 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         </div>
 
         {/* Policy Banner: Temporary Freeze & Invisible Review */}
-        <div className="p-3 bg-amber-50 border-b border-amber-200 text-amber-950 flex items-start gap-2 shrink-0">
-          <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+        <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/80 text-amber-950 dark:text-amber-200 flex items-start gap-2 shrink-0">
+          <Lock className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
           <p className="text-[11px] leading-relaxed">
             {lang === 'zh'
               ? '送出後對話將暫時凍結並保密進入管理員審核（不提前通知對方或直接扣分）；僅經確認違規才扣除 10 分並終止訂單，駁回則恢復對話並開放無責取消。'
@@ -267,15 +274,15 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
           <div>
-            <label className="block text-slate-700 font-bold mb-1.5">{t.disputeReason}</label>
+            <label className="block text-slate-700 dark:text-slate-200 font-bold mb-1.5">{t.disputeReason}</label>
             <div className="grid grid-cols-1 gap-1.5">
               {categories.map((cat) => (
                 <label
                   key={cat.id}
                   className={`flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
                     category === cat.id
-                      ? 'bg-rose-50 border-rose-300 text-rose-950 font-semibold'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 text-rose-950 dark:text-rose-200 font-semibold'
+                      : 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
                 >
                   <input
@@ -292,7 +299,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-slate-700 font-bold mb-1">
+            <label className="block text-slate-700 dark:text-slate-200 font-bold mb-1">
               {lang === 'zh' ? '詳細事發說明 (選填)' : 'Incident Details (Optional)'}
             </label>
             <textarea
@@ -304,13 +311,13 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
                   ? '請簡述事發經過、約定時間與具體問題...'
                   : 'Describe timeline, agreed meeting point, and issue...'
               }
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-rose-700"
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-700"
             />
           </div>
 
           {/* Evidence Upload + Preview Thumbnail */}
           <div className="space-y-2">
-            <label className="block text-slate-700 font-bold">
+            <label className="block text-slate-700 dark:text-slate-200 font-bold">
               {lang === 'zh'
                 ? '上傳佐證截圖 / 憑證 (建議附上，有助加速審核)'
                 : 'Upload Evidence Screenshot (Recommended)'}
@@ -329,9 +336,9 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
                 type="button"
                 disabled={isProcessingImage}
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full py-4 px-3 border-2 border-dashed border-slate-300 hover:border-rose-400 bg-slate-50 hover:bg-rose-50/40 rounded-xl flex flex-col items-center justify-center gap-1.5 text-slate-600 cursor-pointer transition-colors"
+                className="w-full py-4 px-3 border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-rose-400 bg-slate-50 dark:bg-slate-900/70 hover:bg-rose-50/40 dark:hover:bg-rose-950/30 rounded-xl flex flex-col items-center justify-center gap-1.5 text-slate-600 dark:text-slate-300 cursor-pointer transition-colors"
               >
-                <Upload className="w-4 h-4 text-rose-600" />
+                <Upload className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                 <span className="font-semibold text-[11px]">
                   {isProcessingImage
                     ? lang === 'zh'
@@ -341,14 +348,14 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
                       ? '點擊選擇聊天截圖、轉帳或面交憑證照片'
                       : 'Tap to attach chat / receipt screenshot'}
                 </span>
-                <span className="text-[10px] text-slate-400">
+                <span className="text-[10px] text-slate-400 dark:text-slate-500">
                   {lang === 'zh' ? '支援 JPG / PNG / WebP（自動最佳化大小）' : 'JPG / PNG / WebP'}
                 </span>
               </button>
             ) : (
-              <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+              <div className="p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-emerald-700 font-semibold min-w-0">
+                  <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-semibold min-w-0">
                     <ImageIcon className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">
                       {evidenceFile?.name || (lang === 'zh' ? '已附佐證截圖' : 'Evidence attached')}
@@ -357,7 +364,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
                   <button
                     type="button"
                     onClick={handleClearEvidence}
-                    className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                    className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>{lang === 'zh' ? '移除' : 'Remove'}</span>
@@ -366,13 +373,13 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
                 <img
                   src={evidencePreviewUrl}
                   alt="Evidence preview"
-                  className="w-full max-h-40 object-contain rounded-lg border border-slate-200 bg-white"
+                  className="w-full max-h-40 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
                 />
               </div>
             )}
 
             {uploadError && (
-              <p className="text-[11px] text-rose-600 font-semibold">{uploadError}</p>
+              <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold">{uploadError}</p>
             )}
           </div>
 
@@ -380,7 +387,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-slate-600 hover:text-slate-900 cursor-pointer"
+              className="px-4 py-2 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50 cursor-pointer"
             >
               {lang === 'zh' ? '取消' : 'Cancel'}
             </button>
@@ -400,7 +407,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
+      </motion.div>
     </div>
   );
 };

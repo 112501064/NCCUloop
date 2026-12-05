@@ -1,4 +1,6 @@
 import React, { useState, useRef } from 'react';
+import { motion } from 'motion/react';
+import { LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
 import {
   ShieldCheck,
   UserCheck,
@@ -37,7 +39,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
       bodyEn:
         'Verified @g.nccu.edu.tw students only. Biological-sex dorm isolation & daily anonymity until mutual consent.',
       icon: ShieldCheck,
-      accentBg: 'bg-emerald-50 border-emerald-200 text-emerald-700',
+      accentBg: 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300',
       highlights: [
         {
           icon: Lock,
@@ -62,7 +64,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
       bodyEn:
         'Inspect applicant profiles & past ratings before accepting. Supports multi-portion shares, SOS flash aid & Google Calendar.',
       icon: UserCheck,
-      accentBg: 'bg-sky-50 border-sky-200 text-sky-700',
+      accentBg: 'bg-sky-50 dark:bg-sky-950/60 border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300',
       highlights: [
         {
           icon: Zap,
@@ -87,7 +89,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
       bodyEn:
         'Start with 90 trust points that grow with reviews. Automatic ZH/EN translation connects local & international students.',
       icon: Sparkles,
-      accentBg: 'bg-amber-50 border-amber-200 text-amber-700',
+      accentBg: 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300',
       highlights: [
         {
           icon: Sparkles,
@@ -137,11 +139,14 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-50 flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto">
-      <div
+    <div className="fixed inset-0 z-50 bg-[#F8FAFC] dark:bg-[#0B1120] flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto transition-colors">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={SPRING_PHYSICS}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-lg p-6 sm:p-7 flex flex-col justify-between min-h-[460px] select-none"
+        className={`relative w-full max-w-md rounded-3xl p-6 sm:p-7 flex flex-col justify-between min-h-[460px] select-none overflow-hidden ${LIQUID_GLASS_CARD}`}
       >
         {/* Top Bar: Logo + Skip */}
         <div className="flex items-center justify-between gap-3">
@@ -149,7 +154,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
           <button
             type="button"
             onClick={onComplete}
-            className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
           >
             {lang === 'zh' ? '跳過' : 'Skip'}
           </button>
@@ -163,16 +168,16 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
             >
               <SlideIcon className="w-7 h-7" />
             </div>
-            <span className="font-mono text-xs font-bold text-slate-400 tabular-nums">
+            <span className="font-mono text-xs font-bold text-slate-400 dark:text-slate-500 tabular-nums">
               {lang === 'zh' ? currentSlide.stepLabelZh : currentSlide.stepLabelEn}
             </span>
           </div>
 
           <div className="space-y-2.5">
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50 tracking-tight">
               {lang === 'zh' ? currentSlide.titleZh : currentSlide.titleEn}
             </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               {lang === 'zh' ? currentSlide.bodyZh : currentSlide.bodyEn}
             </p>
           </div>
@@ -183,9 +188,9 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
               return (
                 <div
                   key={idx}
-                  className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs font-semibold text-slate-700"
+                  className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
                 >
-                  <ItemIcon className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <ItemIcon className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                   <span>{lang === 'zh' ? item.labelZh : item.labelEn}</span>
                 </div>
               );
@@ -194,7 +199,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
         </div>
 
         {/* Bottom Controls: Pagination Dots + Nav Buttons */}
-        <div className="space-y-4 pt-2 border-t border-slate-100">
+        <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-slate-700">
           <div className="flex items-center justify-center gap-2">
             {slides.map((s, idx) => (
               <button
@@ -204,8 +209,8 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
                 onClick={() => setPageIndex(idx)}
                 className={`h-2 rounded-full transition-all cursor-pointer ${
                   idx === pageIndex
-                    ? 'w-7 bg-slate-900'
-                    : 'w-2 bg-slate-300 hover:bg-slate-400'
+                    ? 'w-7 bg-slate-900 dark:bg-emerald-500'
+                    : 'w-2 bg-slate-300 dark:bg-slate-600 hover:bg-slate-400 dark:hover:bg-slate-500'
                 }`}
               />
             ))}
@@ -216,7 +221,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
               <button
                 type="button"
                 onClick={handlePrev}
-                className="min-h-[44px] px-4 py-2.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-sm font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
+                className="min-h-[44px] px-4 py-2.5 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-sm font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>{lang === 'zh' ? '上一步' : 'Back'}</span>
@@ -229,7 +234,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
               className={`flex-1 min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                 isLastPage
                   ? 'bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm'
-                  : 'bg-slate-900 hover:bg-slate-800 text-white'
+                  : 'bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white'
               }`}
             >
               <span>
@@ -245,13 +250,13 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
             </button>
           </div>
 
-          <p className="text-center text-[11px] text-slate-400">
+          <p className="text-center text-[11px] text-slate-400 dark:text-slate-500">
             {lang === 'zh'
               ? '可左右滑動卡片或點擊按鈕瀏覽導覽'
               : 'Swipe left/right or tap Next to continue'}
           </p>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };
