@@ -1,6 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 import { CampusZone, Language, PostItem, UserProfile } from '../types';
 import {
   calculateHaversineDistanceMeters,
@@ -9,13 +7,14 @@ import {
   formatDistance,
 } from '../utils/lbs';
 import { getCategoryLabel } from '../utils/categories';
+import { formatRemainingMinutes, getLiveRemainingMinutes } from '../utils/formatters';
 import {
   useAutoTranslateLocation,
   useAutoTranslateText,
 } from '../hooks/useAutoTranslate';
 import { I18N } from '../data/i18n';
-import { ArrowRight, Loader2, MapPin, X } from 'lucide-react';
-import { motion, AnimatePresence, type PanInfo } from 'motion/react';
+import { ArrowRight, Clock, Loader2, MapPin, Navigation, Users, X } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { LIQUID_GLASS_CARD, SPRING_PHYSICS, TACTILE_SPRING } from '../utils/glass';
 
 export type MapZoneFilter = 'all' | 'downhill' | 'uphill_dorms' | 'zhinan';
@@ -23,6 +22,8 @@ export type MapZoneFilter = 'all' | 'downhill' | 'uphill_dorms' | 'zhinan';
 interface CampusMapViewProps {
   posts: PostItem[];
   currentUser: UserProfile;
+  nowMs?: number;
+  underReviewTaskIds?: Set<string>;
   onSelectPost: (post: PostItem) => void;
   onUpdateLocation: (
     coords: Coordinates,
@@ -97,6 +98,17 @@ function matchesMapZone(post: PostItem, zoneFilter: MapZoneFilter): boolean {
   return true;
 }
 
+function buildGoogleMapsEmbedUrl(
+  coords: Coordinates,
+  zoom: number,
+  lang: Language
+): string {
+  const lat = Number.isFinite(coords.lat) ? coords.lat.toFixed(6) : NCCU_CENTER.lat.toFixed(6);
+  const lng = Number.isFinite(coords.lng) ? coords.lng.toFixed(6) : NCCU_CENTER.lng.toFixed(6);
+  const hl = lang === 'zh' ? 'zh-TW' : 'en';
+  return `https://maps.google.com/maps?q=${lat},${lng}&z=${zoom}&hl=${hl}&output=embed`;
+}
+
 const MapPreviewCard: React.FC<{
   post: PostItem;
   userCoords: Coordinates;
@@ -117,32 +129,20 @@ const MapPreviewCard: React.FC<{
   );
   const isEmergency = post.category === 'emergency';
 
-  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (info.offset.y > 55 || info.velocity.y > 280) {
-      onClose();
-    }
-  };
-
   return (
     <motion.div
-      initial={{ opacity: 0, y: 28, scale: 0.96 }}
+      initial={{ opacity: 0, y: 20, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 24, scale: 0.96 }}
+      exit={{ opacity: 0, y: 16, scale: 0.96 }}
       transition={SPRING_PHYSICS}
-      drag="y"
-      dragConstraints={{ top: 0, bottom: 0 }}
-      dragElastic={{ top: 0.16, bottom: 0.65 }}
-      onDragEnd={handleDragEnd}
-      className={`absolute inset-x-3 bottom-3 z-[450] rounded-3xl p-3.5 pt-2.5 overflow-hidden cursor-grab active:cursor-grabbing ${LIQUID_GLASS_CARD}`}
+      className={`absolute inset-x-3 bottom-3 z-20 rounded-2xl p-3 overflow-hidden ${LIQUID_GLASS_CARD}`}
     >
-      <div className="w-9 h-1 rounded-full bg-slate-300/90 dark:bg-white/25 mx-auto mb-2.5" />
-
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 flex-wrap">
             <span
               className={`font-semibold ${
-                isEmergency ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-100'
+                isEmergency ? 'text-rose-600 dark:text-rose-400' : 'text-sky-600 dark:text-sky-300'
               }`}
             >
               {getCategoryLabel(post.category, lang)}
@@ -157,24 +157,23 @@ const MapPreviewCard: React.FC<{
             </span>
           </div>
 
-          <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50 line-clamp-1 leading-snug">
+          <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50 line-clamp-1 leading-snug">
             {displayTitle}
           </h4>
         </div>
 
         <button
           type="button"
-          aria-label={lang === 'zh' ? '關閉預覽' : 'Close preview'}
-          onPointerDown={(e) => e.stopPropagation()}
+          aria-label={lang === 'zh' ? '關閉聚焦預覽' : 'Close focused preview'}
           onClick={onClose}
-          className="w-8 h-8 -mt-1 -mr-1 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-900/5 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
+          className="w-7 h-7 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-900/5 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="mt-2.5 pt-2.5 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between gap-3">
-        <div className="font-mono font-bold text-sm text-slate-900 dark:text-slate-50 tabular-nums">
+      <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between gap-3">
+        <div className="font-mono font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-50 tabular-nums">
           {post.rewardAmount === 0 ? (
             <span className="text-sky-600 dark:text-sky-300">{t.free}</span>
           ) : (
@@ -186,9 +185,8 @@ const MapPreviewCard: React.FC<{
           type="button"
           whileTap={{ scale: 0.95 }}
           transition={TACTILE_SPRING}
-          onPointerDown={(e) => e.stopPropagation()}
           onClick={() => onSelectPost(post)}
-          className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+          className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
             isEmergency
               ? 'bg-rose-600 hover:bg-rose-700'
               : 'bg-sky-500 hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400'
@@ -202,23 +200,156 @@ const MapPreviewCard: React.FC<{
   );
 };
 
+const DistanceSortedTaskCard: React.FC<{
+  post: PostItem;
+  distanceMeters: number;
+  nowMs: number;
+  isFocused: boolean;
+  isPausedByReview: boolean;
+  onFocusOnMap: () => void;
+  onOpenDetail: () => void;
+  lang: Language;
+}> = ({
+  post,
+  distanceMeters,
+  nowMs,
+  isFocused,
+  isPausedByReview,
+  onFocusOnMap,
+  onOpenDetail,
+  lang,
+}) => {
+  const t = I18N[lang];
+  const displayTitle = useAutoTranslateText(post.title, lang, post.titleEn);
+  const displayLocation = useAutoTranslateLocation(
+    post.locationName,
+    lang,
+    post.locationNameEn
+  );
+  const isEmergency = post.category === 'emergency';
+  const liveMins = getLiveRemainingMinutes(post, nowMs);
+  const displayTime = isPausedByReview
+    ? lang === 'zh'
+      ? '⏸️ 安全審查中'
+      : '⏸️ Paused'
+    : liveMins !== undefined
+      ? formatRemainingMinutes(liveMins, lang)
+      : post.timeRemainingText || post.expiresAt;
+  const remainingSpots = post.remainingQuota ?? post.totalQuota ?? 1;
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onFocusOnMap}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onFocusOnMap();
+        }
+      }}
+      className={`rounded-2xl border p-3.5 transition-all cursor-pointer space-y-2.5 active:scale-[0.99] ${
+        isFocused
+          ? 'bg-sky-50/90 dark:bg-sky-500/15 border-sky-400 dark:border-sky-400/70 ring-2 ring-sky-400/25 shadow-sm'
+          : isEmergency
+            ? 'bg-white dark:bg-slate-800 border-rose-200 hover:border-rose-300 dark:border-rose-800/80 dark:hover:border-rose-600'
+            : 'bg-white dark:bg-slate-800 border-slate-200/90 hover:border-sky-300 dark:border-slate-700 dark:hover:border-sky-500/50'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+            <span
+              className={`px-2 py-0.5 rounded-lg font-bold font-mono ${
+                isEmergency
+                  ? 'bg-rose-50 text-rose-800 border border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-200 dark:border-rose-800/80'
+                  : 'bg-slate-100 text-slate-700 border border-slate-200/80 dark:bg-slate-700 dark:text-slate-100 dark:border-slate-600'
+              }`}
+            >
+              {getCategoryLabel(post.category, lang)}
+            </span>
+
+            <span className="inline-flex items-center gap-1 font-mono font-bold text-sky-600 dark:text-sky-300 bg-sky-50/90 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 px-2 py-0.5 rounded-lg tabular-nums">
+              <Navigation className="w-2.5 h-2.5" />
+              <span>{formatDistance(distanceMeters)}</span>
+            </span>
+
+            {isFocused && (
+              <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                {lang === 'zh' ? '📍 已聚焦地圖' : '📍 Focused'}
+              </span>
+            )}
+          </div>
+
+          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50 line-clamp-1 leading-snug">
+            {displayTitle}
+          </h3>
+        </div>
+
+        <div className="shrink-0 text-right">
+          {post.rewardAmount === 0 ? (
+            <span className="font-bold text-sky-600 dark:text-sky-300 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 px-2 py-0.5 rounded-lg text-[11px] whitespace-nowrap">
+              {t.free}
+            </span>
+          ) : (
+            <span className="font-mono font-extrabold text-slate-900 dark:text-slate-50 text-xs sm:text-sm tabular-nums whitespace-nowrap">
+              NT$ {post.rewardAmount}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="pt-2 border-t border-slate-100 dark:border-slate-700/80 flex items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300 font-mono min-w-0 flex-wrap">
+          <span className="inline-flex items-center gap-1 min-w-0">
+            <MapPin className="w-3 h-3 text-sky-500 dark:text-sky-400 shrink-0" />
+            <span className="truncate max-w-[120px]">{displayLocation}</span>
+          </span>
+          <span className="text-slate-300 dark:text-slate-600">·</span>
+          <span className="inline-flex items-center gap-1 tabular-nums">
+            <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+            <span>{displayTime}</span>
+          </span>
+          <span className="text-slate-300 dark:text-slate-600">·</span>
+          <span className="inline-flex items-center gap-1 tabular-nums font-semibold">
+            <Users className="w-3 h-3 text-slate-400 shrink-0" />
+            <span>
+              {lang === 'zh' ? `剩 ${remainingSpots} 名額` : `${remainingSpots} left`}
+            </span>
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenDetail();
+          }}
+          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-500 hover:text-white dark:bg-slate-700 dark:hover:bg-sky-500 text-slate-700 dark:text-slate-100 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+        >
+          <span>{lang === 'zh' ? '詳情' : 'Details'}</span>
+          <ArrowRight className="w-3 h-3" />
+        </button>
+      </div>
+    </div>
+  );
+};
+
 export const CampusMapView: React.FC<CampusMapViewProps> = ({
   posts,
   currentUser,
+  nowMs = Date.now(),
+  underReviewTaskIds,
   onSelectPost,
   onUpdateLocation,
   lang,
 }) => {
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapInstanceRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  const userMarkerRef = useRef<L.Marker | null>(null);
+  const mapWrapperRef = useRef<HTMLDivElement | null>(null);
   const onUpdateLocationRef = useRef(onUpdateLocation);
   onUpdateLocationRef.current = onUpdateLocation;
 
   const [zoneFilter, setZoneFilter] = useState<MapZoneFilter>('all');
-  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
+  const [focusedPostId, setFocusedPostId] = useState<string | null>(null);
   const [userGpsCoords, setUserGpsCoords] = useState<Coordinates | null>(null);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'granted' | 'denied'>(
     'idle'
@@ -226,15 +357,40 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   const [gpsDenyReason, setGpsDenyReason] = useState<'none' | 'permission_denied' | 'unavailable'>(
     'none'
   );
+  const [mapFocus, setMapFocus] = useState<{
+    coords: Coordinates;
+    zoom: number;
+    labelZh: string;
+    labelEn: string;
+  }>({
+    coords: NCCU_CENTER,
+    zoom: 16,
+    labelZh: '國立政治大學',
+    labelEn: 'NCCU Campus',
+  });
 
   const visiblePosts = useMemo(
     () => posts.filter((p) => matchesMapZone(p, zoneFilter)),
     [posts, zoneFilter]
   );
 
-  const selectedPost = useMemo(
-    () => visiblePosts.find((p) => p.id === selectedPostId) || null,
-    [visiblePosts, selectedPostId]
+  const activeReferenceCoords = userGpsCoords || currentUser.currentCoordinates;
+
+  const sortedPosts = useMemo(() => {
+    return visiblePosts
+      .map((post) => ({
+        post,
+        distanceMeters: calculateHaversineDistanceMeters(
+          activeReferenceCoords,
+          post.locationCoordinates
+        ),
+      }))
+      .sort((a, b) => a.distanceMeters - b.distanceMeters);
+  }, [visiblePosts, activeReferenceCoords]);
+
+  const focusedPost = useMemo(
+    () => sortedPosts.find((item) => item.post.id === focusedPostId)?.post || null,
+    [sortedPosts, focusedPostId]
   );
 
   const requestGpsLocation = (silent: boolean) => {
@@ -261,15 +417,20 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           nearest.landmark.zone,
           silent
         );
-        if (!silent && mapInstanceRef.current) {
-          mapInstanceRef.current.flyTo([coords.lat, coords.lng], 17, {
-            duration: 0.6,
+        if (!silent) {
+          setFocusedPostId(null);
+          setMapFocus({
+            coords,
+            zoom: 17,
+            labelZh: `我的位置（近 ${nearest.landmark.name}）`,
+            labelEn: `My Location (near ${nearest.landmark.nameEn})`,
           });
         }
       },
       (err) => {
         const isPermissionDenied =
-          err?.code === 1 || (typeof err?.PERMISSION_DENIED === 'number' && err.code === err.PERMISSION_DENIED);
+          err?.code === 1 ||
+          (typeof err?.PERMISSION_DENIED === 'number' && err.code === err.PERMISSION_DENIED);
         setGpsDenyReason(isPermissionDenied ? 'permission_denied' : 'unavailable');
         setGpsStatus('denied');
       },
@@ -277,173 +438,76 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
     );
   };
 
-  // Initialize Leaflet Map with CartoDB Positron / Dark Matter tiles matching theme
   useEffect(() => {
-    if (!mapContainerRef.current || mapInstanceRef.current) return;
-
-    const getTileUrl = () =>
-      document.documentElement.classList.contains('dark')
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-
-    const map = L.map(mapContainerRef.current, {
-      center: [NCCU_CENTER.lat, NCCU_CENTER.lng],
-      zoom: 16,
-      zoomControl: false,
-      attributionControl: true,
-    });
-
-    L.control.zoom({ position: 'topleft' }).addTo(map);
-
-    const tileLayer = L.tileLayer(getTileUrl(), {
-      subdomains: 'abcd',
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-    }).addTo(map);
-
-    const markersLayer = L.layerGroup().addTo(map);
-
-    map.on('click', () => {
-      setSelectedPostId(null);
-    });
-
-    mapInstanceRef.current = map;
-    tileLayerRef.current = tileLayer;
-    markersLayerRef.current = markersLayer;
-
-    // Watch .dark class mutations to swap basemap tiles dynamically
-    const observer = new MutationObserver(() => {
-      tileLayerRef.current?.setUrl(getTileUrl());
-    });
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class'],
-    });
-
-    // Auto-request browser geolocation on entering Locations tab
+    // Attempt silent geolocation on entering Locations tab
     requestGpsLocation(true);
-
-    return () => {
-      observer.disconnect();
-      map.remove();
-      mapInstanceRef.current = null;
-      tileLayerRef.current = null;
-      markersLayerRef.current = null;
-      userMarkerRef.current = null;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Update pulsing blue GPS marker whenever userGpsCoords updates
-  useEffect(() => {
-    const map = mapInstanceRef.current;
-    if (!map || !userGpsCoords) return;
-
-    const pulseIcon = L.divIcon({
-      className: 'nccu-user-gps-marker',
-      html: `<div class="nccu-user-gps-core"><span class="nccu-user-gps-ring"></span></div>`,
-      iconSize: [16, 16],
-      iconAnchor: [8, 8],
-    });
-
-    if (userMarkerRef.current) {
-      userMarkerRef.current.setLatLng([userGpsCoords.lat, userGpsCoords.lng]);
-    } else {
-      userMarkerRef.current = L.marker([userGpsCoords.lat, userGpsCoords.lng], {
-        icon: pulseIcon,
-        zIndexOffset: 900,
-        interactive: false,
-      }).addTo(map);
-    }
-  }, [userGpsCoords]);
-
-  // Render task pins (with deterministic spiral spread when multiple tasks share a landmark)
-  useEffect(() => {
-    const map = mapInstanceRef.current;
-    const layer = markersLayerRef.current;
-    if (!map || !layer) return;
-
-    layer.clearLayers();
-
-    const coordBuckets = new Map<string, PostItem[]>();
-    visiblePosts.forEach((post) => {
-      const lat = post.locationCoordinates?.lat ?? NCCU_CENTER.lat;
-      const lng = post.locationCoordinates?.lng ?? NCCU_CENTER.lng;
-      const key = `${lat.toFixed(4)}_${lng.toFixed(4)}`;
-      const bucket = coordBuckets.get(key) || [];
-      bucket.push(post);
-      coordBuckets.set(key, bucket);
-    });
-
-    coordBuckets.forEach((bucket) => {
-      bucket.forEach((post, idx) => {
-        const baseLat = post.locationCoordinates?.lat ?? NCCU_CENTER.lat;
-        const baseLng = post.locationCoordinates?.lng ?? NCCU_CENTER.lng;
-
-        let pinLat = baseLat;
-        let pinLng = baseLng;
-        if (bucket.length > 1) {
-          const angle = (idx / bucket.length) * Math.PI * 2;
-          const radius = 0.00014;
-          pinLat = baseLat + Math.sin(angle) * radius;
-          pinLng = baseLng + Math.cos(angle) * radius;
-        }
-
-        const isEmergency = post.category === 'emergency';
-        const isSelected = post.id === selectedPostId;
-        const toneClass = isEmergency ? 'is-emergency' : 'is-normal';
-        const pinIcon = L.divIcon({
-          className: 'nccu-task-marker-wrapper',
-          html: `${
-            isSelected ? `<span class="nccu-task-pin-halo ${toneClass}"></span>` : ''
-          }<div class="nccu-task-pin ${toneClass} ${
-            isSelected ? 'is-selected' : ''
-          }"><span class="nccu-task-pin-dot"></span></div>`,
-          iconSize: [26, 26],
-          iconAnchor: [13, 26],
-        });
-
-        const marker = L.marker([pinLat, pinLng], {
-          icon: pinIcon,
-          zIndexOffset: isSelected ? 700 : isEmergency ? 500 : 300,
-        });
-
-        marker.on('click', (e) => {
-          L.DomEvent.stopPropagation(e);
-          setSelectedPostId(post.id);
-          map.panTo([pinLat, pinLng], { animate: true });
-        });
-
-        marker.addTo(layer);
-      });
-    });
-  }, [visiblePosts, selectedPostId]);
-
   const handleSelectZone = (zone: MapZoneFilter) => {
     setZoneFilter(zone);
-    setSelectedPostId(null);
-    const map = mapInstanceRef.current;
-    if (!map) return;
+    setFocusedPostId(null);
     if (zone === 'all') {
-      map.flyTo([NCCU_CENTER.lat, NCCU_CENTER.lng], 16, { duration: 0.5 });
+      setMapFocus({
+        coords: NCCU_CENTER,
+        zoom: 16,
+        labelZh: '國立政治大學',
+        labelEn: 'NCCU Campus',
+      });
     } else if (zone === 'downhill') {
-      map.flyTo([24.9866, 121.5758], 16.5, { duration: 0.5 });
+      setMapFocus({
+        coords: { lat: 24.9866, lng: 121.5758 },
+        zoom: 16,
+        labelZh: '山下校區',
+        labelEn: 'Downhill Campus',
+      });
     } else if (zone === 'uphill_dorms') {
-      map.flyTo([24.9818, 121.5805], 16.5, { duration: 0.5 });
+      setMapFocus({
+        coords: { lat: 24.9818, lng: 121.5805 },
+        zoom: 16,
+        labelZh: '山上舍區',
+        labelEn: 'Uphill Dorms',
+      });
     } else if (zone === 'zhinan') {
-      map.flyTo([24.9881, 121.5772], 17, { duration: 0.5 });
+      setMapFocus({
+        coords: { lat: 24.9881, lng: 121.5772 },
+        zoom: 17,
+        labelZh: '指南路商圈',
+        labelEn: 'Zhinan Rd.',
+      });
     }
+  };
+
+  const handleFocusTaskOnMap = (post: PostItem) => {
+    const coords = post.locationCoordinates || NCCU_CENTER;
+    setFocusedPostId(post.id);
+    setMapFocus({
+      coords,
+      zoom: 17,
+      labelZh: post.locationName,
+      labelEn: post.locationNameEn || post.locationName,
+    });
+    mapWrapperRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
   const handleRecenterToUser = () => {
     // Trigger geolocation synchronously within the click handler so iOS Safari displays the OS permission prompt
     requestGpsLocation(false);
-    if (userGpsCoords && mapInstanceRef.current) {
-      mapInstanceRef.current.flyTo([userGpsCoords.lat, userGpsCoords.lng], 17, {
-        duration: 0.6,
+    if (userGpsCoords) {
+      const nearest = findNearestLandmark(userGpsCoords);
+      setFocusedPostId(null);
+      setMapFocus({
+        coords: userGpsCoords,
+        zoom: 17,
+        labelZh: `我的位置（近 ${nearest.landmark.name}）`,
+        labelEn: `My Location (near ${nearest.landmark.nameEn})`,
       });
     }
   };
+
+  const activeCoords = focusedPost?.locationCoordinates || mapFocus.coords;
+  const activeZoom = focusedPost ? 17 : mapFocus.zoom;
+  const mapEmbedUrl = buildGoogleMapsEmbedUrl(activeCoords, activeZoom, lang);
 
   const zoneOptions: { id: MapZoneFilter; label: string }[] = [
     { id: 'all', label: lang === 'zh' ? '全景' : 'Campus' },
@@ -452,7 +516,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
     { id: 'zhinan', label: lang === 'zh' ? '指南路' : 'Zhinan Rd.' },
   ];
 
-  const activeReferenceCoords = userGpsCoords || currentUser.currentCoordinates;
+  const refNearest = findNearestLandmark(activeReferenceCoords);
 
   return (
     <div className="space-y-3 pb-24">
@@ -499,23 +563,32 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
         </div>
       )}
 
-      {/* Interactive CartoDB Campus Map */}
-      <div className="relative w-full h-[calc(100dvh-215px)] min-h-[420px] max-h-[680px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-2xs">
-        <div ref={mapContainerRef} className="w-full h-full z-10" />
+      {/* Fixed-Height Native Google Maps Embed Container */}
+      <div
+        ref={mapWrapperRef}
+        className="relative w-full h-[52vh] min-h-[300px] max-h-[540px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-2xs"
+      >
+        <iframe
+          key={mapEmbedUrl}
+          title={lang === 'zh' ? '國立政治大學校園地圖' : 'NCCU Campus Google Map'}
+          src={mapEmbedUrl}
+          className="w-full h-full border-0"
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+          allowFullScreen
+        />
 
-        {/* Subtle Top-Right Pin Count & Legend Indicator */}
+        {/* Top-Right Liquid Glass Active Pin & Count Pill */}
         <div
-          className={`absolute top-3 right-3 z-[420] rounded-2xl px-3 py-1.5 flex items-center gap-2.5 text-[11px] text-slate-800 dark:text-slate-100 pointer-events-none overflow-hidden ${LIQUID_GLASS_CARD}`}
+          className={`absolute top-3 right-3 z-10 rounded-2xl px-3 py-1.5 flex items-center gap-2 text-[11px] text-slate-800 dark:text-slate-100 pointer-events-none overflow-hidden max-w-[75%] ${LIQUID_GLASS_CARD}`}
         >
-          <span className="inline-flex items-center gap-1 font-medium">
-            <MapPin className="w-3 h-3 text-slate-800 dark:text-slate-200" />
-            <span className="font-mono font-bold tabular-nums">{visiblePosts.length}</span>
-            <span>{lang === 'zh' ? '個任務點' : 'tasks'}</span>
+          <MapPin className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
+          <span className="font-semibold truncate">
+            {lang === 'zh' ? mapFocus.labelZh : mapFocus.labelEn}
           </span>
           <span className="text-slate-300 dark:text-slate-600">|</span>
-          <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 font-semibold">
-            <span className="w-2 h-2 rounded-full bg-rose-600 dark:bg-rose-400" />
-            <span>{lang === 'zh' ? '急件' : 'SOS'}</span>
+          <span className="font-mono font-bold tabular-nums shrink-0">
+            {sortedPosts.length}
           </span>
         </div>
 
@@ -526,8 +599,8 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           transition={TACTILE_SPRING}
           onClick={handleRecenterToUser}
           aria-label={lang === 'zh' ? '定位我的位置' : 'Locate my position'}
-          className={`absolute right-3 z-[440] min-h-[44px] px-4 py-2 rounded-2xl text-slate-900 dark:text-slate-50 flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-[bottom] duration-200 overflow-hidden ${LIQUID_GLASS_CARD} ${
-            selectedPost ? 'bottom-[146px]' : 'bottom-4'
+          className={`absolute right-3 z-20 min-h-[42px] px-3.5 py-2 rounded-2xl text-slate-900 dark:text-slate-50 flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-[bottom] duration-200 overflow-hidden ${LIQUID_GLASS_CARD} ${
+            focusedPost ? 'bottom-[118px]' : 'bottom-3'
           }`}
         >
           {gpsStatus === 'locating' ? (
@@ -544,19 +617,66 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           )}
         </motion.button>
 
-        {/* Bottom Draggable Liquid Glass Preview Sheet on Pin Tap */}
+        {/* Bottom Liquid Glass Focused Task Overlay */}
         <AnimatePresence>
-          {selectedPost && (
+          {focusedPost && (
             <MapPreviewCard
-              key={selectedPost.id}
-              post={selectedPost}
+              key={focusedPost.id}
+              post={focusedPost}
               userCoords={activeReferenceCoords}
               onSelectPost={onSelectPost}
-              onClose={() => setSelectedPostId(null)}
+              onClose={() => setFocusedPostId(null)}
               lang={lang}
             />
           )}
         </AnimatePresence>
+      </div>
+
+      {/* Distance-Sorted Task List Below Map (Nearest -> Farthest) */}
+      <div className="space-y-2.5 pt-1">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
+            <Navigation className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+            <span>
+              {lang === 'zh'
+                ? '附近任務（依距離由近到遠）'
+                : 'Nearby Tasks (Closest First)'}
+            </span>
+          </div>
+          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate max-w-[160px]">
+            {userGpsCoords
+              ? lang === 'zh'
+                ? `GPS · 近${refNearest.landmark.name}`
+                : `GPS · ${refNearest.landmark.nameEn}`
+              : lang === 'zh'
+                ? `基準：${refNearest.landmark.name}`
+                : `Ref: ${refNearest.landmark.nameEn}`}
+          </span>
+        </div>
+
+        {sortedPosts.length === 0 ? (
+          <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+            {lang === 'zh'
+              ? '此區域目前暫無開放中的任務'
+              : 'No live tasks in this campus zone right now.'}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {sortedPosts.map(({ post, distanceMeters }) => (
+              <DistanceSortedTaskCard
+                key={post.id}
+                post={post}
+                distanceMeters={distanceMeters}
+                nowMs={nowMs}
+                isFocused={post.id === focusedPostId}
+                isPausedByReview={Boolean(underReviewTaskIds?.has(post.id))}
+                onFocusOnMap={() => handleFocusTaskOnMap(post)}
+                onOpenDetail={() => onSelectPost(post)}
+                lang={lang}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

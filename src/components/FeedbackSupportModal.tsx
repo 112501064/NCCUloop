@@ -79,16 +79,16 @@ function getBuiltinFaqAnswer(
       defaultCategory: 'sex_change',
       text:
         lang === 'zh'
-          ? '為維護宿區任務（例如女宿／男宿生理性別限定任務）的校園安全，生理性別一經註冊即鎖定為唯讀防竄改。\n\n若當初註冊時誤選，請點擊上方或下方的「直接轉接／留言給管理員」，選擇「性別變更申請」並說明正確性別與原因，管理員人工覆核後就會為您修正！'
-          : 'Biological sex is locked after registration to protect dorm-restricted campus tasks.\n\nIf you selected the wrong option during setup, click "Contact Admin" and choose "Sex Change Request" so an admin can verify and update it.',
+          ? 'LOOP NCCU 僅限使用 @g.nccu.edu.tw 政大 Google 教育信箱登入（不支援舊制 @nccu.edu.tw），一人一號。為維護宿舍／廁所限定任務的男女嚴格隔離與安全，註冊後系級、真實姓名與生理性別皆會鎖定防竄改。\n\n若需申請變更生理性別，請點擊右上角的「轉接管理員」，選擇「性別變更申請」並提交說明與證明文件，由管理員人工覆核處理！'
+          : 'LOOP NCCU uses @g.nccu.edu.tw Google accounts only (legacy @nccu.edu.tw is unsupported). Major, real name, and biological sex are locked after signup to enforce dorm/restroom isolation.\n\nTo request a sex change, tap "Contact Admin" and choose "Sex Change Request" with verification proof.',
     };
   }
   if (faqId === 'trust_score') {
     return {
       text:
         lang === 'zh'
-          ? '新成員初始信任指數為 90 分（上限 100 分），初始互助次數為 0。\n• 互助加分：完成任務且獲得對方 4–5 星評價可 +1 分（急件／剩食／失物招領／免費互助可 +2 分）。\n• 扣分機制：1–2 星負評扣 3 分；經管理員人工審核確認違規或惡意檢舉者扣 10 分。同位同學 24 小時內互助次數最多計 1 次。'
-          : 'New members start at Trust Score 90 (max 100) and 0 help count.\n• 4–5 star reviews add +1 pt (+2 pts for SOS/Leftovers/Lost & Found/Free aid).\n• 1–2 star reviews deduct 3 pts; confirmed violations or malicious reports deduct 10 pts after admin review.',
+          ? '• 初始分數：新帳號初始信任指數為 90 分（上限 100 分）。\n• 匿名與實名：日常任務預設可匿名，發單與接單前可先預覽對方過往評價與信任指數；進入聊天室並由雙方互相點選同意後，才會解鎖真實姓名。（宿舍／廁所任務則強制實名且對異性完全隱藏）\n• 加扣分規則：完成任務獲得 4–5 星好評可加 1–2 分，1–2 星扣 3 分；經管理員查證屬實違規者扣 10 分，惡意濫用檢舉者亦扣 10 分。'
+          : '• Initial Trust Score: 90 (max 100).\n• Anonymity & Preview: Daily tasks allow anonymity while letting both sides preview ratings & trust score first. Real names unlock only after mutual consent in chat (dorm/restroom tasks require real names and are hidden from opposite sex).\n• Violations / Malicious Reports: Confirmed violations deduct 10 pts; malicious reports also deduct 10 pts.',
     };
   }
   if (faqId === 'dispute') {
@@ -97,8 +97,8 @@ function getBuiltinFaqAnswer(
       defaultCategory: 'appeal',
       text:
         lang === 'zh'
-          ? '若交易中遇到放鳥、騷擾或金錢爭議：\n1. 請於聊天室右上角點擊「舉報」並上傳佐證截圖憑證。\n2. 案件送出後聊天室會立即暫時凍結（under_review），**系統不會未審先扣分**，並對被舉報方保密審核中資訊。\n3. 管理員會結合對話紀錄與 AI 風險摘要裁決；若對方被判惡意舉報，檢舉人將受罰。如需補充申訴細節，歡迎直接留言給管理員！'
-          : 'If a dispute occurs:\n1. Tap Report in the chat room and upload screenshot evidence.\n2. The chat pauses immediately (under_review) without automatic score deduction.\n3. Admins inspect transcripts & evidence before deciding. You can also leave an appeal directly for an admin below.',
+          ? '若合作時遇到放鳥、騷擾或糾紛：\n1. 請點擊聊天室右上角「•••」置中選單中的「舉報」，並上傳截圖證據圖片。\n2. 送出舉報後，該對話將即時凍結（under_review）並互相隱藏，不會未審先扣分。\n3. 經管理員查證屬實違規者將扣 10 分信任指數；若查證為惡意濫用檢舉機制，檢舉人亦會被扣 10 分。若需補充申訴，歡迎點擊「轉接管理員」。'
+          : 'If a dispute occurs:\n1. Open the "•••" menu in the top-right of the chat room, select Report, and upload evidence screenshots.\n2. The chat immediately freezes (under_review) and hides both sides without pre-judging.\n3. Confirmed violators lose 10 Trust Score points; malicious reporters also lose 10 points. Tap "Contact Admin" if you need further assistance.',
     };
   }
   return {
@@ -106,8 +106,8 @@ function getBuiltinFaqAnswer(
     defaultCategory: 'bug_report',
     text:
       lang === 'zh'
-        ? '感謝你願意幫助政大圈圈變得更好！請點擊下方「直接轉接／留言給管理員」，選擇「問題回報」或「使用心得建議」，描述畫面狀況或想法，管理員會直接收到並回覆處理進度。'
-        : 'Thanks for helping improve NCCU Loop! Click "Contact Admin" below to submit a bug report or feature suggestion directly to the admin team.',
+        ? '感謝協助優化 LOOP NCCU！如果您遇到系統異常、或想反映建議（也歡迎試試聊天室「•••」的一鍵匯出 Google 日曆／下載 .ics 檔案與個人頁「我的任務行事曆」），請點擊「轉接管理員」提交問題或建議，管理員會即時收到並回覆。'
+        : 'Thanks for helping improve LOOP NCCU! Tap "Contact Admin" to send a bug report or feature suggestion directly to our admin team.',
   };
 }
 
@@ -222,10 +222,14 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
     }
 
     setIsAiLoading(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 16000);
+
     try {
       const response = await fetch('/api/support/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           lang,
           messages: nextHistory
@@ -236,23 +240,39 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
 
       const payload = (await response.json().catch(() => ({}))) as {
         reply?: string;
+        code?: string;
         error?: string;
       };
 
-      if (!response.ok || !payload.reply) {
-        throw new Error(
-          payload.error ||
-            (lang === 'zh'
-              ? `AI 客服暫時無法連線 (HTTP ${response.status})`
-              : `AI Support unavailable (HTTP ${response.status})`)
-        );
+      if (!response.ok || !payload.reply?.trim()) {
+        const isTimeout = response.status === 504 || payload.code === 'AI_TIMEOUT';
+        const gracefulReply =
+          lang === 'zh'
+            ? isTimeout
+              ? '抱歉，目前智慧客服連線較久逾時了 ⏳\n若您的問題急需處理或涉及個人帳號／訂單糾紛，歡迎直接點擊下方或右上角的「轉接管理員」按鈕，將有真人管理員為您處理！'
+              : '抱歉，目前智慧客服暫時無法連線回覆 🙏\n若您需要協助或涉及個人帳號／糾紛申訴，請直接點擊「轉接管理員」按鈕留言，政大圈圈管理員會儘速為您處理！'
+            : isTimeout
+              ? 'Sorry, the AI support request timed out. Please tap "Contact Admin" above or below so a human admin can assist you directly.'
+              : 'Sorry, AI support is temporarily unavailable. Please tap "Contact Admin" so our admin team can help you directly.';
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a_${Date.now() + 1}`,
+            role: 'assistant',
+            text: gracefulReply,
+            suggestHandoff: true,
+          },
+        ]);
+        return;
       }
 
-      const replyText = payload.reply;
+      const replyText = payload.reply.trim();
       const shouldSuggestHandoff =
         replyText.includes('管理員') ||
         replyText.toLowerCase().includes('admin') ||
         trimmed.includes('申訴') ||
+        trimmed.includes('舉報') ||
         trimmed.toLowerCase().includes('bug');
 
       setMessages((prev) => [
@@ -265,14 +285,25 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
         },
       ]);
     } catch (err) {
-      setAiError(
-        err instanceof Error
-          ? err.message
-          : lang === 'zh'
-            ? 'AI 客服連線失敗，請改用「直接轉接／留言給管理員」。'
-            : 'AI support failed. Please leave a message for an admin.'
-      );
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      const gracefulFallback =
+        lang === 'zh'
+          ? isAbort
+            ? '抱歉，智慧客服回應時間過長 ⏳\n歡迎直接點擊「轉接管理員」按鈕提交您的問題或申訴，我們將由真人管理員為您處理！'
+            : '抱歉，目前網路連線不穩定，智慧客服暫時無法回覆。\n您可以直接點擊「轉接管理員」按鈕留言，我們會儘快回覆您！'
+          : 'The AI support request timed out or lost connection. Please tap "Contact Admin" to reach a human admin directly.';
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a_${Date.now() + 1}`,
+          role: 'assistant',
+          text: gracefulFallback,
+          suggestHandoff: true,
+        },
+      ]);
     } finally {
+      window.clearTimeout(timeoutId);
       setIsAiLoading(false);
     }
   };
@@ -323,12 +354,10 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
               <button
                 type="button"
                 onClick={() => openHandoff()}
-                className="px-2.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+                className="px-2.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
               >
-                <Headphones className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">
-                  {lang === 'zh' ? '轉接管理員' : 'Contact Admin'}
-                </span>
+                <Headphones className="w-3.5 h-3.5 shrink-0" />
+                <span>{lang === 'zh' ? '轉接管理員' : 'Contact Admin'}</span>
               </button>
             )}
             <button
@@ -379,7 +408,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
               {messages.map((msg) => (
                 <div
                   key={msg.id}
-                  className={`flex flex-col ${
+                  className={`flex flex-col gap-1.5 ${
                     msg.role === 'user' ? 'items-end' : 'items-start'
                   }`}
                 >
@@ -392,6 +421,16 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                   >
                     {msg.text}
                   </div>
+                  {msg.role === 'assistant' && msg.suggestHandoff && (
+                    <button
+                      type="button"
+                      onClick={() => openHandoff(msg.defaultCategory)}
+                      className="px-3 py-1.5 rounded-xl bg-sky-50/90 dark:bg-sky-500/20 hover:bg-sky-100 dark:hover:bg-sky-500/30 border border-sky-200/80 dark:border-sky-400/30 text-sky-700 dark:text-sky-300 font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Headphones className="w-3.5 h-3.5 shrink-0" />
+                      <span>{lang === 'zh' ? '轉接管理員' : 'Contact Admin'}</span>
+                    </button>
+                  )}
                 </div>
               ))}
 

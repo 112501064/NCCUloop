@@ -205,6 +205,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
       <CampusMapView
         posts={visibleOpenPosts}
         currentUser={currentUser}
+        nowMs={nowMs}
+        underReviewTaskIds={underReviewTaskIds}
         onSelectPost={onSelectPost}
         onUpdateLocation={onUpdateLocation}
         lang={lang}

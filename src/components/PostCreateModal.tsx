@@ -132,11 +132,14 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   const [isAnonymous, setIsAnonymous] = useState<boolean>(false);
   const [sexRestriction, setSexRestriction] = useState<SexRestriction>('none');
   const [isRefining, setIsRefining] = useState<boolean>(false);
+  const [aiPolishNotice, setAiPolishNotice] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // #38: Link / Post Auto-Fill
+  // #38 & Part 2: Dual-Track Link / Post Auto-Fill
   const [showLinkImport, setShowLinkImport] = useState<boolean>(false);
   const [linkImportInput, setLinkImportInput] = useState<string>('');
+  const [requiresManualPaste, setRequiresManualPaste] = useState<boolean>(false);
+  const [manualPostText, setManualPostText] = useState<string>('');
   const [isParsingLink, setIsParsingLink] = useState<boolean>(false);
   const [linkParseStatus, setLinkParseStatus] = useState<string>('');
 
@@ -150,7 +153,10 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     if (!isOpen) return;
     setShowLinkImport(false);
     setLinkImportInput('');
+    setRequiresManualPaste(false);
+    setManualPostText('');
     setLinkParseStatus('');
+    setAiPolishNotice('');
     if (editingPost) {
       setCategory(editingPost.category);
       setMutualDirection(getEffectiveMutualDirection(editingPost));
@@ -288,98 +294,137 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     }
   };
 
-  // #38: AI Link / Social Post Import
-  const handleParseLinkImport = async () => {
-    const trimmed = linkImportInput.trim();
-    if (!trimmed || isParsingLink) return;
+  // Dual-Track FB / Dcard Link & Text Import with Gemini Structured Outputs
+  const runParseLinkImport = async (overridePastedText?: string) => {
+    const primaryInput = linkImportInput.trim();
+    const pasted = (overridePastedText ?? manualPostText).trim();
+    if ((!primaryInput && !pasted) || isParsingLink) return;
+
     setIsParsingLink(true);
     setLinkParseStatus('');
     try {
       const res = await fetch('/api/tasks/parse-link', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input: trimmed, lang }),
+        body: JSON.stringify({
+          input: primaryInput,
+          pastedText: pasted || undefined,
+          lang,
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
-        title?: string;
-        description?: string;
+        requiresManualPaste?: boolean;
+        blockedPlatform?: 'facebook' | 'dcard' | 'generic';
         category?: PrimaryTaskCategory;
-        locationName?: string;
-        priceType?: 'free' | 'fixed';
-        rewardAmount?: number;
+        title?: string;
+        location?: string;
+        deadline?: string;
+        price?: number;
+        description?: string;
         quotaCount?: number;
-        remainingMinutes?: number;
+        mutualDirection?: MutualDirection;
         tutorThreshold?: string;
-        needsManualCheck?: boolean;
         error?: string;
       };
+
+      if (res.ok && data.requiresManualPaste) {
+        setRequiresManualPaste(true);
+        setLinkParseStatus('');
+        return;
+      }
+
       if (!res.ok || data.error) {
+        setRequiresManualPaste(true);
         setLinkParseStatus(
           lang === 'zh'
-            ? '無法自動讀取該連結公開內容，請改直接貼上貼文內文或手動填寫。'
-            : 'Unable to fetch link metadata; please paste post text directly.'
+            ? '暫時無法自動連線解析，請直接貼上貼文內文或手動確認表單欄位。'
+            : 'Unable to parse automatically right now; please paste post text directly.'
         );
         return;
       }
 
       if (data.category) handleSelectCategory(data.category);
+      if (data.mutualDirection === 'seeking_help' || data.mutualDirection === 'offering_help') {
+        setMutualDirection(data.mutualDirection);
+        setMutualDirectionTouched(true);
+      }
       if (data.title) setTitle(data.title);
       if (data.description) setDescription(data.description);
       if (data.tutorThreshold) setTutorThreshold(data.tutorThreshold);
       if (typeof data.quotaCount === 'number' && data.quotaCount >= 1) {
         setQuotaInput(String(data.quotaCount));
       }
-      if (data.priceType === 'fixed' && typeof data.rewardAmount === 'number' && data.rewardAmount > 0) {
-        setPriceType('fixed');
-        setRewardAmount(data.rewardAmount);
-      } else if (data.priceType === 'free') {
-        setPriceType('free');
+
+      if (data.category !== 'lost_found') {
+        if (typeof data.price === 'number' && data.price > 0) {
+          setPriceType('fixed');
+          setRewardAmount(data.price);
+        } else {
+          setPriceType('free');
+        }
       }
-      if (data.locationName) {
+
+      if (data.location) {
+        const cleanTarget = data.location.trim();
         const matched = visiblePresetLocations.find(
-          (l) => l.name === data.locationName || data.locationName?.includes(l.name)
+          (l) =>
+            l.name === cleanTarget ||
+            cleanTarget.includes(l.name) ||
+            l.name.includes(cleanTarget)
         );
         if (matched) {
           setIsCustomLoc(false);
           setSelectedLocName(matched.name);
           setCustomLocationName('');
-        } else {
+          if (matched.isFemaleDorm && !isMaleUser) {
+            setSexRestriction('female');
+            setIsAnonymous(false);
+          } else if (matched.isMaleDorm && !isFemaleUser) {
+            setSexRestriction('male');
+            setIsAnonymous(false);
+          }
+        } else if (
+          !(isMaleUser && isFemaleDormLocationName(cleanTarget)) &&
+          !(isFemaleUser && isMaleDormLocationName(cleanTarget))
+        ) {
           setIsCustomLoc(true);
-          setCustomLocationName(data.locationName);
+          setCustomLocationName(cleanTarget);
         }
       }
-      if (typeof data.remainingMinutes === 'number' && data.remainingMinutes > 0) {
+
+      if (data.deadline && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(data.deadline)) {
         setTimeOption('custom_time');
-        setDeadlineValue(
-          toDatetimeLocalValue(new Date(Date.now() + data.remainingMinutes * 60000))
-        );
+        setDeadlineValue(data.deadline);
       }
-      setLinkParseStatus(
-        data.needsManualCheck
-          ? lang === 'zh'
-            ? '已依據文字／網址結構自動填入，送出前請核對價格與時間。'
-            : 'Auto-filled from input. Please double-check price and time.'
-          : lang === 'zh'
-            ? '已完成自動解析填入！'
-            : 'Auto-filled successfully!'
-      );
+
+      setRequiresManualPaste(false);
+      setManualPostText('');
       setShowLinkImport(false);
-    } catch {
       setLinkParseStatus(
         lang === 'zh'
-          ? '解析連線失敗，請稍後再試或貼上貼文文字。'
-          : 'Parse request failed. Please paste post text directly.'
+          ? '✨ AI 已自動填入表單欄位，送出前請確認地點與截止時間！'
+          : '✨ Form auto-filled by AI! Please review location and deadline before publishing.'
+      );
+    } catch {
+      setRequiresManualPaste(true);
+      setLinkParseStatus(
+        lang === 'zh'
+          ? '解析連線逾時或中斷，請貼上貼文全文再試一次。'
+          : 'Connection timed out; please paste the post body and try again.'
       );
     } finally {
       setIsParsingLink(false);
     }
   };
 
-  // #15: In-place AI Polish (overwrites Title & Description directly)
+  // In-place AI Polish with Immutable Fact Anchors
   const handleAiRefine = async () => {
     if (isRefining) return;
     setIsRefining(true);
+    setAiPolishNotice('');
     try {
+      const effectivePriceType = category === 'lost_found' ? 'free' : priceType;
+      const effectiveReward = effectivePriceType === 'free' ? 0 : Number(rewardAmount);
       const res = await fetch('/api/tasks/polish', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -387,36 +432,31 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           title,
           description,
           category,
+          categoryLabel: getCategoryMeta(category).labelZh,
+          mutualDirection,
           locationName: currentLocName,
+          deadline: deadlineValue,
+          priceType: effectivePriceType,
+          rewardAmount: effectiveReward,
+          quotaCount: category === 'emergency' || category === 'lost_found' ? 1 : parsedQuota,
+          tutorThreshold: category === 'tutor' ? tutorThreshold : '',
           lang,
         }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as { title?: string; description?: string };
-        if (data.title && !lockCoreFields) setTitle(data.title);
-        if (data.description) setDescription(data.description);
-        return;
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
       }
-      throw new Error('fallback');
+      const data = (await res.json()) as { title?: string; description?: string };
+      if (!data.title && !data.description) {
+        throw new Error('empty');
+      }
+      if (data.title && !lockCoreFields) setTitle(data.title);
+      if (data.description) setDescription(data.description);
     } catch {
-      const targetLoc = currentLocName;
-      const currentTitle = title.trim();
-      const currentDesc = description.trim();
-      if (!lockCoreFields) {
-        setTitle(
-          currentTitle
-            ? currentTitle
-            : lang === 'zh'
-              ? `${targetLoc} 校園互助任務`
-              : `Campus Aid at ${localizeLocationName(targetLoc, 'en')}`
-        );
-      }
-      setDescription(
-        currentDesc
-          ? `${targetLoc}｜${currentDesc}`
-          : lang === 'zh'
-            ? `地點：${targetLoc}，歡迎政大同學申請接單並於聊天室確認交付細節。`
-            : `Location: ${localizeLocationName(targetLoc, 'en')}. Apply to coordinate details in chat.`
+      setAiPolishNotice(
+        lang === 'zh'
+          ? 'AI 潤飾暫時忙碌，已完整保留您原本輸入的內容。'
+          : 'AI polish is temporarily busy; your original draft has been preserved.'
       );
     } finally {
       setIsRefining(false);
@@ -670,9 +710,9 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             </div>
           )}
 
-          {/* #38: Paste 交流版 / Dcard Link Auto-Fill */}
+          {/* #38 & Part 2: Dual-Track FB 交流版 / Dcard Link & Text Auto-Fill */}
           {!isEditing && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-900/70 p-3 space-y-2">
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-900/70 p-3 space-y-2.5">
               <button
                 type="button"
                 onClick={() => setShowLinkImport((v) => !v)}
@@ -682,8 +722,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   <Link2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                   <span>
                     {lang === 'zh'
-                      ? '🔗 貼上交流版 / Dcard 連結自動填入'
-                      : '🔗 Auto-Fill from FB / Dcard Link'}
+                      ? '🔗 貼上 FB 交流版 / Dcard 連結或內文'
+                      : '🔗 Auto-Fill from FB / Dcard Link or Text'}
                   </span>
                 </span>
                 <span className="text-[11px] text-sky-600 dark:text-sky-400">
@@ -692,29 +732,85 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               </button>
 
               {showLinkImport && (
-                <div className="space-y-2 pt-1">
+                <div className="space-y-2.5 pt-1">
                   <textarea
                     rows={2}
                     value={linkImportInput}
-                    onChange={(e) => setLinkImportInput(e.target.value)}
+                    onChange={(e) => {
+                      setLinkImportInput(e.target.value);
+                      if (requiresManualPaste) setRequiresManualPaste(false);
+                    }}
                     placeholder={
                       lang === 'zh'
-                        ? '貼上政大交流版 / Dcard 貼文連結或貼文內文...'
-                        : 'Paste NCCU FB / Dcard URL or post text...'
+                        ? '貼上 facebook.com / dcard.tw 網址，或直接貼上整篇貼文文字...'
+                        : 'Paste facebook.com / dcard.tw URL or full post text...'
                     }
                     className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500"
                   />
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      disabled={!linkImportInput.trim() || isParsingLink}
-                      onClick={handleParseLinkImport}
-                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400 disabled:opacity-40 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      {isParsingLink && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>{lang === 'zh' ? '智慧解析填入' : 'Parse & Fill'}</span>
-                    </button>
-                  </div>
+
+                  {!requiresManualPaste && (
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={!linkImportInput.trim() || isParsingLink}
+                        onClick={() => runParseLinkImport()}
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400 disabled:opacity-40 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {isParsingLink && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>{lang === 'zh' ? 'AI 自動填入' : 'AI Auto-Fill'}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {requiresManualPaste && (
+                    <div className="rounded-xl bg-sky-50/85 dark:bg-sky-500/15 border border-sky-200/80 dark:border-sky-400/30 p-3 space-y-2">
+                      <p className="text-[11px] font-semibold text-sky-900 dark:text-sky-100 leading-relaxed">
+                        {lang === 'zh'
+                          ? '🔒 由於 FB 交流版／Dcard 隱私權限限制，請直接全選複製該篇貼文內文貼在下方，AI 將立即為您填入表單'
+                          : '🔒 Due to FB Group / Dcard privacy limits, please copy & paste the full post text below and AI will auto-fill the form immediately.'}
+                      </p>
+                      <textarea
+                        rows={5}
+                        autoFocus
+                        value={manualPostText}
+                        onChange={(e) => setManualPostText(e.target.value)}
+                        onPaste={(e) => {
+                          const pasted = e.clipboardData?.getData('text')?.trim();
+                          if (pasted && pasted.length >= 8) {
+                            setManualPostText(pasted);
+                            setTimeout(() => {
+                              void runParseLinkImport(pasted);
+                            }, 50);
+                          }
+                        }}
+                        placeholder={
+                          lang === 'zh'
+                            ? '在此貼上完整貼文內文（貼上後將立即解析，或點擊下方按鈕）...'
+                            : 'Paste full post body here...'
+                        }
+                        className="w-full bg-white dark:bg-slate-800 border border-sky-200 dark:border-sky-500/40 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 leading-relaxed"
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={!manualPostText.trim() || isParsingLink}
+                          onClick={() => runParseLinkImport()}
+                          className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400 disabled:opacity-40 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          {isParsingLink && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          <span>
+                            {isParsingLink
+                              ? lang === 'zh'
+                                ? 'AI 解析填入中...'
+                                : 'Parsing...'
+                              : lang === 'zh'
+                                ? 'AI 立即填入表單'
+                                : 'Parse & Fill Form'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -956,6 +1052,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               }
               className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400 leading-relaxed font-sans"
             />
+            {aiPolishNotice && (
+              <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300 font-medium">
+                {aiPolishNotice}
+              </p>
+            )}
           </div>
 
           {/* #14: Meetup Location Wheel Picker */}

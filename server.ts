@@ -3,19 +3,108 @@ import express from 'express';
 import path from 'path';
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, Type, type GenerateContentParameters } from '@google/genai';
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
+
+const PRIMARY_GEMINI_MODEL = 'gemini-2.5-flash';
+const FALLBACK_GEMINI_MODEL = 'gemini-4-hydrogen';
 
 const ALLOWED_PARSE_HOSTS = new Set([
   'facebook.com',
   'www.facebook.com',
   'm.facebook.com',
   'mbasic.facebook.com',
+  'fb.com',
+  'www.fb.com',
+  'l.facebook.com',
   'dcard.tw',
   'www.dcard.tw',
 ]);
+
+function getGeminiApiKey(): string | null {
+  const raw = (process.env.GEMINI_API_KEY || '').trim();
+  if (!raw || raw === 'MY_GEMINI_API_KEY') return null;
+  return raw;
+}
+
+function createGeminiClient(apiKey: string): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: { 'User-Agent': 'aistudio-build' },
+    },
+  });
+}
+
+function isModelNotFoundError(err: unknown): boolean {
+  if (!err) return false;
+  const msg = err instanceof Error ? err.message : String(err);
+  const status = (err as { status?: number })?.status;
+  return (
+    status === 404 ||
+    /NOT_FOUND|404|model.*not found|is not supported/i.test(msg)
+  );
+}
+
+async function generateWithTimeoutAndFallback(
+  ai: GoogleGenAI,
+  params: Omit<GenerateContentParameters, 'model'>,
+  timeoutMs = 15000
+) {
+  const callModel = async (model: string) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        ai.models.generateContent({ ...params, model }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            const timeoutErr = new Error('AI_TIMEOUT');
+            timeoutErr.name = 'TimeoutError';
+            reject(timeoutErr);
+          }, timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  try {
+    return await callModel(PRIMARY_GEMINI_MODEL);
+  } catch (err) {
+    if (isModelNotFoundError(err)) {
+      return await callModel(FALLBACK_GEMINI_MODEL);
+    }
+    throw err;
+  }
+}
+
+function getTaipeiNowInfo(): {
+  isoLocal: string;
+  weekdayZh: string;
+  defaultDeadlineIso: string;
+} {
+  const now = new Date();
+  const fmt = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const isoLocal = fmt.format(now).replace(' ', 'T');
+  const weekdayZh = new Intl.DateTimeFormat('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    weekday: 'long',
+  }).format(now);
+  const plusTwoHours = new Date(now.getTime() + 120 * 60000);
+  const defaultDeadlineIso = fmt.format(plusTwoHours).replace(' ', 'T');
+  return { isoLocal, weekdayZh, defaultDeadlineIso };
+}
 
 function isPrivateOrBlockedIp(ip: string): boolean {
   if (net.isIPv4(ip)) {
@@ -45,26 +134,79 @@ function isPrivateOrBlockedIp(ip: string): boolean {
   return true;
 }
 
-async function fetchPublicSocialMetadata(rawUrl: string): Promise<string> {
+function detectSocialPlatform(rawUrl: string): 'facebook' | 'dcard' | 'generic' {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    if (host.includes('facebook.com') || host.includes('fb.com')) return 'facebook';
+    if (host.includes('dcard.tw')) return 'dcard';
+    return 'generic';
+  } catch {
+    return 'generic';
+  }
+}
+
+function isBlockedOrLoginWallHtml(
+  title: string,
+  description: string,
+  platform: 'facebook' | 'dcard' | 'generic'
+): boolean {
+  const combined = `${title} ${description}`.trim();
+  if (!combined) return true;
+  if (
+    /log\s*in\s*to\s*facebook|登入\s*facebook|you\s*must\s*log\s*in|just\s*a\s*moment|attention\s*required|cloudflare|verify\s*you\s*are\s*human|access\s*denied/i.test(
+      combined
+    )
+  ) {
+    return true;
+  }
+  if (
+    platform === 'facebook' &&
+    (!description || description.length < 12) &&
+    /^facebook$/i.test(title.trim())
+  ) {
+    return true;
+  }
+  if (
+    platform === 'dcard' &&
+    (!description || description.length < 12) &&
+    /^dcard$/i.test(title.trim())
+  ) {
+    return true;
+  }
+  return false;
+}
+
+async function fetchPublicSocialMetadata(rawUrl: string): Promise<{
+  content: string;
+  blocked: boolean;
+  platform: 'facebook' | 'dcard' | 'generic';
+}> {
+  const platform = detectSocialPlatform(rawUrl);
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
   } catch {
-    return '';
+    return { content: '', blocked: true, platform };
   }
 
-  if (parsed.protocol !== 'https:') return '';
-  if (parsed.username || parsed.password) return '';
+  if (parsed.protocol !== 'https:') {
+    return { content: '', blocked: true, platform };
+  }
+  if (parsed.username || parsed.password) {
+    return { content: '', blocked: true, platform };
+  }
   const hostname = parsed.hostname.toLowerCase();
-  if (!ALLOWED_PARSE_HOSTS.has(hostname)) return '';
+  if (!ALLOWED_PARSE_HOSTS.has(hostname)) {
+    return { content: '', blocked: true, platform };
+  }
 
   try {
     const resolved = await dns.lookup(hostname, { all: true });
     if (!resolved.length || resolved.some((entry) => isPrivateOrBlockedIp(entry.address))) {
-      return '';
+      return { content: '', blocked: true, platform };
     }
   } catch {
-    return '';
+    return { content: '', blocked: true, platform };
   }
 
   const controller = new AbortController();
@@ -79,50 +221,104 @@ async function fetchPublicSocialMetadata(rawUrl: string): Promise<string> {
         Accept: 'text/html,application/xhtml+xml',
       },
     });
-    if (!res.ok || res.status >= 300) return '';
+    if (!res.ok || res.status >= 300) {
+      return { content: '', blocked: true, platform };
+    }
     const html = (await res.text()).slice(0, 300_000);
-    const matches: string[] = [];
+
     const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-    if (titleMatch?.[1]) matches.push(`Title: ${titleMatch[1].trim()}`);
+    const pageTitle = titleMatch?.[1]?.trim() || '';
 
     const ogTitle =
       html.match(/property=["']og:title["'][^>]*content=["']([^"']+)["']/i) ||
       html.match(/content=["']([^"']+)["'][^>]*property=["']og:title["']/i);
-    if (ogTitle?.[1]) matches.push(`OG Title: ${ogTitle[1].trim()}`);
+    const ogTitleText = ogTitle?.[1]?.trim() || '';
 
     const ogDesc =
       html.match(/property=["']og:description["'][^>]*content=["']([^"']+)["']/i) ||
       html.match(/content=["']([^"']+)["'][^>]*property=["']og:description["']/i) ||
       html.match(/name=["']description["'][^>]*content=["']([^"']+)["']/i);
-    if (ogDesc?.[1]) matches.push(`OG Description: ${ogDesc[1].trim()}`);
+    const ogDescText = ogDesc?.[1]?.trim() || '';
 
-    return matches.join('\n').slice(0, 3000);
+    if (isBlockedOrLoginWallHtml(ogTitleText || pageTitle, ogDescText, platform)) {
+      return { content: '', blocked: true, platform };
+    }
+
+    const matches: string[] = [];
+    if (pageTitle) matches.push(`Title: ${pageTitle}`);
+    if (ogTitleText && ogTitleText !== pageTitle) matches.push(`OG Title: ${ogTitleText}`);
+    if (ogDescText) matches.push(`OG Description: ${ogDescText}`);
+
+    const joined = matches.join('\n').slice(0, 3000);
+    return {
+      content: joined,
+      blocked: joined.length < 18,
+      platform,
+    };
   } catch {
-    return '';
+    return { content: '', blocked: true, platform };
   } finally {
     clearTimeout(timer);
   }
 }
 
-const SUPPORT_SYSTEM_INSTRUCTION = `你是「LOOP NCCU 政大圈圈」的智慧客服小幫手，專門協助國立政治大學的學生解決平台使用疑問。請用親切、清楚、精簡的語氣回答（支援繁體中文與英文，依使用者提問語言回覆）。
+const SUPPORT_SYSTEM_INSTRUCTION = `你是「LOOP NCCU (政大圈圈)」的智慧客服小幫手，專門協助國立政治大學的同學解決平台使用疑問。請以親切、條理清晰且精簡的語氣回覆（預設繁體中文；若使用者以英文提問則以簡潔自然的英文回覆）。
 
-以下是政大圈圈的真實運作規則（請務必準確引用，切勿編造不存在的功能）：
-1. **登入與實名安全**：僅限使用 \`@g.nccu.edu.tw\` 政大 Google 教育帳號登入，一人一號。註冊時填寫的「真實姓名」、「學籍與生理性別」在建立後會鎖定為唯讀防竄改；若生理性別或身分欄位誤填，請點擊客服對話內的「轉接管理員」並選擇「性別變更申請」提交人工覆核。
-2. **匿名防護與雙向揭露**：發布任務時可勾選「匿名發布」（若選擇限定宿舍／廁所任務，為維護校園安全會自動關閉匿名並顯露身分）。一般匿名任務在雙方於聊天室或 Profile 彈窗雙向同意解除匿名後，才會顯示 \`暱稱（本名）\`。
-3. **信任指數（Trust Score）與互助次數**：新會員初始信任指數為 90 分（上限 100），初始互助次數為 0。完成任務並收到對方 4–5 星評價可加 1–2 分，3 星不加減分，1–2 星扣 3 分；經管理員裁決確認違規或惡意檢舉者扣 10 分。同位對象每 24 小時最多計入 1 次互助次數。
-4. **接單審核與糾紛處理**：接單後為 \`pending_approval\` 狀態，發布者會先看到接單者 Profile 與歷史評價彈窗，確認同意後才開啟 1 對 1 聊天室（未確認同意前任務仍保留於大廳）。若交易發生糾紛，可在聊天室右上角點擊舉報並上傳截圖憑證，對話將立即暫時凍結（\`under_review\`），不直接扣分，由管理員結合 AI 風險摘要人工裁決。
-5. **8 大任務分類與功能**：包含資源共享、緊急求救、失物招領、二手用品、交通共乘、揪團、家教伴讀、其他任務；支援聊天室圖片上傳、自動雙語翻譯、一鍵加入行事曆與手機深淺色模式。
+以下是「LOOP NCCU (政大圈圈)」的完整真實平台規格與知識庫，請嚴格依據以下規則回答，絕不可編造不存在的功能或規則：
 
-如果問題涉及個人帳號資料修改、嚴重糾紛申訴、Bug 排查或需要真人管理員介入，請明確引導使用者點擊畫面頂部的「轉接管理員」按鈕送出案件。`;
+1. **帳號與生理性別鎖定機制**：
+   - 僅限使用政大 Google 教育信箱 \`@g.nccu.edu.tw\` 登入（**不支援舊制 \`@nccu.edu.tw\`**），採一人一號實名防偽制。
+   - 註冊完成後，「系級」、「真實姓名」與「生理性別」皆鎖定為唯讀防竄改。
+   - 若生理性別誤選或有變更需求，請點擊視窗上的「**轉接管理員**」按鈕，選擇「性別變更申請」並提交證明文件由管理員人工覆核。
+
+2. **8 大任務分類、門檻與互助方向篩選**：
+   - 平台提供 8 大任務分類：**即時剩食**、**緊急求救**、**失物招領**、**二手用品**、**交通共乘**、**揪團**、**家教伴讀**、**其他任務**。
+   - 其中「家教伴讀」支援設定接單門檻（例如多益 TOEIC、雅思 IELTS、學測前標／頂標、修過該科且成績 85+ 等）。
+   - 任務大廳支援「**互助方向**」篩選（**全部 / 對方求助 / 對方提供**），方便快速區分發案者是要尋求幫助還是提供物資與服務。
+
+3. **宿區性別隔離與實名驗證**：
+   - 凡涉及「宿舍／廁所」的任務（例如莊敬外舍、莊敬一～三舍、自強十舍等女宿，或自強一～九舍等男宿）皆採**男女嚴格隔離與互相隱蔽**，異性帳號完全無法瀏覽該任務。
+   - 宿區／廁所任務強制實名驗證，系統會自動關閉匿名功能並顯露雙方真實身分，以維護校園宿舍安全。
+
+4. **信任指數與匿名保護機制**：
+   - 日常非宿區互動預設可勾選「匿名發布」。
+   - 發單與接單前，雙方都可先點擊對方的「頭像」預覽過往歷史評價與信任指數（新帳號初始信任指數為 **90 分**，上限 100 分）。
+   - 只有在進入 1 對 1 聊天室後，**雙方互相點選同意解鎖身分**，系統才會正式顯示彼此的真實姓名。
+
+5. **糾紛舉報與扣分規則**：
+   - 若在合作過程中遭遇放鳥、騷擾或金錢／物資糾紛，可點擊聊天室右上角 \`•••\` 置中選單中的「舉報」並上傳截圖證據圖片。
+   - 舉報送出後，該對話將**即時凍結（under_review）並互相隱藏**，不會未審先扣分，交由管理員查證處理。
+   - 經管理員查證屬實違規者，扣除 **10 分**信任指數；若經查證為惡意濫用檢舉機制者，檢舉人亦將被扣除 **10 分**信任指數。
+
+6. **行事曆整合**：
+   - 聊天室右上角 \`•••\` 選單支援一鍵匯出至 **Google 日曆**，或直接下載標準 **\`.ics\` 行事曆檔案**匯入手機行事曆。
+   - 「個人（Profile）」頁面中也提供「**我的任務行事曆**」，可切換清單（Agenda）與月曆（Monthly）兩種檢視模式。
+
+7. **例外處理與真人轉接**：
+   - 若使用者的問題涉及個人帳號資料修改、特定訂單糾紛裁決、系統異常排查，或超出以上平台知識庫的個案問題，請勿猜測或編造處理結果，請禮貌說明原因並明確引導使用者點擊視窗上固定顯示的「**轉接管理員**」按鈕送出案件。`;
+
+const POLISH_SYSTEM_INSTRUCTION = `你是「LOOP NCCU 政大圈圈」的校園互助貼文潤飾助手。
+你會收到使用者填寫的「不可竄改的事實錨點（Fact Anchors）」以及目前的標題／內文草稿。請以親切、清晰、簡潔的政大學生校園互助口吻進行文字潤飾與排版，讓同學能一眼看懂需求。
+
+【絕對鐵律 — 必須 100% 遵守】
+1. 嚴禁修改、模糊化或刪除任何既有的事實錨點：
+   - 嚴禁改變或模糊「具體時間」（幾月幾日、幾點幾分不可改寫為「晚上」、「晚點」、「稍後」等模糊詞）。
+   - 嚴禁改變或模糊「具體地點」（哪棟樓、幾樓、哪間教室、哪棟宿舍不可改寫為「附近」、「校內」等模糊詞）。
+   - 嚴禁改變或刪除「物品名稱、品牌、規格、課程名稱」與「數量／名額」。
+   - 嚴禁改變「價格金額（0 元免費或 NT$ 具體數字）」。
+2. 嚴禁自行編造、猜測或新增任何使用者未提及的資訊（如未提及的截止時間、聯絡方式、折扣或附加條件）。
+3. 只允許針對語句流暢度、結構分段、換行條列與吸睛度進行微調。
+4. 輸出結構化 JSON：{ "title": string, "description": string }。`;
 
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
   app.post('/api/support/chat', async (req, res) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) {
       res.status(503).json({
+        code: 'AI_NOT_CONFIGURED',
         error: 'GEMINI_API_KEY is not configured on the server.',
       });
       return;
@@ -134,54 +330,71 @@ async function startServer() {
     };
 
     if (!Array.isArray(messages) || messages.length === 0) {
-      res.status(400).json({ error: 'messages array is required.' });
+      res.status(400).json({ code: 'BAD_REQUEST', error: 'messages array is required.' });
       return;
     }
 
-    const contents = messages
-      .slice(-10)
+    const sanitized = messages
+      .slice(-12)
       .filter((m) => m && typeof m.text === 'string' && m.text.trim().length > 0)
       .map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.text.trim().slice(0, 1500) }],
+        role: (m.role === 'assistant' ? 'model' : 'user') as 'user' | 'model',
+        text: m.text.trim().slice(0, 1500),
       }));
 
+    if (sanitized.length === 0) {
+      res.status(400).json({ code: 'BAD_REQUEST', error: 'At least one non-empty message is required.' });
+      return;
+    }
+
+    // Merge consecutive same-role messages and ensure history starts with a user turn
+    const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+    for (const msg of sanitized) {
+      if (contents.length === 0 && msg.role !== 'user') continue;
+      const last = contents[contents.length - 1];
+      if (last && last.role === msg.role) {
+        last.parts[0].text = `${last.parts[0].text}\n${msg.text}`;
+      } else {
+        contents.push({ role: msg.role, parts: [{ text: msg.text }] });
+      }
+    }
+
     if (contents.length === 0) {
-      res.status(400).json({ error: 'At least one non-empty message is required.' });
+      res.status(400).json({ code: 'BAD_REQUEST', error: 'At least one user message is required.' });
       return;
     }
 
     try {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: { 'User-Agent': 'aistudio-build' },
+      const ai = createGeminiClient(apiKey);
+      const response = await generateWithTimeoutAndFallback(
+        ai,
+        {
+          contents,
+          config: {
+            systemInstruction:
+              lang === 'en'
+                ? `${SUPPORT_SYSTEM_INSTRUCTION}\n\nThe user's interface is set to English. Respond clearly in friendly English unless they write in Traditional Chinese, and refer to the button as "Contact Admin".`
+                : SUPPORT_SYSTEM_INSTRUCTION,
+          },
         },
-      });
-
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents,
-        config: {
-          systemInstruction:
-            lang === 'en'
-              ? `${SUPPORT_SYSTEM_INSTRUCTION}\n\nRespond primarily in concise, friendly English unless the user writes in Traditional Chinese.`
-              : SUPPORT_SYSTEM_INSTRUCTION,
-        },
-      });
+        15000
+      );
 
       const replyText = response.text?.trim();
       if (!replyText) {
-        res.status(502).json({ error: 'Empty response from AI support model.' });
+        res.status(502).json({ code: 'EMPTY_REPLY', error: 'Empty response from AI support model.' });
         return;
       }
 
       res.json({ reply: replyText });
     } catch (error) {
       console.error('Support chat API error:', error);
-      res.status(502).json({
-        error:
-          error instanceof Error
+      const isTimeout = error instanceof Error && error.message === 'AI_TIMEOUT';
+      res.status(isTimeout ? 504 : 502).json({
+        code: isTimeout ? 'AI_TIMEOUT' : 'AI_UPSTREAM_ERROR',
+        error: isTimeout
+          ? 'AI support request timed out.'
+          : error instanceof Error
             ? error.message
             : 'Failed to generate AI support response.',
       });
@@ -189,59 +402,106 @@ async function startServer() {
   });
 
   app.post('/api/tasks/polish', async (req, res) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-      res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) {
+      res.status(503).json({ code: 'AI_NOT_CONFIGURED', error: 'GEMINI_API_KEY is not configured on the server.' });
       return;
     }
 
-    const { title, description, category, locationName, lang } = req.body as {
+    const {
+      title,
+      description,
+      category,
+      categoryLabel,
+      mutualDirection,
+      locationName,
+      deadline,
+      priceType,
+      rewardAmount,
+      quotaCount,
+      tutorThreshold,
+      lang,
+    } = req.body as {
       title?: string;
       description?: string;
       category?: string;
+      categoryLabel?: string;
+      mutualDirection?: 'seeking_help' | 'offering_help';
       locationName?: string;
+      deadline?: string;
+      priceType?: 'free' | 'fixed';
+      rewardAmount?: number;
+      quotaCount?: number;
+      tutorThreshold?: string;
       lang?: 'zh' | 'en';
     };
 
     const safeTitle = typeof title === 'string' ? title.trim().slice(0, 160) : '';
     const safeDesc = typeof description === 'string' ? description.trim().slice(0, 1500) : '';
     const safeCat = typeof category === 'string' ? category.trim().slice(0, 40) : 'other';
-    const safeLoc = typeof locationName === 'string' ? locationName.trim().slice(0, 80) : '政大校園';
+    const safeCatLabel = typeof categoryLabel === 'string' ? categoryLabel.trim().slice(0, 40) : safeCat;
+    const safeLoc = typeof locationName === 'string' && locationName.trim() ? locationName.trim().slice(0, 80) : '政大校園';
+    const safeDeadline = typeof deadline === 'string' ? deadline.trim().slice(0, 40) : '';
+    const safeReward =
+      priceType === 'free' || !Number.isFinite(Number(rewardAmount)) || Number(rewardAmount) <= 0
+        ? 0
+        : Math.round(Number(rewardAmount));
+    const safeQuota =
+      Number.isFinite(Number(quotaCount)) && Number(quotaCount) >= 1
+        ? Math.min(999, Math.round(Number(quotaCount)))
+        : 1;
+    const safeDirectionLabel =
+      mutualDirection === 'seeking_help' ? '我要求助（徵求協助）' : '我提供資源／服務';
+    const safeTutor = typeof tutorThreshold === 'string' ? tutorThreshold.trim().slice(0, 100) : '';
 
     try {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: { 'User-Agent': 'aistudio-build' },
-        },
-      });
+      const ai = createGeminiClient(apiKey);
+      const prompt = `請依循系統規範潤飾以下「LOOP NCCU 政大圈圈」任務貼文，並嚴格保留所有事實錨點：
 
-      const prompt = `請幫政大學生把這則校園互助任務潤飾得更清楚、有禮貌、容易一目瞭然，保留原本所有事實（金額、數量、時間、地點不要憑空捏造），直接輸出結構化 JSON。
-語言偏好：${lang === 'en' ? 'English' : '繁體中文'}
-任務分類：${safeCat}
-地點：${safeLoc}
-原標題：${safeTitle || '(未填寫，請依分類與地點產生精簡清楚標題)'}
-原內容：${safeDesc || '(未填寫，請依分類與地點產生清楚簡潔的互助說明)'}`;
+【不可竄改的事實錨點 Fact Anchors】
+- 任務分類：${safeCatLabel} (${safeCat})
+- 互助方向：${safeDirectionLabel}
+- 具體地點：${safeLoc}
+- 截止時間：${safeDeadline || '未指定'}
+- 價格／報酬：${safeReward === 0 ? '0 元免費互助' : `NT$ ${safeReward}`}
+- 開放名額／數量：${safeQuota} 位／份${safeTutor ? `\n- 家教／伴讀門檻：${safeTutor}` : ''}
+- 輸出語言偏好：${lang === 'en' ? 'English' : '繁體中文'}
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING },
-              description: { type: Type.STRING },
+【使用者輸入草稿】
+- 原標題：${safeTitle || '(尚未填寫標題，請根據以上事實錨點產生精簡清楚標題，不可捏造細節)'}
+- 原內文：${safeDesc || '(尚未填寫內文，請根據以上事實錨點整理清楚簡潔的互助說明，不可捏造細節)'}
+
+請回傳 JSON：{ "title": "潤飾後的精簡標題", "description": "潤飾後條理清晰的貼文內文（保留原草稿所有具體時間、教室/樓層、物品與數量）" }`;
+
+      const response = await generateWithTimeoutAndFallback(
+        ai,
+        {
+          contents: prompt,
+          config: {
+            systemInstruction: POLISH_SYSTEM_INSTRUCTION,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                title: {
+                  type: Type.STRING,
+                  description: 'Polished concise title preserving exact item/location/fact anchors.',
+                },
+                description: {
+                  type: Type.STRING,
+                  description: 'Polished, neatly formatted description strictly preserving all time, building/room, item, price, and quantity facts.',
+                },
+              },
+              required: ['title', 'description'],
             },
-            required: ['title', 'description'],
           },
         },
-      });
+        15000
+      );
 
       const parsed = JSON.parse(response.text || '{}') as { title?: string; description?: string };
       if (!parsed.title && !parsed.description) {
-        res.status(502).json({ error: 'Empty AI polish output.' });
+        res.status(502).json({ code: 'EMPTY_REPLY', error: 'Empty AI polish output.' });
         return;
       }
       res.json({
@@ -250,83 +510,135 @@ async function startServer() {
       });
     } catch (error) {
       console.error('Task polish API error:', error);
-      res.status(502).json({ error: 'Failed to polish task text.' });
+      const isTimeout = error instanceof Error && error.message === 'AI_TIMEOUT';
+      res.status(isTimeout ? 504 : 502).json({
+        code: isTimeout ? 'AI_TIMEOUT' : 'AI_UPSTREAM_ERROR',
+        error: 'Failed to polish task text.',
+      });
     }
   });
 
   app.post('/api/tasks/parse-link', async (req, res) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-      res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) {
+      res.status(503).json({ code: 'AI_NOT_CONFIGURED', error: 'GEMINI_API_KEY is not configured on the server.' });
       return;
     }
 
-    const { input, lang } = req.body as { input?: string; lang?: 'zh' | 'en' };
-    const safeInput = typeof input === 'string' ? input.trim().slice(0, 3000) : '';
-    if (!safeInput) {
-      res.status(400).json({ error: 'input is required.' });
+    const { input, pastedText, lang } = req.body as {
+      input?: string;
+      pastedText?: string;
+      lang?: 'zh' | 'en';
+    };
+    const safeInput = typeof input === 'string' ? input.trim().slice(0, 4000) : '';
+    const safePasted = typeof pastedText === 'string' ? pastedText.trim().slice(0, 4000) : '';
+
+    if (!safeInput && !safePasted) {
+      res.status(400).json({ code: 'BAD_REQUEST', error: 'input or pastedText is required.' });
       return;
     }
 
-    const urlMatch = safeInput.match(/https:\/\/[^\s]+/i);
+    const urlMatch = safeInput.match(/https?:\/\/[^\s]+/i);
+    const nonUrlText = safeInput.replace(/https?:\/\/[^\s]+/gi, '').trim();
+    const isUrlOnly = Boolean(urlMatch?.[0]) && nonUrlText.length < 12 && !safePasted;
+
     let scrapedContext = '';
-    if (urlMatch?.[0]) {
-      scrapedContext = await fetchPublicSocialMetadata(urlMatch[0]);
+    let blockedPlatform: 'facebook' | 'dcard' | 'generic' = 'generic';
+    let wasBlocked = false;
+
+    if (urlMatch?.[0] && !safePasted) {
+      const normalizedUrl = urlMatch[0].replace(/^http:\/\//i, 'https://');
+      const scraped = await fetchPublicSocialMetadata(normalizedUrl);
+      scrapedContext = scraped.content;
+      wasBlocked = scraped.blocked;
+      blockedPlatform = scraped.platform;
     }
+
+    // Track 1 anti-bot / private link short-circuit: prompt user gracefully to paste post body
+    if (isUrlOnly && (wasBlocked || !scrapedContext)) {
+      res.json({
+        requiresManualPaste: true,
+        blockedPlatform,
+      });
+      return;
+    }
+
+    const textForGemini = [safePasted, nonUrlText, scrapedContext]
+      .filter((s) => s && s.trim().length > 0)
+      .join('\n\n')
+      .slice(0, 4500);
+
+    if (!textForGemini) {
+      res.json({
+        requiresManualPaste: true,
+        blockedPlatform,
+      });
+      return;
+    }
+
+    const { isoLocal, weekdayZh, defaultDeadlineIso } = getTaipeiNowInfo();
 
     try {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: { 'User-Agent': 'aistudio-build' },
-        },
-      });
+      const ai = createGeminiClient(apiKey);
+      const prompt = `你是國立政治大學校園互助平台「LOOP NCCU 政大圈圈」的智慧貼文解析助手。
+現在台北時間為：${isoLocal}（${weekdayZh}）。
 
-      const prompt = `你是國立政治大學校園互助平台 LOOP NCCU 的貼文解析助手。
-使用者貼上了來自政大交流版（Facebook）或 Dcard 校板的連結或貼文文字，請協助整理成可直接填入任務表單的結構化欄位。
-可用分類 category 僅限以下 8 個值之一：
-- leftovers（資源共享：剩食、飲料零食分享、免費物資）
-- emergency（緊急求救：衛生棉、列印、急借物品）
-- lost_found（失物招領）
-- marketplace（二手用品：課本、家電、轉賣）
-- traffic（交通共乘：順風車、計程車分攤、車票）
-- group_buy（揪團：團購飲料食物、運動揪團）
-- tutor（家教伴讀：徵家教、徵伴讀、問功課）
-- other（其他任務）
+請從以下政大交流版（Facebook）或 Dcard 貼文內容中，精準萃取出建立互助任務所需的結構化 JSON 欄位：
 
-地點 locationName 請優先對應政大常見地標（如：總圖書館、商學院、達賢圖書館、莊敬外舍、莊敬一～三舍、自強十舍、自強一～九舍、山下校門口、麥側、綜院、山上綜合大樓），若無明確地點請回傳空字串。
-若貼文為純網址且無公開預覽內容（scrapedContext 為空），請依據網址片段或誠實保留合理預設並設定 needsManualCheck=true，切勿憑空編造具體價格或時間。
+1. \`category\`（僅限以下 8 個英文代碼之一）：
+   - \`leftovers\`：即時剩食（剩食、飲料零食分享、免費食物）
+   - \`emergency\`：緊急求救（衛生棉、列印、急借物品、緊急協尋）
+   - \`lost_found\`：失物招領（撿到或遺失物品、學生證、雨傘、耳機）
+   - \`marketplace\`：二手用品（課本、家電、轉賣、出清）
+   - \`traffic\`：交通共乘（順風車、計程車分攤、共乘、車票）
+   - \`group_buy\`：揪團（團購飲料食物、運動揪團、湊免運）
+   - \`tutor\`：家教伴讀（徵家教、徵伴讀、問功課、語言交換）
+   - \`other\`：其他任務
 
-語言：${lang === 'en' ? 'English' : '繁體中文'}
-使用者輸入：
-${safeInput}
+2. \`title\`：15 字以內的精簡物品或任務名稱（例如「微積分課本二手出清」、「麥側急借 Type-C 線」）。
 
-抓取到的公開 Meta 資訊：
-${scrapedContext || '(無法取得或無公開 Meta，請依輸入文字與網址結構推斷)'}`;
+3. \`location\`：自動對應最接近的政大地標名稱（優先從以下標準名稱擇一：\`總圖書館\`、\`商學院\`、\`綜合大樓 / 綜院\`、\`達賢圖書館\`、\`莊敬外舍\`、\`莊敬一～三舍\`、\`自強十舍\`、\`自強一～九舍\`、\`藝文中心\`、\`山下校門口\`、\`麥側\`；若文中明確提到其他政大建築如「季陶樓」、「行政大樓」也可填入該具體地標；若完全未提及地點請填「總圖書館」）。
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING },
-              description: { type: Type.STRING },
-              category: { type: Type.STRING },
-              locationName: { type: Type.STRING },
-              priceType: { type: Type.STRING },
-              rewardAmount: { type: Type.NUMBER },
-              quotaCount: { type: Type.NUMBER },
-              remainingMinutes: { type: Type.NUMBER },
-              tutorThreshold: { type: Type.STRING },
-              needsManualCheck: { type: Type.BOOLEAN },
+4. \`deadline\`：轉換為 \`YYYY-MM-DDTHH:mm\`（24 小時制，台北時間 UTC+8）格式。請依據現在時間（${isoLocal}）推算文中提到的日期或時間（例如「今晚 9 點」→ 今日 \`21:00\`）；若文中未明確提及截止時間，請填寫 \`${defaultDeadlineIso}\`。
+
+5. \`price\`：免費或未標價填 \`0\`；若有價格或酬勞，請填入純數字新台幣金額（例如 \`150\`）。
+
+6. \`description\`：保留原文關鍵事實（取貨時間、樓層教室、保存期限、交易方式等）整理為清楚易讀的任務說明。
+
+7. \`quotaCount\`：開放名額或份數（預設 \`1\`）。
+8. \`mutualDirection\`：若貼文者在求助／徵求／收購請填 \`seeking_help\`；若貼文者在提供／出售／送出／揪團請填 \`offering_help\`。
+9. \`tutorThreshold\`：若為家教伴讀且有要求門檻（如多益 850+）則填入，否則填空字串 \`""\`。
+
+輸出語言偏好：${lang === 'en' ? 'English (keep location matched to NCCU landmark)' : '繁體中文'}
+
+待解析的貼文內容：
+${textForGemini}`;
+
+      const response = await generateWithTimeoutAndFallback(
+        ai,
+        {
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                category: { type: Type.STRING },
+                title: { type: Type.STRING },
+                location: { type: Type.STRING },
+                deadline: { type: Type.STRING },
+                price: { type: Type.NUMBER },
+                description: { type: Type.STRING },
+                quotaCount: { type: Type.INTEGER },
+                mutualDirection: { type: Type.STRING },
+                tutorThreshold: { type: Type.STRING },
+              },
+              required: ['category', 'title', 'location', 'deadline', 'price', 'description'],
             },
-            required: ['title', 'description', 'category', 'priceType', 'rewardAmount'],
           },
         },
-      });
+        15000
+      );
 
       const parsed = JSON.parse(response.text || '{}') as Record<string, unknown>;
       const allowedCats = new Set([
@@ -344,32 +656,61 @@ ${scrapedContext || '(無法取得或無公開 Meta，請依輸入文字與網�
           ? parsed.category
           : 'other';
 
+      const rawTitle = typeof parsed.title === 'string' ? parsed.title.trim() : '';
+      const title = rawTitle.slice(0, 15);
+      const location =
+        typeof parsed.location === 'string' && parsed.location.trim()
+          ? parsed.location.trim().slice(0, 60)
+          : '總圖書館';
+
+      const rawDeadline = typeof parsed.deadline === 'string' ? parsed.deadline.trim() : '';
+      const validDeadlineFormat = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(rawDeadline);
+      const deadlineMs = validDeadlineFormat ? Date.parse(`${rawDeadline}:00+08:00`) : NaN;
+      const deadline =
+        validDeadlineFormat && Number.isFinite(deadlineMs) && deadlineMs > Date.now()
+          ? rawDeadline
+          : defaultDeadlineIso;
+
+      const price =
+        typeof parsed.price === 'number' && Number.isFinite(parsed.price)
+          ? Math.max(0, Math.min(50000, Math.round(parsed.price)))
+          : 0;
+
+      const description =
+        typeof parsed.description === 'string' ? parsed.description.trim().slice(0, 1500) : '';
+
+      const quotaCount =
+        typeof parsed.quotaCount === 'number' && Number.isFinite(parsed.quotaCount)
+          ? Math.max(1, Math.min(999, Math.round(parsed.quotaCount)))
+          : 1;
+
+      const mutualDirection =
+        parsed.mutualDirection === 'seeking_help' || parsed.mutualDirection === 'offering_help'
+          ? parsed.mutualDirection
+          : undefined;
+
+      const tutorThreshold =
+        typeof parsed.tutorThreshold === 'string' ? parsed.tutorThreshold.trim().slice(0, 100) : '';
+
       res.json({
-        title: typeof parsed.title === 'string' ? parsed.title.trim().slice(0, 140) : '',
-        description:
-          typeof parsed.description === 'string' ? parsed.description.trim().slice(0, 1500) : '',
+        requiresManualPaste: false,
         category,
-        locationName: typeof parsed.locationName === 'string' ? parsed.locationName.trim() : '',
-        priceType: parsed.priceType === 'fixed' ? 'fixed' : 'free',
-        rewardAmount:
-          typeof parsed.rewardAmount === 'number' && Number.isFinite(parsed.rewardAmount)
-            ? Math.max(0, Math.min(50000, Math.round(parsed.rewardAmount)))
-            : 0,
-        quotaCount:
-          typeof parsed.quotaCount === 'number' && Number.isFinite(parsed.quotaCount)
-            ? Math.max(1, Math.min(999, Math.round(parsed.quotaCount)))
-            : 1,
-        remainingMinutes:
-          typeof parsed.remainingMinutes === 'number' && Number.isFinite(parsed.remainingMinutes)
-            ? Math.max(30, Math.min(10080, Math.round(parsed.remainingMinutes)))
-            : 120,
-        tutorThreshold:
-          typeof parsed.tutorThreshold === 'string' ? parsed.tutorThreshold.trim().slice(0, 160) : '',
-        needsManualCheck: Boolean(parsed.needsManualCheck) || !scrapedContext,
+        title,
+        location,
+        deadline,
+        price,
+        description,
+        quotaCount,
+        mutualDirection,
+        tutorThreshold,
       });
     } catch (error) {
       console.error('Task parse-link API error:', error);
-      res.status(502).json({ error: 'Failed to parse link or text.' });
+      const isTimeout = error instanceof Error && error.message === 'AI_TIMEOUT';
+      res.status(isTimeout ? 504 : 502).json({
+        code: isTimeout ? 'AI_TIMEOUT' : 'AI_UPSTREAM_ERROR',
+        error: 'Failed to parse link or text.',
+      });
     }
   });
 
