@@ -22,7 +22,7 @@ interface AdminReviewModalProps {
   localOrderMessagesMap: Record<string, OrderMessage[]>;
   onDecideReport: (
     report: ReportItem,
-    decision: 'dismissed' | 'confirmed_violation',
+    decision: 'dismissed' | 'confirmed_violation' | 'malicious_report',
     aiSummary: string,
     adminNote: string
   ) => Promise<void> | void;
@@ -144,7 +144,10 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
       r.status === 'frozen_escrow'
   );
   const resolvedReports = reports.filter(
-    (r) => r.status === 'confirmed_violation' || r.status === 'dismissed'
+    (r) =>
+      r.status === 'confirmed_violation' ||
+      r.status === 'dismissed' ||
+      r.status === 'malicious_report'
   );
 
   const activeList = filterTab === 'pending' ? pendingReports : resolvedReports;
@@ -213,7 +216,9 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
     }));
   };
 
-  const handleDecision = async (decision: 'dismissed' | 'confirmed_violation') => {
+  const handleDecision = async (
+    decision: 'dismissed' | 'confirmed_violation' | 'malicious_report'
+  ) => {
     if (!selectedReport || isDeciding) return;
     setIsDeciding(true);
     try {
@@ -350,9 +355,11 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                       className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                         selectedReport.status === 'confirmed_violation'
                           ? 'bg-rose-100 text-rose-800'
-                          : selectedReport.status === 'dismissed'
-                            ? 'bg-slate-200 text-slate-700'
-                            : 'bg-amber-100 text-amber-800'
+                          : selectedReport.status === 'malicious_report'
+                            ? 'bg-amber-100 text-amber-900'
+                            : selectedReport.status === 'dismissed'
+                              ? 'bg-slate-200 text-slate-700'
+                              : 'bg-amber-100 text-amber-800'
                       }`}
                     >
                       {selectedReport.status === 'confirmed_violation'
@@ -363,17 +370,21 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                           : lang === 'zh'
                             ? '已確認違規（-10分 · 終止訂單）'
                             : 'Confirmed (-10 pts · Terminated)'
-                        : selectedReport.status === 'dismissed'
-                          ? selectedReport.reasonCategory === 'sex_change_request'
-                            ? lang === 'zh'
-                              ? '已駁回異動申請'
-                              : 'Request Rejected'
+                        : selectedReport.status === 'malicious_report'
+                          ? lang === 'zh'
+                            ? '已判定惡意舉報（扣舉報人 10 分）'
+                            : 'Malicious Report (-10 Reporter)'
+                          : selectedReport.status === 'dismissed'
+                            ? selectedReport.reasonCategory === 'sex_change_request'
+                              ? lang === 'zh'
+                                ? '已駁回異動申請'
+                                : 'Request Rejected'
+                              : lang === 'zh'
+                                ? '已駁回檢舉'
+                                : 'Dismissed'
                             : lang === 'zh'
-                              ? '已駁回檢舉'
-                              : 'Dismissed'
-                          : lang === 'zh'
-                            ? '待審核 (Pending)'
-                            : 'Pending Review'}
+                              ? '待審核 (Pending)'
+                              : 'Pending Review'}
                     </span>
                   </div>
                   <div className="text-[11px] text-slate-600 space-y-0.5">
@@ -534,6 +545,22 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                               : 'Dismiss (Resume & Allow No-Fault Cancel)'}
                         </span>
                       </button>
+
+                      {selectedReport.reasonCategory !== 'sex_change_request' && (
+                        <button
+                          type="button"
+                          disabled={isDeciding}
+                          onClick={() => void handleDecision('malicious_report')}
+                          className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <ShieldAlert className="w-3.5 h-3.5" />
+                          <span>
+                            {lang === 'zh'
+                              ? '⚠️ 駁回並判定為惡意舉報'
+                              : '⚠️ Dismiss & Flag Malicious Report'}
+                          </span>
+                        </button>
+                      )}
 
                       <button
                         type="button"

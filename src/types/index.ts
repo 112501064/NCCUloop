@@ -97,6 +97,8 @@ export interface UserProfile {
   helpCount: number;
   completedTasks: number;
   disputeCount: number;
+  maliciousReportCount?: number;
+  reportSuspendedUntil?: number;
   hasScooter: boolean;
   canTutorSubjects: string[];
   subscribedTags: string[];
@@ -229,7 +231,8 @@ export type ReportStatus =
   | 'submitted'
   | 'frozen_escrow'
   | 'confirmed_violation'
-  | 'dismissed';
+  | 'dismissed'
+  | 'malicious_report';
 
 export interface ReportItem {
   id: string;
@@ -325,11 +328,17 @@ export interface OrderItem {
   canNoFaultCancel?: boolean;
   safetyCheckResumed?: boolean;
   noFaultCancelledByUid?: string;
+  creatorReportDismissed?: boolean;
+  accepterReportDismissed?: boolean;
   createdAtMs?: number;
   updatedAtMs?: number;
 }
 
-export type NotificationType = 'violation_confirmed' | 'report_resolved' | 'system';
+export type NotificationType =
+  | 'violation_confirmed'
+  | 'report_resolved'
+  | 'malicious_report_warning'
+  | 'system';
 
 export interface NotificationItem {
   id: string;

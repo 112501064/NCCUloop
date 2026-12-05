@@ -61,6 +61,7 @@ import { ReportDisputeModal } from './components/ReportDisputeModal';
 import { AdminReviewModal } from './components/AdminReviewModal';
 import { NotificationsModal } from './components/NotificationsModal';
 import { OnboardingGate } from './components/OnboardingGate';
+import { FeatureOnboardingModal } from './components/FeatureOnboardingModal';
 import { PwaInstallGuideModal } from './components/PwaInstallGuideModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { CheckCircle2, Trash2, AlertTriangle } from 'lucide-react';
@@ -276,6 +277,8 @@ function mapOrderDocToOrderItem(docSnap: QueryDocumentSnapshot<DocumentData>): O
     canNoFaultCancel: Boolean(d.canNoFaultCancel),
     safetyCheckResumed: Boolean(d.safetyCheckResumed),
     noFaultCancelledByUid: d.noFaultCancelledByUid ? String(d.noFaultCancelledByUid) : undefined,
+    creatorReportDismissed: Boolean(d.creatorReportDismissed),
+    accepterReportDismissed: Boolean(d.accepterReportDismissed),
     createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
     updatedAtMs: updatedTs ? updatedTs.getTime() : createdTs ? createdTs.getTime() : Date.now(),
   };
@@ -425,6 +428,7 @@ export default function App() {
   const [firestoreReceivedReviews, setFirestoreReceivedReviews] = useState<ReviewItem[]>([]);
   const [firestoreGivenReviews, setFirestoreGivenReviews] = useState<ReviewItem[]>([]);
   const [firestoreReportsAgainstMe, setFirestoreReportsAgainstMe] = useState<ReportItem[]>([]);
+  const [firestoreMyMaliciousReports, setFirestoreMyMaliciousReports] = useState<ReportItem[]>([]);
   const [firestoreAdminReports, setFirestoreAdminReports] = useState<ReportItem[]>([]);
   const [firestoreNotifications, setFirestoreNotifications] = useState<NotificationItem[]>([]);
   const [ordersReady, setOrdersReady] = useState<boolean>(false);
@@ -481,6 +485,19 @@ export default function App() {
     });
     return set;
   }, [orders]);
+  const myActiveOrderTaskIds = useMemo(() => {
+    const set = new Set<string>();
+    orders.forEach((o) => {
+      if (
+        (o.creatorUid === currentUser.id || o.accepterUid === currentUser.id) &&
+        o.status !== 'cancelled' &&
+        o.status !== 'terminated_violation'
+      ) {
+        set.add(o.taskId);
+      }
+    });
+    return set;
+  }, [orders, currentUser.id]);
 
   // Bottom Navigation tabs: 'feed' | 'flash' | 'chats' | 'profile'
   const [currentNavTab, setCurrentNavTab] = useState<AppNavTab>('feed');
@@ -500,6 +517,7 @@ export default function App() {
   const [isTranscriptModalOpen, setIsTranscriptModalOpen] = useState<boolean>(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState<boolean>(false);
   const [isNotificationsModalOpen, setIsNotificationsModalOpen] = useState<boolean>(false);
+  const [showFeatureTour, setShowFeatureTour] = useState<boolean>(false);
   const [showPwaGuide, setShowPwaGuide] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
@@ -600,6 +618,14 @@ export default function App() {
                     : 0,
               completedTasks:
                 typeof u.completedTasks === 'number' ? u.completedTasks : prev.completedTasks,
+              maliciousReportCount:
+                typeof u.maliciousReportCount === 'number'
+                  ? u.maliciousReportCount
+                  : prev.maliciousReportCount ?? 0,
+              reportSuspendedUntil:
+                typeof u.reportSuspendedUntil === 'number'
+                  ? u.reportSuspendedUntil
+                  : prev.reportSuspendedUntil,
               isVerifiedStudent: true,
             }));
           } else {
@@ -749,6 +775,7 @@ export default function App() {
       setFirestoreReceivedReviews([]);
       setFirestoreGivenReviews([]);
       setFirestoreReportsAgainstMe([]);
+      setFirestoreMyMaliciousReports([]);
       setFirestoreAdminReports([]);
       setReviewsReady(false);
       setReportsReady(false);
@@ -757,6 +784,8 @@ export default function App() {
 
     let recLoaded = false;
     let givenLoaded = false;
+    let againstMeLoaded = false;
+    let myMaliciousLoaded = false;
 
     const qReceived = query(
       collection(db, 'reviews'),
@@ -770,6 +799,11 @@ export default function App() {
       collection(db, 'reports'),
       where('reportedUid', '==', firebaseUser.uid),
       where('status', '==', 'confirmed_violation')
+    );
+    const qMyMaliciousReports = query(
+      collection(db, 'reports'),
+      where('reporterUid', '==', firebaseUser.uid),
+      where('status', '==', 'malicious_report')
     );
 
     const unsubReceived = onSnapshot(
@@ -807,7 +841,23 @@ export default function App() {
           .map(mapReportDocToReportItem)
           .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
         setFirestoreReportsAgainstMe(list);
-        setReportsReady(true);
+        againstMeLoaded = true;
+        if (againstMeLoaded && myMaliciousLoaded) setReportsReady(true);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'reports');
+      }
+    );
+
+    const unsubMyMalicious = onSnapshot(
+      qMyMaliciousReports,
+      (snapshot) => {
+        const list = snapshot.docs
+          .map(mapReportDocToReportItem)
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+        setFirestoreMyMaliciousReports(list);
+        myMaliciousLoaded = true;
+        if (againstMeLoaded && myMaliciousLoaded) setReportsReady(true);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'reports');
@@ -853,6 +903,7 @@ export default function App() {
       unsubReceived();
       unsubGiven();
       unsubReports();
+      unsubMyMalicious();
       unsubAdminReports?.();
       unsubNotifications();
     };
@@ -1051,10 +1102,30 @@ export default function App() {
     const confirmedViolations = reportsAgainstMe.filter(
       (r) => r.status === 'confirmed_violation' && r.reasonCategory !== 'sex_change_request'
     ).length;
+    const maliciousCount = isFirebaseVerified
+      ? Math.max(currentUser.maliciousReportCount ?? 0, firestoreMyMaliciousReports.length)
+      : Math.max(
+          currentUser.maliciousReportCount ?? 0,
+          localReports.filter(
+            (r) => r.reporterId === currentUser.id && r.status === 'malicious_report'
+          ).length
+        );
 
-    const score = Math.max(0, Math.min(100, 90 + reviewDelta - confirmedViolations * 10));
+    const score = Math.max(
+      0,
+      Math.min(100, 90 + reviewDelta - confirmedViolations * 10 - maliciousCount * 10)
+    );
     return { computedHelpCount: helpTotal, computedTrustScore: score };
-  }, [orders, receivedReviews, reportsAgainstMe, currentUser.id]);
+  }, [
+    orders,
+    receivedReviews,
+    reportsAgainstMe,
+    isFirebaseVerified,
+    currentUser.maliciousReportCount,
+    currentUser.id,
+    firestoreMyMaliciousReports,
+    localReports,
+  ]);
 
   // Helper to sync non-PII `public_profiles/{uid}`
   const syncPublicProfileToFirestore = async (
@@ -2243,6 +2314,38 @@ export default function App() {
     );
   };
 
+  // Guarded report opener: blocks suspended reporters and blocks re-reporting orders whose report was already dismissed
+  const handleOpenDisputeTarget = (target: {
+    order?: OrderItem | null;
+    post?: PostItem | null;
+  }) => {
+    if (target.order) {
+      const isCreator = target.order.creatorUid === currentUser.id;
+      const alreadyDismissed = isCreator
+        ? Boolean(target.order.creatorReportDismissed)
+        : Boolean(target.order.accepterReportDismissed);
+      if (alreadyDismissed) {
+        showToast(
+          lang === 'zh'
+            ? '此訂單的檢舉案件先前已審核結案，無法再次提出凍結舉報。'
+            : 'Your previous report on this order was already resolved; re-freezing is disabled.'
+        );
+        return;
+      }
+    }
+
+    if (currentUser.reportSuspendedUntil && currentUser.reportSuspendedUntil > Date.now()) {
+      showToast(
+        lang === 'zh'
+          ? '因多次提出惡意舉報，檢舉功能暫時停用 7 天'
+          : 'Reporting is temporarily suspended for 7 days due to repeated malicious reports.'
+      );
+      return;
+    }
+
+    setActiveDisputeTarget(target);
+  };
+
   // Structured Report Submission (always enters `pending_review`, freezes chat invisibly without leaking to target)
   const handleSubmitReport = async ({
     order,
@@ -2257,6 +2360,29 @@ export default function App() {
     description: string;
     evidenceUrl?: string;
   }) => {
+    if (currentUser.reportSuspendedUntil && currentUser.reportSuspendedUntil > Date.now()) {
+      showToast(
+        lang === 'zh'
+          ? '因多次提出惡意舉報，檢舉功能暫時停用 7 天'
+          : 'Reporting is temporarily suspended for 7 days due to repeated malicious reports.'
+      );
+      return;
+    }
+    if (order) {
+      const isCreator = order.creatorUid === currentUser.id;
+      const alreadyDismissed = isCreator
+        ? Boolean(order.creatorReportDismissed)
+        : Boolean(order.accepterReportDismissed);
+      if (alreadyDismissed) {
+        showToast(
+          lang === 'zh'
+            ? '此訂單的檢舉案件先前已審核結案，無法再次提出凍結舉報。'
+            : 'Your previous report on this order was already resolved; re-freezing is disabled.'
+        );
+        return;
+      }
+    }
+
     const cleanDesc = description.trim().slice(0, 1000) || '校園安全舉報提交';
     const taskId = order?.taskId || post?.id || '';
     if (!taskId) return;
@@ -2399,10 +2525,10 @@ export default function App() {
     );
   };
 
-  // Admin Console Decision Handler (Bidirectional Branch A: confirmed_violation | Branch B: dismissed)
+  // Admin Console Decision Handler (confirmed_violation | dismissed | malicious_report)
   const handleAdminDecideReport = async (
     report: ReportItem,
-    decision: 'dismissed' | 'confirmed_violation',
+    decision: 'dismissed' | 'confirmed_violation' | 'malicious_report',
     aiSummary: string,
     adminNote: string
   ) => {
@@ -2597,12 +2723,17 @@ export default function App() {
               );
             }
           } else {
-            // Branch B: Dismissed -> Restore in_progress, enable canNoFaultCancel, shift paused timers, post neutral message
+            // Branch B & C: Dismissed OR Malicious Report -> Restore in_progress, enable canNoFaultCancel, lock repeat reporting on this order, shift paused timers, post neutral message
             if (report.orderId && orderData) {
+              const dismissedFlagKey =
+                report.reporterId === orderData.creatorUid
+                  ? 'creatorReportDismissed'
+                  : 'accepterReportDismissed';
               const orderResumePatch: Record<string, unknown> = {
                 status: 'in_progress',
                 canNoFaultCancel: true,
                 safetyCheckResumed: true,
+                [dismissedFlagKey]: true,
                 updatedAt: serverTimestamp(),
               };
               if (typeof orderData.taskExpireAt === 'number' && pausedMs > 0) {
@@ -2645,31 +2776,97 @@ export default function App() {
               }).catch(() => undefined);
             }
 
-            // Only notify reporter privately; NEVER notify reported target on dismissal
-            if (report.reporterId && /^[a-zA-Z0-9_\-]+$/.test(report.reporterId)) {
-              const reporterNotifPayload: Record<string, unknown> = {
-                recipientUid: report.reporterId,
-                type: 'report_resolved',
-                title: 'ℹ️ 案件審核結案通知',
-                message: `您針對「${report.taskTitle || '校園互助'}」提交的案件經管理員檢視後未構成明確違規，系統已恢復雙方對話並開放「無責取消訂單」選項（雙方皆不扣分）。`.slice(
-                  0,
-                  1000
-                ),
-                read: false,
-                createdAt: serverTimestamp(),
-              };
-              if (report.orderId && /^[a-zA-Z0-9_\-]+$/.test(report.orderId)) {
-                reporterNotifPayload.orderId = report.orderId;
+            if (decision === 'malicious_report') {
+              // Retaliatory deduction (-10) & maliciousReportCount (+1, >= 2 => 7-day suspension) on reporter; NEVER leak to target
+              if (report.reporterId && /^[a-zA-Z0-9_\-]+$/.test(report.reporterId)) {
+                const reporterUserRef = doc(db, 'users', report.reporterId);
+                const reporterSnap = await getDoc(reporterUserRef).catch(() => null);
+                let nextMaliciousCount = 1;
+                let suspendedUntilMs: number | undefined;
+
+                if (reporterSnap && reporterSnap.exists()) {
+                  const repData = reporterSnap.data();
+                  const curScore =
+                    typeof repData.trustScore === 'number' ? repData.trustScore : 90;
+                  const nextScore = Math.max(0, curScore - 10);
+                  const curMalicious =
+                    typeof repData.maliciousReportCount === 'number'
+                      ? repData.maliciousReportCount
+                      : 0;
+                  nextMaliciousCount = curMalicious + 1;
+                  const userPatch: Record<string, unknown> = {
+                    trustScore: nextScore,
+                    maliciousReportCount: nextMaliciousCount,
+                    updatedAt: serverTimestamp(),
+                  };
+                  if (nextMaliciousCount >= 2) {
+                    suspendedUntilMs = Date.now() + 7 * 24 * 60 * 60 * 1000;
+                    userPatch.reportSuspendedUntil = suspendedUntilMs;
+                  }
+                  await updateDoc(reporterUserRef, userPatch).catch(() => undefined);
+
+                  const pubRef = doc(db, 'public_profiles', report.reporterId);
+                  const pubSnap = await getDoc(pubRef).catch(() => null);
+                  if (pubSnap && pubSnap.exists()) {
+                    await updateDoc(pubRef, {
+                      trustScore: nextScore,
+                      updatedAt: serverTimestamp(),
+                    }).catch(() => undefined);
+                  }
+                }
+
+                const reporterWarnPayload: Record<string, unknown> = {
+                  recipientUid: report.reporterId,
+                  type: 'malicious_report_warning',
+                  title: '⚠️ 惡意舉報裁決與懲戒通知',
+                  message: `您針對「${report.taskTitle || '校園互助'}」提交的舉報經管理員審核後判定為惡意／不實舉報，系統已恢復該訂單對話並扣除您 10 分信任指數。${
+                    nextMaliciousCount >= 2
+                      ? '\n因累計達 2 次以上惡意舉報，您的檢舉功能已暫停使用 7 天。'
+                      : ''
+                  }${adminNote ? `\n管理員備註：${adminNote}` : ''}`.slice(0, 1000),
+                  read: false,
+                  createdAt: serverTimestamp(),
+                };
+                if (report.orderId && /^[a-zA-Z0-9_\-]+$/.test(report.orderId)) {
+                  reporterWarnPayload.orderId = report.orderId;
+                }
+                if (report.taskId && /^[a-zA-Z0-9_\-]+$/.test(report.taskId)) {
+                  reporterWarnPayload.taskId = report.taskId;
+                }
+                if (/^[a-zA-Z0-9_\-]+$/.test(report.id)) {
+                  reporterWarnPayload.reportId = report.id;
+                }
+                await addDoc(collection(db, 'notifications'), reporterWarnPayload).catch(
+                  () => undefined
+                );
               }
-              if (report.taskId && /^[a-zA-Z0-9_\-]+$/.test(report.taskId)) {
-                reporterNotifPayload.taskId = report.taskId;
+            } else {
+              // Standard dismissal: Only notify reporter privately; NEVER notify reported target on dismissal
+              if (report.reporterId && /^[a-zA-Z0-9_\-]+$/.test(report.reporterId)) {
+                const reporterNotifPayload: Record<string, unknown> = {
+                  recipientUid: report.reporterId,
+                  type: 'report_resolved',
+                  title: 'ℹ️ 案件審核結案通知',
+                  message: `您針對「${report.taskTitle || '校園互助'}」提交的案件經管理員檢視後未構成明確違規，系統已恢復雙方對話並開放「無責取消訂單」選項（雙方皆不扣分）。`.slice(
+                    0,
+                    1000
+                  ),
+                  read: false,
+                  createdAt: serverTimestamp(),
+                };
+                if (report.orderId && /^[a-zA-Z0-9_\-]+$/.test(report.orderId)) {
+                  reporterNotifPayload.orderId = report.orderId;
+                }
+                if (report.taskId && /^[a-zA-Z0-9_\-]+$/.test(report.taskId)) {
+                  reporterNotifPayload.taskId = report.taskId;
+                }
+                if (/^[a-zA-Z0-9_\-]+$/.test(report.id)) {
+                  reporterNotifPayload.reportId = report.id;
+                }
+                await addDoc(collection(db, 'notifications'), reporterNotifPayload).catch(
+                  () => undefined
+                );
               }
-              if (/^[a-zA-Z0-9_\-]+$/.test(report.id)) {
-                reporterNotifPayload.reportId = report.id;
-              }
-              await addDoc(collection(db, 'notifications'), reporterNotifPayload).catch(
-                () => undefined
-              );
             }
           }
         }
@@ -2773,10 +2970,15 @@ export default function App() {
           }
         } else {
           if (localOrd) {
+            const dismissedField =
+              report.reporterId === localOrd.creatorUid
+                ? { creatorReportDismissed: true }
+                : { accepterReportDismissed: true };
             handleLocalUpdateOrder(localOrd.id, {
               status: 'in_progress',
               canNoFaultCancel: true,
               safetyCheckResumed: true,
+              ...dismissedField,
               taskExpireAt:
                 localOrd.taskExpireAt && pausedMs > 0
                   ? localOrd.taskExpireAt + pausedMs
@@ -2808,7 +3010,40 @@ export default function App() {
             }));
           }
 
-          if (report.reporterId) {
+          if (decision === 'malicious_report') {
+            const nextMaliciousCount = (currentUser.maliciousReportCount ?? 0) + 1;
+            const suspendedUntil =
+              nextMaliciousCount >= 2 ? Date.now() + 7 * 24 * 60 * 60 * 1000 : undefined;
+            if (report.reporterId === currentUser.id) {
+              setCurrentUser((prev) => ({
+                ...prev,
+                maliciousReportCount: nextMaliciousCount,
+                reportSuspendedUntil: suspendedUntil ?? prev.reportSuspendedUntil,
+                trustScore: Math.max(0, prev.trustScore - 10),
+              }));
+            }
+            if (report.reporterId) {
+              setLocalNotifications((prev) => [
+                {
+                  id: `notif_${Date.now()}_malicious`,
+                  recipientUid: report.reporterId,
+                  type: 'malicious_report_warning',
+                  title: '⚠️ 惡意舉報裁決與懲戒通知',
+                  message: `您針對「${report.taskTitle || '校園互助'}」提交的舉報經審核判定為惡意舉報，對話已恢復並扣除您 10 分信任指數。${
+                    nextMaliciousCount >= 2
+                      ? '\n因累計達 2 次以上惡意舉報，您的檢舉功能已暫停使用 7 天。'
+                      : ''
+                  }`,
+                  orderId: report.orderId,
+                  taskId: report.taskId,
+                  reportId: report.id,
+                  read: false,
+                  createdAtMs: Date.now(),
+                },
+                ...prev,
+              ]);
+            }
+          } else if (report.reporterId) {
             setLocalNotifications((prev) => [
               {
                 id: `notif_${Date.now()}_reporter`,
@@ -2847,9 +3082,13 @@ export default function App() {
         ? lang === 'zh'
           ? '✅ 已確認違規：扣除 10 分信任指數、終止訂單並發送裁決通知。'
           : '✅ Violation confirmed: -10 trust pts, order terminated & notices sent.'
-        : lang === 'zh'
-          ? '✅ 已駁回檢舉：對話已恢復並開放雙方「無責取消訂單」。'
-          : '✅ Report dismissed: chat resumed with no-fault cancel enabled.'
+        : decision === 'malicious_report'
+          ? lang === 'zh'
+            ? '⚠️ 已判定為惡意舉報：恢復對話、扣除舉報者 10 分並累計違規次數。'
+            : '⚠️ Flagged as malicious report: chat resumed & -10 trust pts applied to reporter.'
+          : lang === 'zh'
+            ? '✅ 已駁回檢舉：對話已恢復並開放雙方「無責取消訂單」。'
+            : '✅ Report dismissed: chat resumed with no-fault cancel enabled.'
     );
   };
 
@@ -3329,7 +3568,7 @@ export default function App() {
             };
             setCurrentUser(nextUser);
             setIsOnboarded(true);
-            setShowPwaGuide(true);
+            setShowFeatureTour(true);
             void syncUserToFirestore(nextUser);
             showToast(
               lang === 'zh'
@@ -3342,7 +3581,7 @@ export default function App() {
               ? () => {
                   setCurrentUser(DEMO_USERS[0]);
                   setIsOnboarded(true);
-                  setShowPwaGuide(true);
+                  setShowFeatureTour(true);
                   showToast(
                     lang === 'zh'
                       ? '⚡ 已以測試帳號（政大巧芸）快速登入'
@@ -3397,6 +3636,7 @@ export default function App() {
             ratingStatsByUid={ratingStatsByUid}
             nowMs={nowTick}
             underReviewTaskIds={underReviewTaskIds}
+            myActiveOrderTaskIds={myActiveOrderTaskIds}
             onSelectPost={(post) => setSelectedDetailPostId(post.id)}
             onOpenCreatePost={() => {
               setEditingPost(null);
@@ -3417,6 +3657,7 @@ export default function App() {
             ratingStatsByUid={ratingStatsByUid}
             nowMs={nowTick}
             underReviewTaskIds={underReviewTaskIds}
+            myActiveOrderTaskIds={myActiveOrderTaskIds}
             onSelectPost={(post) => setSelectedDetailPostId(post.id)}
             onOpenCreatePost={() => {
               setEditingPost(null);
@@ -3529,7 +3770,7 @@ export default function App() {
             setActiveChatOrderId(order.id);
           }}
           onReportPost={(post) => {
-            setActiveDisputeTarget({ post });
+            handleOpenDisputeTarget({ post });
           }}
           onEditPost={(post) => {
             setEditingPost(post);
@@ -3559,7 +3800,7 @@ export default function App() {
           onSubmitReview={handleSubmitReview}
           onOpenDispute={(ord) => {
             setActiveChatOrderId(null);
-            setActiveDisputeTarget({ order: ord });
+            handleOpenDisputeTarget({ order: ord });
           }}
           onShowToast={showToast}
           lang={lang}
@@ -3689,8 +3930,19 @@ export default function App() {
         lang={lang}
       />
 
-      {/* Post-Onboarding & Profile PWA Install Guide Modal */}
-      {showPwaGuide && (
+      {/* Stage 1: 3-Page Core Feature Onboarding Tour (Before PWA Guide) */}
+      {showFeatureTour && (
+        <FeatureOnboardingModal
+          lang={lang}
+          onComplete={() => {
+            setShowFeatureTour(false);
+            setShowPwaGuide(true);
+          }}
+        />
+      )}
+
+      {/* Stage 2: Post-Onboarding & Profile PWA Install Guide Modal */}
+      {!showFeatureTour && showPwaGuide && (
         <PwaInstallGuideModal
           lang={lang}
           onDismiss={() => setShowPwaGuide(false)}

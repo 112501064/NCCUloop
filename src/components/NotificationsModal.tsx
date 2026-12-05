@@ -83,6 +83,8 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           ) : (
             notifications.map((notif) => {
               const isViolation = notif.type === 'violation_confirmed';
+              const isMaliciousWarning = notif.type === 'malicious_report_warning';
+              const isAlert = isViolation || isMaliciousWarning;
               const isResolved = notif.type === 'report_resolved';
               return (
                 <div
@@ -96,14 +98,20 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                     !notif.read
                       ? isViolation
                         ? 'bg-rose-50/90 border-rose-300 shadow-2xs'
-                        : 'bg-white border-emerald-300 shadow-2xs'
+                        : isMaliciousWarning
+                          ? 'bg-amber-50/95 border-amber-300 shadow-2xs'
+                          : 'bg-white border-emerald-300 shadow-2xs'
                       : 'bg-white border-slate-200 opacity-85'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      {isViolation ? (
-                        <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+                      {isAlert ? (
+                        <ShieldAlert
+                          className={`w-4 h-4 shrink-0 ${
+                            isViolation ? 'text-rose-600' : 'text-amber-600'
+                          }`}
+                        />
                       ) : isResolved ? (
                         <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                       ) : (
@@ -111,7 +119,11 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                       )}
                       <span
                         className={`font-bold text-xs truncate ${
-                          isViolation ? 'text-rose-950' : 'text-slate-900'
+                          isViolation
+                            ? 'text-rose-950'
+                            : isMaliciousWarning
+                              ? 'text-amber-950'
+                              : 'text-slate-900'
                         }`}
                       >
                         {notif.title}
