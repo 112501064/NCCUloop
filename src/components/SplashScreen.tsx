@@ -5,7 +5,7 @@ interface SplashScreenProps {
   onComplete: () => void;
 }
 
-export const SPLASH_SESSION_KEY = 'loop_nccu_splash_played_v2';
+export const SPLASH_SESSION_KEY = 'loop_nccu_splash_played_v3';
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
   const [visible, setVisible] = useState<boolean>(true);
@@ -20,8 +20,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
       // ignore
     }
 
-    const fadeStartMs = prefersReducedMotion ? 400 : 1550;
-    const finishMs = prefersReducedMotion ? 650: 1850;
+    const fadeStartMs = prefersReducedMotion ? 400 : 1380;
+    const finishMs = prefersReducedMotion ? 600 : 1620;
 
     const fadeTimer = window.setTimeout(() => {
       setVisible(false);
@@ -41,46 +41,46 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
     <AnimatePresence>
       {visible && (
         <motion.div
-          key="loop-nccu-splash"
+          key="loop-nccu-splash-v3"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           className="fixed inset-0 z-[1500] ambient-mesh-bg flex flex-col items-center justify-center select-none pointer-events-auto"
           aria-label="LOOP NCCU"
         >
-          {/* Central Animated LOOP Cursive/Geometric Stroke Drawing + Glowing Orb */}
-          <div className="relative w-72 h-36 flex flex-col items-center justify-center">
+          {/* Central Geometric Precision LOOP + Liquid Glass Dual Rings & Orb */}
+          <div className="relative w-80 h-36 flex flex-col items-center justify-center">
             {/* Soft Ambient Center Glow */}
-            <div className="absolute w-24 h-24 rounded-full bg-sky-300/30 dark:bg-sky-500/20 blur-2xl" />
+            <div className="absolute w-28 h-28 rounded-full bg-sky-300/35 dark:bg-sky-500/20 blur-3xl" />
 
-            {/* SVG Path Writing LOOP */}
+            {/* SVG Geometric LOOP Path */}
             <svg
-              viewBox="0 0 280 90"
+              viewBox="0 0 300 100"
               fill="none"
-              className="w-64 h-20 overflow-visible relative z-10"
+              className="w-72 h-24 overflow-visible relative z-10"
               aria-hidden="true"
             >
               <defs>
-                <linearGradient id="loopPathGrad" x1="0" y1="0" x2="280" y2="0" gradientUnits="userSpaceOnUse">
+                <linearGradient id="loopGeomGrad" x1="0" y1="0" x2="300" y2="0" gradientUnits="userSpaceOnUse">
                   <stop offset="0%" stopColor="#38BDF8" />
-                  <stop offset="50%" stopColor="#818CF8" />
-                  <stop offset="100%" stopColor="#C084FC" />
+                  <stop offset="50%" stopColor="#6366F1" />
+                  <stop offset="100%" stopColor="#A855F7" />
                 </linearGradient>
               </defs>
-              {/* Background faint guide */}
+              {/* Background trace outline */}
               <path
-                d="M 22 70 C 12 70 8 50 18 35 C 28 20 48 20 54 45 C 60 70 42 75 32 60 M 82 20 L 82 70 C 82 75 92 75 98 70 L 115 50 M 138 20 L 138 70 M 138 45 L 158 45 M 180 20 L 180 70 M 180 20 L 202 20 M 180 45 L 198 45 M 180 70 L 202 70 M 224 20 L 224 70 M 224 20 L 248 20 M 224 45 L 244 45 M 224 70 L 248 70"
+                d="M 25 75 L 25 25 M 25 75 L 55 75 M 82 25 C 68 25 60 38 60 50 C 60 62 68 75 82 75 C 96 75 104 62 104 50 C 104 38 96 25 82 25 Z M 125 25 C 111 25 103 38 103 50 C 103 62 111 75 125 75 C 139 75 147 62 147 50 C 147 38 139 25 125 25 Z M 168 25 L 168 75 M 168 25 L 196 25 M 168 50 L 190 50 M 168 75 L 196 75"
                 stroke="currentColor"
-                strokeWidth="7"
+                strokeWidth="8"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="text-slate-300/30 dark:text-white/10"
+                className="text-slate-300/35 dark:text-white/12"
               />
-              {/* Animated drawing path */}
+              {/* Animated precision path */}
               <motion.path
-                d="M 22 70 C 12 70 8 50 18 35 C 28 20 48 20 54 45 C 60 70 42 75 32 60 M 82 20 L 82 70 C 82 75 92 75 98 70 L 115 50 M 138 20 L 138 70 M 138 45 L 158 45 M 180 20 L 180 70 M 180 20 L 202 20 M 180 45 L 198 45 M 180 70 L 202 70 M 224 20 L 224 70 M 224 20 L 248 20 M 224 45 L 244 45 M 224 70 L 248 70"
-                stroke="url(#loopPathGrad)"
-                strokeWidth="7.5"
+                d="M 25 75 L 25 25 M 25 75 L 55 75 M 82 25 C 68 25 60 38 60 50 C 60 62 68 75 82 75 C 96 75 104 62 104 50 C 104 38 96 25 82 25 Z M 125 25 C 111 25 103 38 103 50 C 103 62 111 75 125 75 C 139 75 147 62 147 50 C 147 38 139 25 125 25 Z M 168 25 L 168 75 M 168 25 L 196 25 M 168 50 L 190 50 M 168 75 L 196 75"
+                stroke="url(#loopGeomGrad)"
+                strokeWidth="8.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 initial={{ pathLength: 0, opacity: 0 }}
@@ -88,23 +88,23 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
                 transition={
                   prefersReducedMotion
                     ? { duration: 0.1 }
-                    : { duration: 1.15, ease: [0.22, 1, 0.36, 1] }
+                    : { duration: 0.95, ease: [0.22, 1, 0.36, 1] }
                 }
               />
             </svg>
 
             {/* NCCU Fade Up Wordmark */}
             <motion.div
-              initial={prefersReducedMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
+              initial={prefersReducedMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={
                 prefersReducedMotion
                   ? { duration: 0.1 }
-                  : { delay: 0.95, duration: 0.38, ease: [0.16, 1, 0.3, 1] }
+                  : { delay: 0.78, duration: 0.32, ease: [0.16, 1, 0.3, 1] }
               }
               className="mt-3 relative z-10"
             >
-              <span className="text-sm sm:text-base font-bold tracking-[0.35em] uppercase text-slate-800 dark:text-slate-100">
+              <span className="text-xs sm:text-sm font-bold tracking-[0.35em] uppercase text-slate-800 dark:text-slate-100">
                 NCCU
               </span>
             </motion.div>
