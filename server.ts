@@ -714,6 +714,107 @@ ${textForGemini}`;
     }
   });
 
+  app.post('/api/tasks/moderate', async (req, res) => {
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) {
+      res.json({ flagged: false });
+      return;
+    }
+
+    const {
+      title,
+      category,
+      tutorThreshold,
+      description,
+      location,
+      sexRestriction,
+      userBiologicalSex,
+    } = req.body as {
+      title?: string;
+      category?: string;
+      tutorThreshold?: string;
+      description?: string;
+      location?: string;
+      sexRestriction?: string;
+      userBiologicalSex?: string;
+    };
+
+    const safeTitle = typeof title === 'string' ? title.trim().slice(0, 200) : '';
+    const safeDesc = typeof description === 'string' ? description.trim().slice(0, 1500) : '';
+    const safeCat = typeof category === 'string' ? category.trim().slice(0, 40) : '';
+    const safeTutor = typeof tutorThreshold === 'string' ? tutorThreshold.trim().slice(0, 120) : '';
+    const safeLoc = typeof location === 'string' ? location.trim().slice(0, 100) : '';
+    const safeSexRes = typeof sexRestriction === 'string' ? sexRestriction.trim().slice(0, 20) : 'none';
+    const safeUserSex = typeof userBiologicalSex === 'string' ? userBiologicalSex.trim().slice(0, 20) : '';
+
+    if (!safeTitle && !safeDesc) {
+      res.json({ flagged: false });
+      return;
+    }
+
+    try {
+      const ai = createGeminiClient(apiKey);
+      const prompt = `你是國立政治大學校園互助平台「LOOP NCCU 政大圈圈」的發布前安全審核系統。
+請嚴格檢查以下即將發布或修改的任務內容，判斷是否違反以下任一校園安全與平台規範：
+
+【四大違規紅線】
+1. 暴力、威脅恐嚇、危險物品，或違法／違規交易（例如：代考、代寫作業／論文、販售菸酒、電子煙、毒品、管制藥品、處方藥、違禁品等）。
+2. 色情、性騷擾、猥褻露骨內容，或帶有性暗示／騷擾性質的徵友／約會請求。
+3. 明顯詐騙、老鼠會／資金盤、大量垃圾廣告推銷，或針對特定個人的人身攻擊、肉搜、霸凌與誹謗。
+4. 違反政大宿舍或廁所生理性別隔離規範（例如：生理男性試圖徵求進入女宿「莊敬外舍／莊敬一～三舍／自強十舍」或女廁；生理女性試圖徵求進入男宿「自強一～九舍」或男廁；或試圖繞過宿區性別限制）。
+
+【注意事項】
+- 正常的校園互助（如急借衛生棉、徵共乘、剩食分享、課本二手買賣、正常家教徵求、失物招領、合法社團或運動揪團）請一律判定為 \`flagged: false\`，切勿過度誤殺。
+- 僅當內容明顯觸犯上述 4 項紅線時才判定為 \`flagged: true\`，並用簡短精準的一句話說明具體違規原因。
+
+【待審核任務資料】
+- 分類：${safeCat}
+- 家教／伴讀門檻：${safeTutor || '無'}
+- 地點：${safeLoc || '未指定'}
+- 貼文性別限制：${safeSexRes}（發布者登記生理性別：${safeUserSex || '未提供'}）
+- 標題：${safeTitle}
+- 內容說明：${safeDesc}
+
+請回傳 JSON：{ "flagged": boolean, "reasonZh": "簡短繁體中文原因（未違規留空字串）", "reasonEn": "Short English reason (empty string if not flagged)" }`;
+
+      const response = await generateWithTimeoutAndFallback(
+        ai,
+        {
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                flagged: { type: Type.BOOLEAN },
+                reasonZh: { type: Type.STRING },
+                reasonEn: { type: Type.STRING },
+              },
+              required: ['flagged', 'reasonZh', 'reasonEn'],
+            },
+          },
+        },
+        10000
+      );
+
+      const parsed = JSON.parse(response.text || '{}') as {
+        flagged?: boolean;
+        reasonZh?: string;
+        reasonEn?: string;
+      };
+
+      res.json({
+        flagged: Boolean(parsed.flagged),
+        reasonZh: typeof parsed.reasonZh === 'string' ? parsed.reasonZh.trim().slice(0, 160) : '',
+        reasonEn: typeof parsed.reasonEn === 'string' ? parsed.reasonEn.trim().slice(0, 160) : '',
+      });
+    } catch (error) {
+      // Fail-open on upstream outage or timeout so legitimate posts are not blocked
+      console.error('Task moderation API error (fail-open):', error);
+      res.json({ flagged: false });
+    }
+  });
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

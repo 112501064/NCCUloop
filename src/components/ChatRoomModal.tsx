@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   GLASS_MODAL_BACKDROP,
+  HIGH_CONTRAST_BUTTON,
   LIQUID_GLASS_CARD,
   SPRING_PHYSICS,
   TACTILE_SPRING,
@@ -234,8 +235,8 @@ const ChatMessageBubble: React.FC<{
         transition={TACTILE_SPRING}
         className={`px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed max-w-[82%] select-text space-y-1.5 ${
           isMe
-            ? 'bg-sky-500 text-white rounded-br-sm shadow-xs'
-            : 'bg-white/85 dark:bg-slate-800/85 backdrop-blur-md text-slate-800 dark:text-slate-100 border border-white/60 dark:border-white/10 shadow-2xs rounded-bl-sm'
+            ? 'bg-sky-500/95 text-white rounded-br-sm shadow-[0_6px_18px_rgba(14,165,233,0.22)]'
+            : 'bg-gradient-to-b from-white/85 via-white/65 to-white/45 dark:from-white/[0.14] dark:via-white/[0.08] dark:to-white/[0.04] backdrop-blur-xl text-slate-800 dark:text-slate-100 border border-t-white/90 border-l-white/85 border-b-white/35 border-r-white/35 dark:border-white/15 shadow-2xs rounded-bl-sm'
         }`}
       >
         {msg.imageUrl && (
@@ -1033,7 +1034,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     if (isPendingApproval) {
       if (isCreator) {
         return (
-          <div className="px-3.5 py-2.5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
             <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate">
               {lang === 'zh' ? '⏳ 待確認接單申請' : '⏳ Pending approval'}
             </span>
@@ -1042,7 +1043,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenPeerProfile(order)}
-                  className="min-h-[36px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-semibold cursor-pointer"
+                  className="min-h-[36px] px-2.5 rounded-full border border-white/70 dark:border-white/15 bg-white/60 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/85 dark:hover:bg-white/15 text-[11px] font-semibold cursor-pointer"
                 >
                   {lang === 'zh' ? '看檔案' : 'Profile'}
                 </button>
@@ -1052,7 +1053,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   type="button"
                   disabled={isDeclining}
                   onClick={() => void handleDeclineClick()}
-                  className="min-h-[36px] px-2.5 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                  className="min-h-[36px] px-2.5 rounded-full border border-rose-200/80 dark:border-rose-800/80 text-rose-600 dark:text-rose-300 hover:bg-rose-50/80 dark:hover:bg-rose-950/50 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                 >
                   {lang === 'zh' ? '婉拒' : 'Decline'}
                 </button>
@@ -1061,7 +1062,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 type="button"
                 disabled={isApproving || isDeclining}
                 onClick={() => void handleConfirmAcceptOrder()}
-                className="min-h-[36px] px-3 rounded-xl bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                className={`min-h-[36px] px-3.5 rounded-full disabled:opacity-50 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
               >
                 <UserPlus className="w-3.5 h-3.5" />
                 <span>
@@ -1101,7 +1102,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     // Stage 2: Active & Payment Pending (collapses automatically once settled!)
     if (order.status === 'in_progress' && !isFreeOrder && !isPaymentSettled) {
       return (
-        <div className="px-3.5 py-2.5 bg-white dark:bg-slate-900 border-t border-slate-200/90 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <span className="text-xs font-semibold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
               NT$ {order.taskPrice}
@@ -1118,7 +1119,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void onContinueTask(order)}
-                    className="min-h-[38px] px-2.5 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-[11px] font-bold cursor-pointer"
+                    className={`min-h-[38px] px-3 rounded-full text-[11px] font-bold cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
                   >
                     {lang === 'zh' ? '繼續任務' : 'Continue'}
                   </button>
@@ -1126,7 +1127,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowNoFaultCancelConfirm(true)}
-                  className="min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-semibold cursor-pointer"
+                  className="min-h-[38px] px-2.5 rounded-full border border-white/70 dark:border-white/15 bg-white/60 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-white/85 dark:hover:bg-white/15 text-[11px] font-semibold cursor-pointer"
                 >
                   {lang === 'zh' ? '無責取消' : 'Cancel'}
                 </button>
@@ -1147,11 +1148,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleTogglePaymentConfirm()}
-                className={`min-h-[38px] px-3.5 rounded-xl text-xs font-bold text-white cursor-pointer transition-colors ${
-                  isPayer
-                    ? 'bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600'
-                    : 'bg-sky-500 hover:bg-sky-600'
-                }`}
+                className={`min-h-[38px] px-4 rounded-full text-xs font-bold cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
               >
                 {isPayer
                   ? lang === 'zh'
@@ -1170,7 +1167,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     // Stage 3: Active & Payment Settled (or Free) -> Single Completion Button
     if (order.status === 'in_progress') {
       return (
-        <div className="px-3.5 py-2.5 bg-white dark:bg-slate-900 border-t border-slate-200/90 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
           <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
             {canUseNoFaultCancel
               ? lang === 'zh'
@@ -1196,7 +1193,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void onContinueTask(order)}
-                    className="min-h-[38px] px-2.5 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-[11px] font-bold cursor-pointer"
+                    className={`min-h-[38px] px-3 rounded-full text-[11px] font-bold cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
                   >
                     {lang === 'zh' ? '繼續任務' : 'Continue'}
                   </button>
@@ -1204,7 +1201,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowNoFaultCancelConfirm(true)}
-                  className="min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-semibold cursor-pointer"
+                  className="min-h-[38px] px-2.5 rounded-full border border-white/70 dark:border-white/15 bg-white/60 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/85 dark:hover:bg-white/15 text-[11px] font-semibold cursor-pointer"
                 >
                   {lang === 'zh' ? '🤝 無責取消' : '🤝 Cancel'}
                 </button>
@@ -1215,7 +1212,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleConfirmCompletion()}
-                className="min-h-[38px] px-3.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                className={`min-h-[38px] px-4 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{lang === 'zh' ? '確認完成任務' : 'Complete Order'}</span>
@@ -1338,10 +1335,10 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className="relative liquid-glass-specular bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl sm:rounded-3xl w-full max-w-lg h-full sm:h-[90vh] flex flex-col shadow-[0_8px_32px_rgba(15,23,42,0.12)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.45)] sm:border border-white/60 dark:border-white/15 overflow-hidden text-xs"
+        className={`relative sm:rounded-3xl w-full max-w-lg h-full sm:h-[90vh] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD}`}
       >
         {/* Minimalist Top Bar: Icon-only Back | Center Peer Nickname | Right ••• */}
-        <header className="min-h-14 pt-[max(env(safe-area-inset-top),8px)] sm:pt-0 sm:h-14 px-2 sm:px-3 pb-1.5 sm:pb-0 bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border-b border-white/60 dark:border-white/15 grid grid-cols-[1fr_auto_1fr] items-center shrink-0">
+        <header className="min-h-14 pt-[max(env(safe-area-inset-top),8px)] sm:pt-0 sm:h-14 px-2 sm:px-3 pb-1.5 sm:pb-0 bg-white/55 dark:bg-white/[0.06] backdrop-blur-xl border-b border-white/65 dark:border-white/15 grid grid-cols-[1fr_auto_1fr] items-center shrink-0">
           <div className="flex items-center justify-start">
             <button
               type="button"
@@ -1417,7 +1414,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         )}
 
         {/* Clean Message Thread Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-stone-50/70 dark:bg-slate-950/40">
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-white/20 dark:bg-slate-950/25">
           <div className="text-center pb-1">
             <span className="text-[10px] text-slate-400 dark:text-slate-500">
               {isReportedTarget
@@ -1517,7 +1514,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
         {/* Quick Phrases Strip */}
         {!isChatLocked && order.status !== 'completed' && (
-          <div className="px-3 py-2 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto shrink-0">
+          <div className="px-3 py-2 bg-white/45 dark:bg-white/[0.04] backdrop-blur-xl border-t border-white/50 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto shrink-0">
             <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0 font-medium">
               {t.quickPhrases}:
             </span>
@@ -1526,7 +1523,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 key={i}
                 type="button"
                 onClick={() => void sendTextMessage(phrase)}
-                className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-full text-[11px] whitespace-nowrap transition-colors cursor-pointer shrink-0"
+                className="px-2.5 py-1 bg-white/65 dark:bg-white/10 hover:bg-white/90 dark:hover:bg-white/20 border border-white/60 dark:border-white/15 text-slate-700 dark:text-slate-200 rounded-full text-[11px] whitespace-nowrap transition-colors cursor-pointer shrink-0"
               >
                 {phrase}
               </button>
@@ -1536,7 +1533,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
         {/* Message Input Bar + Real Image Upload (Hidden/Locked for BOTH Sides when Frozen/Locked) */}
         {isChatLocked ? (
-          <div className="px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)] bg-slate-100/90 dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+          <div className="px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)] bg-white/45 dark:bg-white/[0.04] backdrop-blur-xl border-t border-white/50 dark:border-white/10 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
             {isUnderReview
               ? lang === 'zh'
                 ? '🔒 案件審查鎖定中，已全面停止發送訊息、圖片上傳與功能操作'
@@ -1552,7 +1549,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         ) : (
           <form
             onSubmit={handleSendForm}
-            className="px-3 pt-2.5 pb-[max(env(safe-area-inset-bottom),10px)] bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-2 shrink-0"
+            className="px-3 pt-2.5 pb-[max(env(safe-area-inset-bottom),10px)] bg-white/55 dark:bg-white/[0.06] backdrop-blur-xl border-t border-white/60 dark:border-white/10 flex items-center gap-2 shrink-0"
           >
             <input
               ref={imageInputRef}
@@ -1565,7 +1562,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               type="button"
               disabled={isUploadingImage}
               onClick={() => imageInputRef.current?.click()}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 rounded-xl hover:bg-white/60 dark:hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
               title={lang === 'zh' ? '上傳圖片' : 'Upload image'}
               aria-label={lang === 'zh' ? '上傳圖片' : 'Upload image'}
             >
@@ -1581,13 +1578,13 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               placeholder={lang === 'zh' ? '輸入訊息...' : 'Message...'}
-              className="flex-1 min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
+              className="flex-1 min-h-[40px] bg-white/70 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 rounded-full px-4 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
             />
 
             <button
               type="submit"
               disabled={!inputText.trim() || isSending}
-              className="min-h-[40px] px-4 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white font-bold rounded-2xl transition-all cursor-pointer flex items-center gap-1 shrink-0"
+              className={`min-h-[40px] px-4 disabled:opacity-40 font-bold rounded-full transition-all cursor-pointer flex items-center gap-1 shrink-0 ${HIGH_CONTRAST_BUTTON}`}
             >
               <Send className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{lang === 'zh' ? '發送' : 'Send'}</span>
@@ -2199,11 +2196,11 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               </div>
             </div>
 
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 shrink-0">
+            <div className="p-4 bg-white/45 dark:bg-white/[0.04] backdrop-blur-xl border-t border-white/50 dark:border-white/10 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowTaskInfoModal(false)}
-                className="w-full py-2.5 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white rounded-xl font-bold cursor-pointer"
+                className={`w-full py-2.5 rounded-full font-bold cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
               >
                 {lang === 'zh' ? '關閉並返回聊天室' : 'Close & Return to Chat'}
               </button>

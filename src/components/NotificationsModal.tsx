@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
+import {
+  GLASS_MODAL_BACKDROP,
+  GLASS_SEGMENTED_BAR,
+  GLASS_SEGMENTED_PILL_ACTIVE,
+  HIGH_CONTRAST_BUTTON,
+  ICE_BLUE_GLASS_BADGE,
+  LIQUID_GLASS_CARD,
+  SPRING_PHYSICS,
+} from '../utils/glass';
 import {
   NotificationItem,
   NotificationCategoryTab,
@@ -192,7 +200,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
             <h3 className="text-sm font-bold flex items-center gap-2 truncate">
               <span>{lang === 'zh' ? '通知中心' : 'Notifications'}</span>
               {unreadCount > 0 && (
-                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-sky-500 text-white text-[10px] font-mono font-bold inline-flex items-center justify-center tabular-nums">
+                <span className={`font-mono ${ICE_BLUE_GLASS_BADGE}`}>
                   {unreadCount}
                 </span>
               )}
@@ -221,8 +229,8 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         </div>
 
         {/* 100%-Width 3-Tab Primary Bar + Secondary Sub-Category Bar */}
-        <div className="p-2.5 space-y-2 bg-slate-50/90 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-700 shrink-0">
-          <div className="w-full grid grid-cols-3 gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl">
+        <div className="p-2.5 space-y-2 bg-white/35 dark:bg-white/[0.04] backdrop-blur-xl border-b border-white/50 dark:border-white/10 shrink-0">
+          <div className={`w-full grid grid-cols-3 gap-1 p-1 rounded-xl ${GLASS_SEGMENTED_BAR}`}>
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -234,15 +242,15 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                     setSubFilter('all');
                     setExpandedId(null);
                   }}
-                  className={`min-h-[34px] px-2 rounded-lg text-[11px] font-bold whitespace-nowrap flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`min-h-[34px] px-2 rounded-lg text-[11px] whitespace-nowrap flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     active
-                      ? 'bg-white dark:bg-slate-700 text-sky-600 dark:text-sky-300 shadow-2xs'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                      ? GLASS_SEGMENTED_PILL_ACTIVE
+                      : 'font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   <span>{tab.label}</span>
                   {tab.hasUnread && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.65)] shrink-0" />
                   )}
                 </button>
               );
@@ -262,8 +270,8 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                   }}
                   className={`min-h-[30px] px-1.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all cursor-pointer border ${
                     active
-                      ? 'bg-sky-50/80 dark:bg-sky-500/20 border-sky-200/80 dark:border-sky-400/30 text-sky-700 dark:text-sky-300'
-                      : 'bg-white/70 dark:bg-slate-800/70 border-slate-200/70 dark:border-slate-700/70 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                      ? 'bg-sky-50/85 dark:bg-sky-500/20 border-sky-200/80 dark:border-sky-400/35 text-sky-700 dark:text-sky-300 shadow-2xs'
+                      : 'bg-white/45 dark:bg-white/[0.05] border-white/60 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
                   {lang === 'zh' ? sub.zh : sub.en}
@@ -274,7 +282,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         </div>
 
         {/* Compact Progressive-Disclosure List */}
-        <div className="flex-1 overflow-y-auto p-3.5 space-y-2 bg-slate-50/50 dark:bg-slate-900/50">
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-2 bg-white/15 dark:bg-slate-950/25">
           {activeList.length === 0 ? (
             <div className="py-12 text-center space-y-2 text-slate-400 dark:text-slate-500">
               <Bell className="w-7 h-7 mx-auto text-slate-300 dark:text-slate-600" />
@@ -327,14 +335,14 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
               return (
                 <div
                   key={notif.id}
-                  className={`rounded-xl border transition-all overflow-hidden ${
+                  className={`rounded-xl border transition-all overflow-hidden backdrop-blur-md ${
                     !notif.read
                       ? isViolation
-                        ? 'bg-rose-50/90 dark:bg-rose-950/50 border-rose-300 dark:border-rose-800 shadow-2xs'
+                        ? 'bg-rose-50/85 dark:bg-rose-950/45 border-rose-300/80 dark:border-rose-800 shadow-2xs'
                         : isMaliciousWarning
-                          ? 'bg-amber-50/95 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 shadow-2xs'
-                          : 'bg-white dark:bg-slate-800 border-sky-300 dark:border-sky-500/40 shadow-2xs'
-                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                          ? 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-300/80 dark:border-amber-800 shadow-2xs'
+                          : 'bg-white/80 dark:bg-white/[0.11] border-sky-300/80 dark:border-sky-400/40 shadow-2xs'
+                      : 'bg-white/55 dark:bg-white/[0.06] border-white/65 dark:border-white/10'
                   }`}
                 >
                   <button
@@ -408,11 +416,11 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           )}
         </div>
 
-        <div className="p-3.5 bg-white/60 dark:bg-slate-900/60 border-t border-white/50 dark:border-white/10 shrink-0">
+        <div className="p-3.5 bg-white/45 dark:bg-white/[0.04] backdrop-blur-xl border-t border-white/50 dark:border-white/10 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white rounded-xl font-bold cursor-pointer"
+            className={`w-full py-2.5 rounded-xl font-bold cursor-pointer transition-colors ${HIGH_CONTRAST_BUTTON}`}
           >
             {lang === 'zh' ? '關閉' : 'Close'}
           </button>

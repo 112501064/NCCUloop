@@ -1,6 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
+import {
+  GLASS_MODAL_BACKDROP,
+  GLASS_SEGMENTED_BAR,
+  GLASS_SEGMENTED_PILL_ACTIVE,
+  HIGH_CONTRAST_BUTTON,
+  LIQUID_GLASS_CARD,
+  SPRING_PHYSICS,
+} from '../utils/glass';
 import {
   UserProfile,
   Language,
@@ -24,6 +31,8 @@ import {
   useAutoTranslateArray,
 } from '../hooks/useAutoTranslate';
 import { CleanTaskCard } from './CleanTaskCard';
+import { DevicePermissionsCard } from './DevicePermissionsCard';
+import { Coordinates } from '../utils/lbs';
 import {
   ShieldCheck,
   GraduationCap,
@@ -94,6 +103,13 @@ interface ProfileViewProps {
   onEditPost?: (post: PostItem) => void;
   onDeletePost?: (post: PostItem) => void;
   onAdjustRemainingQuota?: (postId: string, nextRemaining: number) => Promise<void> | void;
+  onUpdateLocation?: (
+    coords: Coordinates,
+    areaLabel: string,
+    zone: CampusZone,
+    silent?: boolean
+  ) => void;
+  onToggleAutoCalendarSync?: (enabled: boolean) => void;
   onShowToast?: (msg: string) => void;
   onOpenTranscriptVerify: () => void;
   onLogout: () => void;
@@ -106,7 +122,6 @@ type MyTasksTopTab = 'posted' | 'accepted' | 'completed';
 type PostedSubTab = 'lobby' | 'closed' | 'expired';
 type AcceptedSubTab = 'pending' | 'in_progress';
 type CompletedSubTab = 'claimed' | 'posted';
-type PermissionStatusState = 'granted' | 'denied' | 'prompt' | 'unsupported';
 
 const PROGRAM_SUGGESTIONS = ['金融科技學程', '創意實驗室', '人工智慧微學程', '大數據分析學程'];
 
@@ -221,10 +236,10 @@ const CleanOrderCard: React.FC<{
     <button
       type="button"
       onClick={() => onSelect?.(order)}
-      className={`w-full text-left rounded-2xl p-4 sm:p-5 border transition-all cursor-pointer active:scale-[0.99] shadow-2xs ${
+      className={`relative overflow-hidden w-full text-left rounded-2xl p-4 sm:p-5 transition-all cursor-pointer active:scale-[0.99] ${
         isEmergency
-          ? 'bg-rose-50/45 dark:bg-rose-950/25 border-rose-200/80 dark:border-rose-900/60 hover:border-rose-300 dark:hover:border-rose-700'
-          : 'bg-white dark:bg-slate-800 border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+          ? 'bg-rose-50/55 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/60 hover:border-rose-300 dark:hover:border-rose-700 backdrop-blur-xl shadow-2xs'
+          : LIQUID_GLASS_CARD
       }`}
     >
       <div className="flex items-start justify-between gap-3">
@@ -282,6 +297,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onRemoveFollowedTag,
   onSelectPost,
   onAdjustRemainingQuota,
+  onUpdateLocation,
+  onToggleAutoCalendarSync,
   onShowToast,
   onOpenTranscriptVerify,
   onLogout,
@@ -298,10 +315,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [showTrustScoreModal, setShowTrustScoreModal] = useState<boolean>(false);
   const [showReviewsModal, setShowReviewsModal] = useState<boolean>(false);
   const [showPermissionsModal, setShowPermissionsModal] = useState<boolean>(false);
-  const [geoPermStatus, setGeoPermStatus] = useState<PermissionStatusState>('prompt');
-  const [notifPermStatus, setNotifPermStatus] = useState<PermissionStatusState>('prompt');
-  const [isRequestingGeo, setIsRequestingGeo] = useState<boolean>(false);
-  const [isRequestingNotif, setIsRequestingNotif] = useState<boolean>(false);
 
   // Edit Profile form states
   const [editNickname, setEditNickname] = useState<string>(currentUser.nickname || currentUser.name);
@@ -355,142 +368,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }, 0);
   }, [orders, currentUser.id]);
 
-  // #7: Inspect live browser Geolocation & Notification permission states when modal opens
-  useEffect(() => {
-    if (!showPermissionsModal) return;
-
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      const p = Notification.permission;
-      setNotifPermStatus(p === 'granted' ? 'granted' : p === 'denied' ? 'denied' : 'prompt');
+  const handleToggleCalendarSync = (enabled: boolean) => {
+    if (onToggleAutoCalendarSync) {
+      onToggleAutoCalendarSync(enabled);
     } else {
-      setNotifPermStatus('unsupported');
-    }
-
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoPermStatus('unsupported');
-      return;
-    }
-
-    let permStatusObj: PermissionStatus | null = null;
-    let active = true;
-
-    const queryGeoPerm = async () => {
-      try {
-        if (navigator.permissions?.query) {
-          permStatusObj = await navigator.permissions.query({
-            name: 'geolocation' as PermissionName,
-          });
-          if (!active) return;
-          setGeoPermStatus(
-            permStatusObj.state === 'granted'
-              ? 'granted'
-              : permStatusObj.state === 'denied'
-                ? 'denied'
-                : 'prompt'
-          );
-          permStatusObj.onchange = () => {
-            if (!active || !permStatusObj) return;
-            setGeoPermStatus(
-              permStatusObj.state === 'granted'
-                ? 'granted'
-                : permStatusObj.state === 'denied'
-                  ? 'denied'
-                  : 'prompt'
-            );
-          };
-        } else {
-          setGeoPermStatus('prompt');
-        }
-      } catch {
-        if (active) setGeoPermStatus('prompt');
-      }
-    };
-
-    void queryGeoPerm();
-
-    return () => {
-      active = false;
-      if (permStatusObj) {
-        permStatusObj.onchange = null;
-      }
-    };
-  }, [showPermissionsModal]);
-
-  const handleRequestGeoPermission = () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoPermStatus('unsupported');
-      onShowToast?.(
-        lang === 'zh'
-          ? '目前瀏覽器不支援手機定位功能。'
-          : 'Geolocation is not supported in this browser.'
-      );
-      return;
-    }
-    setIsRequestingGeo(true);
-    navigator.geolocation.getCurrentPosition(
-      () => {
-        setGeoPermStatus('granted');
-        setIsRequestingGeo(false);
-        onShowToast?.(
-          lang === 'zh' ? '📍 已取得手機定位權限！' : '📍 Location permission granted!'
-        );
-      },
-      (err) => {
-        if (err.code === 1) {
-          setGeoPermStatus('denied');
-          onShowToast?.(
-            lang === 'zh'
-              ? '定位權限已被封鎖，請至系統／瀏覽器設定中手動開啟。'
-              : 'Location permission blocked. Please enable it in browser settings.'
-          );
-        } else {
-          onShowToast?.(
-            lang === 'zh'
-              ? '暫時無法取得 GPS 訊號，請確認定位服務已開啟。'
-              : 'Unable to fetch GPS signal right now.'
-          );
-        }
-        setIsRequestingGeo(false);
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
-  };
-
-  const handleRequestNotifPermission = async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      setNotifPermStatus('unsupported');
-      onShowToast?.(
-        lang === 'zh'
-          ? 'iPhone Safari 需先「加到主畫面」後才能開啟推播通知。'
-          : 'On iPhone Safari, add to Home Screen first to enable notifications.'
-      );
-      return;
-    }
-    setIsRequestingNotif(true);
-    try {
-      const result = await Notification.requestPermission();
-      const mapped: PermissionStatusState =
-        result === 'granted' ? 'granted' : result === 'denied' ? 'denied' : 'prompt';
-      setNotifPermStatus(mapped);
-      onShowToast?.(
-        mapped === 'granted'
-          ? lang === 'zh'
-            ? '🔔 已開啟手機通知權限！'
-            : '🔔 Notification permission granted!'
-          : mapped === 'denied'
-            ? lang === 'zh'
-              ? '通知權限已被封鎖，請至瀏覽器／系統設定手動開啟。'
-              : 'Notification permission blocked in settings.'
-            : lang === 'zh'
-              ? '尚未授權通知權限。'
-              : 'Notification permission not granted yet.'
-      );
-    } catch {
-      onShowToast?.(
-        lang === 'zh' ? '無法請求通知權限。' : 'Failed to request notification permission.'
-      );
-    } finally {
-      setIsRequestingNotif(false);
+      onUpdateProfile({ autoCalendarSync: enabled });
     }
   };
 
@@ -720,7 +602,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {renderSubViewHeader(lang === 'zh' ? '我的任務管理' : 'My Tasks')}
 
         {/* Level 1: 100%-Width 3-Tab Segmented Bar */}
-        <div className="w-full grid grid-cols-3 gap-1 p-1 bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700 rounded-2xl">
+        <div className={`w-full grid grid-cols-3 gap-1 p-1 rounded-2xl ${GLASS_SEGMENTED_BAR}`}>
           {(
             [
               { id: 'posted' as const, label: lang === 'zh' ? '我發佈的' : 'Posted' },
@@ -732,10 +614,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setMyTasksTopTab(tab.id)}
-              className={`min-h-[38px] px-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[38px] px-2 rounded-xl text-xs whitespace-nowrap transition-all cursor-pointer ${
                 myTasksTopTab === tab.id
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-2xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  ? GLASS_SEGMENTED_PILL_ACTIVE
+                  : 'font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
               {tab.label}
@@ -821,7 +703,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {myTasksTopTab === 'posted' && (
           <div className="space-y-3">
             {displayedPosted.length === 0 ? (
-              <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-10 text-center text-slate-400 text-xs">
+              <div className={`relative overflow-hidden rounded-2xl p-10 text-center text-slate-400 text-xs ${LIQUID_GLASS_CARD}`}>
                 {lang === 'zh' ? '此分類目前沒有任務' : 'No tasks in this category.'}
               </div>
             ) : (
@@ -893,7 +775,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {myTasksTopTab === 'accepted' && (
           <div className="space-y-3">
             {displayedAccepted.length === 0 ? (
-              <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-10 text-center text-slate-400 text-xs">
+              <div className={`relative overflow-hidden rounded-2xl p-10 text-center text-slate-400 text-xs ${LIQUID_GLASS_CARD}`}>
                 {lang === 'zh' ? '此分類目前沒有接單紀錄' : 'No claimed orders in this category.'}
               </div>
             ) : (
@@ -913,7 +795,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {myTasksTopTab === 'completed' && (
           <div className="space-y-3">
             {displayedCompleted.length === 0 ? (
-              <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-10 text-center text-slate-400 text-xs">
+              <div className={`relative overflow-hidden rounded-2xl p-10 text-center text-slate-400 text-xs ${LIQUID_GLASS_CARD}`}>
                 {lang === 'zh' ? '尚無已完成的歷史紀錄' : 'No completed history yet.'}
               </div>
             ) : (
@@ -945,7 +827,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         <form
           onSubmit={handleSaveProfile}
-          className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs"
+          className={`relative overflow-hidden rounded-2xl p-4 sm:p-5 space-y-4 ${LIQUID_GLASS_CARD}`}
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -1426,7 +1308,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
             <button
               type="submit"
-              className="min-h-[40px] px-4 bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-bold flex items-center gap-1 cursor-pointer shadow-2xs"
+              className={`min-h-[40px] px-5 rounded-full font-bold flex items-center gap-1 cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
             >
               <Check className="w-3.5 h-3.5" />
               <span>{lang === 'zh' ? '儲存個人資料' : 'Save Profile'}</span>
@@ -1435,7 +1317,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </form>
 
         {/* Tutoring & Skills */}
-        <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-4 shadow-2xs space-y-3">
+        <div className={`relative overflow-hidden rounded-2xl p-4 space-y-3 ${LIQUID_GLASS_CARD}`}>
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50 flex items-center gap-1.5">
@@ -1507,7 +1389,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {/* Followed Tags */}
-        <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-4 shadow-2xs space-y-3">
+        <div className={`relative overflow-hidden rounded-2xl p-4 space-y-3 ${LIQUID_GLASS_CARD}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-slate-900 dark:text-slate-50">
               <Bell className="w-4 h-4 text-sky-600 dark:text-sky-400" />
@@ -1637,14 +1519,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="space-y-4 pb-24 text-xs">
         {renderSubViewHeader(lang === 'zh' ? '系統與顯示設定' : 'System & Settings')}
 
-        <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden shadow-2xs">
+        <div className={`relative rounded-2xl divide-y divide-slate-200/50 dark:divide-white/10 overflow-hidden ${LIQUID_GLASS_CARD}`}>
           {/* Theme Mode Selector */}
           {onChangeThemePreference && (
             <div className="p-4 space-y-2.5">
               <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50">
                 {lang === 'zh' ? '外觀顯示模式' : 'Appearance'}
               </h3>
-              <div className="w-full grid grid-cols-3 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 gap-1">
+              <div className={`w-full grid grid-cols-3 p-1 rounded-xl gap-1 ${GLASS_SEGMENTED_BAR}`}>
                 {(
                   [
                     { id: 'system' as const, zh: '跟隨系統', en: 'System', Icon: Monitor },
@@ -1658,10 +1540,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       key={id}
                       type="button"
                       onClick={() => onChangeThemePreference(id)}
-                      className={`py-2 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                      className={`py-2 px-2 rounded-lg text-[11px] whitespace-nowrap flex items-center justify-center gap-1 cursor-pointer transition-all ${
                         active
-                          ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-2xs'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                          ? GLASS_SEGMENTED_PILL_ACTIVE
+                          : 'font-bold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -1682,16 +1564,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {lang === 'zh' ? '介面語言與自動翻譯' : 'Language & Translation'}
                 </h3>
               </div>
-              <div className="w-full grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 gap-1">
+              <div className={`w-full grid grid-cols-2 p-1 rounded-xl gap-1 ${GLASS_SEGMENTED_BAR}`}>
                 <button
                   type="button"
                   onClick={() => {
                     if (lang !== 'zh') onToggleLang();
                   }}
-                  className={`py-2 px-3 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`py-2 px-3 rounded-lg text-[11px] whitespace-nowrap cursor-pointer transition-all ${
                     lang === 'zh'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-2xs'
-                      : 'text-slate-500 dark:text-slate-400'
+                      ? GLASS_SEGMENTED_PILL_ACTIVE
+                      : 'font-bold text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   繁體中文
@@ -1701,10 +1583,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   onClick={() => {
                     if (lang !== 'en') onToggleLang();
                   }}
-                  className={`py-2 px-3 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`py-2 px-3 rounded-lg text-[11px] whitespace-nowrap cursor-pointer transition-all ${
                     lang === 'en'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-2xs'
-                      : 'text-slate-500 dark:text-slate-400'
+                      ? GLASS_SEGMENTED_PILL_ACTIVE
+                      : 'font-bold text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   English
@@ -1809,7 +1691,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </span>
         </button>
 
-        {/* #7: Device Permissions Liquid Glass Modal */}
+        {/* Device Permissions 3-Toggle Liquid Glass Modal */}
         {showPermissionsModal && (
           <div
             className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}
@@ -1820,173 +1702,49 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
               onClick={(e) => e.stopPropagation()}
-              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col ${LIQUID_GLASS_CARD}`}
+              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col p-4 space-y-4 ${LIQUID_GLASS_CARD}`}
             >
-              <div className="px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 border-b border-slate-200/70 dark:border-slate-700/80 flex items-center justify-between">
+              <div className="flex items-center justify-between pt-[max(env(safe-area-inset-top),4px)] sm:pt-0">
                 <div className="flex items-center gap-2">
                   <Shield className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
-                    {lang === 'zh' ? '🔐 裝置權限設定' : '🔐 Device Permissions'}
+                    {lang === 'zh' ? '裝置與系統權限' : 'Device & System Permissions'}
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowPermissionsModal(false)}
                   aria-label={lang === 'zh' ? '關閉' : 'Close'}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto">
-                {/* Step 1: iPhone Safari PWA Prerequisite */}
-                <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-700/60 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                      {lang === 'zh'
-                        ? '⚠️ iPhone 重要前提（步驟 1）'
-                        : '⚠️ iPhone Prerequisite (Step 1)'}
-                    </span>
-                    {!isInstalled && onOpenPwaGuide && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowPermissionsModal(false);
-                          onOpenPwaGuide();
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-600 text-white font-bold text-[10px] whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        {lang === 'zh' ? '圖文安裝教學' : 'Install Guide'}
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-amber-900/90 dark:text-amber-100/90 leading-relaxed">
-                    {lang === 'zh'
-                      ? '若您使用 iPhone Safari，請務必先點擊下方「分享 ⬆️」→「加入主畫面」，並從「桌面圖示」開啟 App 後才能請求通知權限。'
-                      : 'On iPhone Safari, tap Share ⬆️ -> "Add to Home Screen" first, then open the App from your Home Screen icon to enable push notifications.'}
-                  </p>
-                </div>
+              <DevicePermissionsCard
+                currentUser={currentUser}
+                onUpdateLocation={onUpdateLocation}
+                onToggleAutoCalendarSync={handleToggleCalendarSync}
+                onOpenPwaGuide={
+                  onOpenPwaGuide
+                    ? () => {
+                        setShowPermissionsModal(false);
+                        onOpenPwaGuide();
+                      }
+                    : undefined
+                }
+                onShowToast={onShowToast}
+                lang={lang}
+                compact
+              />
 
-                {/* Step 2: One-Tap Permission Requests */}
-                <div className="space-y-3">
-                  <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                    {lang === 'zh' ? '步驟 2（一鍵授權）' : 'Step 2 (One-Tap Authorization)'}
-                  </div>
-
-                  {(['geo', 'notif'] as const).map((itemKey) => {
-                    const isGeo = itemKey === 'geo';
-                    const status = isGeo ? geoPermStatus : notifPermStatus;
-                    const statusLabel =
-                      status === 'granted'
-                        ? lang === 'zh'
-                          ? '已開啟'
-                          : 'Enabled'
-                        : status === 'denied'
-                          ? lang === 'zh'
-                            ? '已被系統封鎖，請至手機設定開啟'
-                            : 'Blocked — open Device Settings'
-                          : status === 'unsupported'
-                            ? lang === 'zh'
-                              ? '尚未開啟（請先加入主畫面）'
-                              : 'Not Enabled (Add to Home Screen)'
-                            : lang === 'zh'
-                              ? '尚未開啟'
-                              : 'Not Enabled';
-
-                    const badgeClass =
-                      status === 'granted'
-                        ? 'bg-sky-50/80 dark:bg-sky-500/20 border-sky-200/70 dark:border-sky-400/30 text-sky-700 dark:text-sky-300'
-                        : status === 'denied'
-                          ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
-                          : 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300';
-
-                    return (
-                      <div
-                        key={itemKey}
-                        className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/65 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="space-y-0.5 min-w-0">
-                            <div className="font-bold text-slate-900 dark:text-slate-50 flex items-center gap-1.5">
-                              {isGeo ? (
-                                <MapPin className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                              ) : (
-                                <Bell className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                              )}
-                              <span>
-                                {isGeo
-                                  ? lang === 'zh'
-                                    ? '手機定位服務 (GPS)'
-                                    : 'Device Location (GPS)'
-                                  : lang === 'zh'
-                                    ? '手機推播通知'
-                                    : 'Push Notifications'}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                              {isGeo
-                                ? lang === 'zh'
-                                  ? '用於「地點分頁」距離排序與校園地圖定位。'
-                                  : 'Used for nearby task distance sorting & campus map.'
-                                : lang === 'zh'
-                                  ? '即時接收私訊、新接單申請、追蹤標籤與任務倒數通知。'
-                                  : 'Receive live DM, application, tag & reminder alerts.'}
-                            </p>
-                          </div>
-
-                          <span
-                            className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold shrink-0 max-w-[155px] text-right leading-tight ${badgeClass}`}
-                          >
-                            {statusLabel}
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={isGeo ? isRequestingGeo : isRequestingNotif}
-                          onClick={() => {
-                            if (isGeo) {
-                              handleRequestGeoPermission();
-                            } else {
-                              void handleRequestNotifPermission();
-                            }
-                          }}
-                          className="w-full py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 disabled:opacity-50 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                        >
-                          <span>
-                            {isGeo
-                              ? isRequestingGeo
-                                ? lang === 'zh'
-                                  ? '請求定位授權中...'
-                                  : 'Requesting...'
-                                : lang === 'zh'
-                                  ? '📍 請求手機定位權限'
-                                  : '📍 Request Location Permission'
-                              : isRequestingNotif
-                                ? lang === 'zh'
-                                  ? '請求通知授權中...'
-                                  : 'Requesting...'
-                                : lang === 'zh'
-                                  ? '🔔 請求手機通知權限'
-                                  : '🔔 Request Notification Permission'}
-                          </span>
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="px-5 pb-4">
-                <button
-                  type="button"
-                  onClick={() => setShowPermissionsModal(false)}
-                  className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold cursor-pointer"
-                >
-                  {lang === 'zh' ? '關閉' : 'Close'}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowPermissionsModal(false)}
+                className={`w-full py-2.5 rounded-full font-bold cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
+              >
+                {lang === 'zh' ? '完成' : 'Done'}
+              </button>
             </motion.div>
           </div>
         )}
@@ -1997,27 +1755,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // MAIN VIEW: NAMECARD (+ EARNED INCOME #27) + CLEAN MENU LIST
   return (
     <div className="space-y-4 pb-24 text-xs">
-      {/* Unread System Notifications Alert Banner */}
+      {/* Unread System Notifications Alert Banner (Ice-Blue Frosted Glass) */}
       {unreadNotificationsCount > 0 && onOpenNotifications && (
         <button
           type="button"
           onClick={onOpenNotifications}
-          className="w-full min-h-[52px] bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-950 dark:text-rose-100 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+          className={`relative overflow-hidden w-full min-h-[52px] rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer border-sky-300/70 dark:border-sky-400/35 ${LIQUID_GLASS_CARD}`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <Bell className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-            <span className="font-semibold text-xs truncate">
+            <div className="w-7 h-7 rounded-full bg-sky-500/15 dark:bg-sky-400/20 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
+              <Bell className="w-4 h-4" />
+            </div>
+            <span className="font-semibold text-xs text-slate-900 dark:text-slate-50 truncate">
               {lang === 'zh'
                 ? `您有 ${unreadNotificationsCount} 則未讀系統通知`
                 : `${unreadNotificationsCount} unread system notification(s)`}
             </span>
           </div>
-          <ChevronRight className="w-4 h-4 text-rose-500 shrink-0" />
+          <ChevronRight className="w-4 h-4 text-sky-500 shrink-0" />
         </button>
       )}
 
       {/* Top: Minimalist Namecard */}
-      <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-5 shadow-2xs space-y-4">
+      <div className={`relative overflow-hidden rounded-2xl p-5 space-y-4 ${LIQUID_GLASS_CARD}`}>
         <div className="flex items-center gap-3.5 min-w-0">
           <img
             src={currentUser.avatar}
@@ -2116,8 +1876,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       </div>
 
+      {/* Direct 3-Toggle Device & System Permissions Card */}
+      <DevicePermissionsCard
+        currentUser={currentUser}
+        onUpdateLocation={onUpdateLocation}
+        onToggleAutoCalendarSync={handleToggleCalendarSync}
+        onOpenPwaGuide={onOpenPwaGuide}
+        onShowToast={onShowToast}
+        lang={lang}
+      />
+
       {/* Bottom: Clean Menu List */}
-      <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden shadow-2xs">
+      <div className={`relative rounded-2xl divide-y divide-slate-200/50 dark:divide-white/10 overflow-hidden ${LIQUID_GLASS_CARD}`}>
         <button
           type="button"
           onClick={() => setActiveSubView('my_tasks')}

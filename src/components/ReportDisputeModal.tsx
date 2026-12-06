@@ -21,7 +21,7 @@ interface ReportDisputeModalProps {
     description: string;
     evidenceUrl?: string;
     evidenceUrls?: string[];
-  }) => Promise<void> | void;
+  }) => Promise<boolean | void> | boolean | void;
   onShowToast?: (msg: string) => void;
   lang: Language;
 }
@@ -77,7 +77,9 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
   onShowToast,
   lang,
 }) => {
-  const [selectedCategories, setSelectedCategories] = useState<DisputeCategory[]>(['no_show']);
+  const [selectedCategories, setSelectedCategories] = useState<DisputeCategory[]>(() =>
+    order ? ['no_show'] : ['fraud']
+  );
   const [description, setDescription] = useState<string>('');
   const [evidencePreviews, setEvidencePreviews] = useState<{ file: File; url: string }[]>([]);
   const [uploadError, setUploadError] = useState<string>('');
@@ -190,8 +192,8 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         uploadedUrls.push(finalUrl);
       }
 
-      const primaryCategory = selectedCategories[0] || 'no_show';
-      await onSubmitReport({
+      const primaryCategory = selectedCategories[0] || (order ? 'no_show' : 'fraud');
+      const result = await onSubmitReport({
         order,
         post,
         category: primaryCategory,
@@ -203,11 +205,21 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         evidenceUrls: uploadedUrls,
       });
 
-      onShowToast?.(
-        lang === 'zh'
-          ? '✅ 舉報已送出，聊天室已即時安全鎖定，管理員將儘速審查。'
-          : '✅ Report submitted. Chat is locked securely for admin review.'
-      );
+      if (result === false) {
+        return;
+      }
+
+      if (onShowToast) {
+        onShowToast(
+          order
+            ? lang === 'zh'
+              ? '✅ 舉報已送出，聊天室已即時安全鎖定，管理員將儘速審查。'
+              : '✅ Report submitted. Chat is locked securely for admin review.'
+            : lang === 'zh'
+              ? '✅ 檢舉已送出，管理員將儘速審核該則任務內容。'
+              : '✅ Report submitted. Admins will review this task shortly.'
+        );
+      }
       onClose();
     } finally {
       setIsSubmitting(false);
@@ -246,9 +258,13 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/80 text-amber-950 dark:text-amber-200 flex items-start gap-2 shrink-0">
           <Lock className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
           <p className="text-[11px] leading-relaxed">
-            {lang === 'zh'
-              ? '送出後對話將立即暫時凍結並保密進入管理員審核；經確認違規將扣除 10 分並終止訂單，舉報者身分將永久匿名保護。'
-              : 'Chat pauses privately for admin review. Penalties apply only if confirmed; reporter identity is permanently protected.'}
+            {order
+              ? lang === 'zh'
+                ? '送出後對話將立即暫時凍結並保密進入管理員審核；經確認違規將扣除 10 分並終止訂單，舉報者身分將永久匿名保護。'
+                : 'Chat pauses privately for admin review. Penalties apply only if confirmed; reporter identity is permanently protected.'
+              : lang === 'zh'
+                ? '送出後將保密進入管理員審核；經確認違規將下架該任務並依規處理，舉報者身分將永久匿名保護。'
+                : 'Submitted privately for admin review. Violating tasks will be removed; reporter identity is permanently protected.'}
           </p>
         </div>
 

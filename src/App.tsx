@@ -23,7 +23,9 @@ import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
   dispatchPwaNotification,
   findMatchingSubscribedTag,
+  hasPushedEvent,
   isTaskInterestingToUser,
+  markEventPushed,
   PwaPushPayload,
 } from './utils/pushNotifications';
 import {
@@ -85,6 +87,8 @@ import { PersonalCalendarModal } from './components/PersonalCalendarModal';
 import { OnboardingGate } from './components/OnboardingGate';
 import { FeatureOnboardingModal } from './components/FeatureOnboardingModal';
 import { PwaInstallGuideModal } from './components/PwaInstallGuideModal';
+import { ThreePermissionsOnboardingModal } from './components/DevicePermissionsCard';
+import { downloadOrderIcsFile } from './utils/calendar';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ContextualFeatureTip } from './components/ContextualFeatureTip';
 import { SplashScreen, SPLASH_SESSION_KEY } from './components/SplashScreen';
@@ -422,6 +426,8 @@ function mapNotificationDocToItem(
     orderId: d.orderId ? String(d.orderId) : undefined,
     taskId: d.taskId ? String(d.taskId) : undefined,
     reportId: d.reportId ? String(d.reportId) : undefined,
+    eventId: d.eventId ? String(d.eventId) : undefined,
+    pushedAt: typeof d.pushedAt === 'number' ? d.pushedAt : undefined,
     read: Boolean(d.read),
     createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
   };
@@ -860,7 +866,24 @@ export default function App() {
       }
     });
 
-    return items.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+    const dedupMap = new Map<string, NotificationItem>();
+    items.forEach((item) => {
+      const dedupKey = item.eventId || item.id;
+      const prev = dedupMap.get(dedupKey);
+      if (!prev) {
+        dedupMap.set(dedupKey, item);
+      } else {
+        dedupMap.set(dedupKey, {
+          ...prev,
+          read: prev.read || item.read,
+          createdAtMs: Math.max(prev.createdAtMs ?? 0, item.createdAtMs ?? 0),
+        });
+      }
+    });
+
+    return Array.from(dedupMap.values()).sort(
+      (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
+    );
   }, [
     rawNotifications,
     orders,
@@ -921,6 +944,7 @@ export default function App() {
   const [isCalendarModalOpen, setIsCalendarModalOpen] = useState<boolean>(false);
   const [showFeatureTour, setShowFeatureTour] = useState<boolean>(false);
   const [showPwaGuide, setShowPwaGuide] = useState<boolean>(false);
+  const [showPermissionsOnboarding, setShowPermissionsOnboarding] = useState<boolean>(false);
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     try {
       return typeof window !== 'undefined' && window.sessionStorage.getItem(SPLASH_SESSION_KEY) !== '1';
@@ -931,8 +955,10 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [tasksReady, setTasksReady] = useState<boolean>(false);
+  const [notificationsReady, setNotificationsReady] = useState<boolean>(false);
   const [adminReportsSynced, setAdminReportsSynced] = useState<boolean>(false);
   const [adminFeedbacksSynced, setAdminFeedbacksSynced] = useState<boolean>(false);
+  const pushedNotifEventsRef = useRef<Set<string>>(new Set());
   const prevOrderMsgTimesRef = useRef<Record<string, number>>({});
   const prevOrderStatusesRef = useRef<Record<string, string>>({});
   const ordersPushInitRef = useRef<boolean>(false);
@@ -1051,6 +1077,10 @@ export default function App() {
             ? u.reportSuspendedUntil
             : prev.reportSuspendedUntil,
         seenTips: mergeSeenTips(prev.seenTips, normalizeSeenTips(u.seenTips)),
+        autoCalendarSync:
+          typeof u.autoCalendarSync === 'boolean'
+            ? u.autoCalendarSync
+            : prev.autoCalendarSync,
         isVerifiedStudent: true,
       }));
 
@@ -1285,6 +1315,7 @@ export default function App() {
       setFirestoreAdminReports([]);
       setReviewsReady(false);
       setReportsReady(false);
+      setNotificationsReady(false);
       return;
     }
 
@@ -1401,6 +1432,7 @@ export default function App() {
           .map(mapNotificationDocToItem)
           .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
         setFirestoreNotifications(list);
+        setNotificationsReady(true);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'notifications');
@@ -1944,6 +1976,7 @@ export default function App() {
     }
     setCurrentNavTab('tasks');
     setShowPwaGuide(false);
+    setShowPermissionsOnboarding(false);
     setShowFeatureTour(true);
     showToast(
       lang === 'zh'
@@ -1973,6 +2006,10 @@ export default function App() {
   useEffect(() => {
     const applyNavPayload = (payload?: PwaPushPayload | null) => {
       if (!payload) return;
+      if (payload.openNotifications) {
+        setIsNotificationsModalOpen(true);
+        return;
+      }
       if (payload.openAdmin && isAdminUser) {
         setCurrentNavTab('admin');
         return;
@@ -2082,13 +2119,17 @@ export default function App() {
             : lang === 'zh'
               ? '匿名同學'
               : 'Anonymous Peer';
-        void dispatchPwaNotification({
-          title:
-            lang === 'zh' ? `💬 ${peerName} 傳來新訊息` : `💬 New message from ${peerName}`,
-          body: `${o.taskTitle}：${o.lastMessageText || (lang === 'zh' ? '新訊息' : 'New message')}`,
-          tag: `msg_${o.id}_${o.lastMessageAtMs}`,
-          data: { tab: 'chats', orderId: o.id },
-        });
+        const msgEventId = `msg_${o.id}_${o.lastMessageAtMs}`;
+        void dispatchPwaNotification(
+          {
+            title:
+              lang === 'zh' ? `💬 ${peerName} 傳來新訊息` : `💬 New message from ${peerName}`,
+            body: `${o.taskTitle}：${o.lastMessageText || (lang === 'zh' ? '新訊息' : 'New message')}`,
+            tag: msgEventId,
+            data: { tab: 'chats', orderId: o.id },
+          },
+          { uid: currentUser.id, eventId: msgEventId }
+        );
       }
 
       if (
@@ -2096,15 +2137,19 @@ export default function App() {
         o.creatorUid === currentUser.id &&
         (o.status === 'pending_approval' || o.status === 'pending_confirm')
       ) {
-        void dispatchPwaNotification({
-          title: lang === 'zh' ? '🙋 收到新的接單申請' : '🙋 New Order Application',
-          body:
-            lang === 'zh'
-              ? `「${o.taskTitle}」有新同學申請接單，點擊查看對方檔案並審核。`
-              : `A student applied for "${o.taskTitle}". Tap to review their profile.`,
-          tag: `apply_${o.id}`,
-          data: { tab: 'chats', orderId: o.id },
-        });
+        const applyEventId = `apply_${o.id}`;
+        void dispatchPwaNotification(
+          {
+            title: lang === 'zh' ? '🙋 收到新的接單申請' : '🙋 New Order Application',
+            body:
+              lang === 'zh'
+                ? `「${o.taskTitle}」有新同學申請接單，點擊查看對方檔案並審核。`
+                : `A student applied for "${o.taskTitle}". Tap to review their profile.`,
+            tag: applyEventId,
+            data: { tab: 'chats', orderId: o.id },
+          },
+          { uid: currentUser.id, eventId: applyEventId }
+        );
       }
     });
 
@@ -2148,26 +2193,34 @@ export default function App() {
 
       const matchedTag = findMatchingSubscribedTag(p, currentUser.subscribedTags);
       if (matchedTag) {
-        void dispatchPwaNotification({
-          title:
-            lang === 'zh'
-              ? `🏷️ 追蹤標籤 #${matchedTag} 有新任務`
-              : `🏷️ New task matching #${matchedTag}`,
-          body: `${p.title} · ${p.locationName}`,
-          tag: `tag_${p.id}`,
-          data: { tab: 'tasks', taskId: p.id },
-        });
+        const tagEventId = `tag_${p.id}`;
+        void dispatchPwaNotification(
+          {
+            title:
+              lang === 'zh'
+                ? `🏷️ 追蹤標籤 #${matchedTag} 有新任務`
+                : `🏷️ New task matching #${matchedTag}`,
+            body: `${p.title} · ${p.locationName}`,
+            tag: tagEventId,
+            data: { tab: 'tasks', taskId: p.id },
+          },
+          { uid: currentUser.id, eventId: tagEventId }
+        );
         return;
       }
 
       const interest = isTaskInterestingToUser(p, currentUser, orders);
       if (interest.matched) {
-        void dispatchPwaNotification({
-          title: lang === 'zh' ? '✨ 你可能有興趣的新任務' : '✨ New Task You May Like',
-          body: `${p.title}（${lang === 'zh' ? interest.reasonZh : interest.reasonEn}）`,
-          tag: `interest_${p.id}`,
-          data: { tab: 'tasks', taskId: p.id },
-        });
+        const interestEventId = `interest_${p.id}`;
+        void dispatchPwaNotification(
+          {
+            title: lang === 'zh' ? '✨ 你可能有興趣的新任務' : '✨ New Task You May Like',
+            body: `${p.title}（${lang === 'zh' ? interest.reasonZh : interest.reasonEn}）`,
+            tag: interestEventId,
+            data: { tab: 'tasks', taskId: p.id },
+          },
+          { uid: currentUser.id, eventId: interestEventId }
+        );
       }
     });
   }, [posts, tasksReady, isFirebaseVerified, isOnboarded, currentUser, orders, lang]);
@@ -2195,15 +2248,19 @@ export default function App() {
         pushedSet.add(o.id);
         updated = true;
         const minsLeft = Math.max(1, Math.round(diffMs / 60000));
-        void dispatchPwaNotification({
-          title: lang === 'zh' ? '⏰ 即將到來的任務提醒' : '⏰ Upcoming Task Reminder',
-          body:
-            lang === 'zh'
-              ? `「${o.taskTitle}」將於 ${minsLeft} 分鐘後到期（${o.taskLocation}）`
-              : `"${o.taskTitle}" expires in ${minsLeft} mins at ${o.taskLocationEn || o.taskLocation}`,
-          tag: `upcoming_${o.id}`,
-          data: { tab: 'chats', orderId: o.id },
-        });
+        const upcomingEventId = `upcoming_${o.id}`;
+        void dispatchPwaNotification(
+          {
+            title: lang === 'zh' ? '⏰ 即將到來的任務提醒' : '⏰ Upcoming Task Reminder',
+            body:
+              lang === 'zh'
+                ? `「${o.taskTitle}」將於 ${minsLeft} 分鐘後到期（${o.taskLocation}）`
+                : `"${o.taskTitle}" expires in ${minsLeft} mins at ${o.taskLocationEn || o.taskLocation}`,
+            tag: upcomingEventId,
+            data: { tab: 'chats', orderId: o.id },
+          },
+          { uid: currentUser.id, eventId: upcomingEventId }
+        );
       }
     });
 
@@ -2238,15 +2295,19 @@ export default function App() {
         rep.status === 'submitted' ||
         rep.status === 'frozen_escrow'
       ) {
-        void dispatchPwaNotification({
-          title: lang === 'zh' ? '🚨 管理員通知：收到新的舉報案件' : '🚨 Admin: New Safety Report',
-          body: `${rep.taskTitle || (lang === 'zh' ? '校園互助' : 'Campus Order')} · ${rep.description}`,
-          tag: `admin_rep_${rep.id}`,
-          data: { openAdmin: true },
-        });
+        const repEventId = `admin_rep_${rep.id}`;
+        void dispatchPwaNotification(
+          {
+            title: lang === 'zh' ? '🚨 管理員通知：收到新的舉報案件' : '🚨 Admin: New Safety Report',
+            body: `${rep.taskTitle || (lang === 'zh' ? '校園互助' : 'Campus Order')} · ${rep.description}`,
+            tag: repEventId,
+            data: { openAdmin: true },
+          },
+          { uid: currentUser.id, eventId: repEventId }
+        );
       }
     });
-  }, [adminReports, adminReportsSynced, isFirebaseVerified, isOnboarded, isAdminUser, lang]);
+  }, [adminReports, adminReportsSynced, isFirebaseVerified, isOnboarded, isAdminUser, currentUser.id, lang]);
 
   useEffect(() => {
     if (!isOnboarded || !isAdminUser) {
@@ -2265,16 +2326,74 @@ export default function App() {
       if (knownAdminFeedbackIdsRef.current.has(fb.id)) return;
       knownAdminFeedbackIdsRef.current.add(fb.id);
       if (fb.status === 'pending') {
-        void dispatchPwaNotification({
-          title:
-            lang === 'zh' ? '💬 管理員通知：收到新的問題／轉接留言' : '💬 Admin: New Support Ticket',
-          body: `${fb.nickname}：${fb.content}`,
-          tag: `admin_fb_${fb.id}`,
-          data: { openAdmin: true },
-        });
+        const fbEventId = `admin_fb_${fb.id}`;
+        void dispatchPwaNotification(
+          {
+            title:
+              lang === 'zh' ? '💬 管理員通知：收到新的問題／轉接留言' : '💬 Admin: New Support Ticket',
+            body: `${fb.nickname}：${fb.content}`,
+            tag: fbEventId,
+            data: { openAdmin: true },
+          },
+          { uid: currentUser.id, eventId: fbEventId }
+        );
       }
     });
-  }, [adminFeedbacks, adminFeedbacksSynced, isFirebaseVerified, isOnboarded, isAdminUser, lang]);
+  }, [adminFeedbacks, adminFeedbacksSynced, isFirebaseVerified, isOnboarded, isAdminUser, currentUser.id, lang]);
+
+  // Persistent Deduplication for Formal System/Violation Notifications (skip read, pushedAt, or localStorage pushed eventId)
+  useEffect(() => {
+    if (!isOnboarded) {
+      pushedNotifEventsRef.current.clear();
+      return;
+    }
+    if (isFirebaseVerified && !notificationsReady) return;
+
+    rawNotifications.forEach((n) => {
+      const evId = n.eventId || `notif_${n.id}`;
+      if (n.read) return;
+      if (typeof n.pushedAt === 'number') {
+        markEventPushed(currentUser.id, evId);
+        return;
+      }
+      if (pushedNotifEventsRef.current.has(evId)) return;
+      if (hasPushedEvent(currentUser.id, evId)) return;
+
+      pushedNotifEventsRef.current.add(evId);
+      void dispatchPwaNotification(
+        {
+          title: n.title,
+          body: n.message,
+          tag: evId,
+          data: n.orderId
+            ? { tab: 'chats', orderId: n.orderId }
+            : n.taskId
+              ? { tab: 'tasks', taskId: n.taskId }
+              : { openNotifications: true },
+        },
+        { uid: currentUser.id, eventId: evId }
+      ).then((sent) => {
+        if (!sent) return;
+        const nowMs = Date.now();
+        if (isFirebaseVerified && firebaseUser) {
+          updateDoc(doc(db, 'notifications', n.id), {
+            pushedAt: nowMs,
+          }).catch(() => undefined);
+        } else {
+          setLocalNotifications((prev) =>
+            prev.map((item) => (item.id === n.id ? { ...item, pushedAt: nowMs } : item))
+          );
+        }
+      });
+    });
+  }, [
+    rawNotifications,
+    notificationsReady,
+    isFirebaseVerified,
+    firebaseUser,
+    isOnboarded,
+    currentUser.id,
+  ]);
 
   const handleToggleLang = () => {
     setLang((prev) => (prev === 'zh' ? 'en' : 'zh'));
@@ -2334,6 +2453,7 @@ export default function App() {
           canTutorSubjects: (profile.canTutorSubjects || []).slice(0, 30),
           subscribedTags: (profile.subscribedTags || []).slice(0, 30),
           boundPaymentGateways: (profile.boundPaymentGateways || ['cash_meetup']).slice(0, 20),
+          autoCalendarSync: Boolean(profile.autoCalendarSync),
           updatedAt: serverTimestamp(),
         });
         setUserDocExists(true);
@@ -2370,6 +2490,7 @@ export default function App() {
           isVerifiedStudent: true,
           isProfileSetup: true,
           seenTips: mergeSeenTips(DEFAULT_SEEN_TIPS, profile.seenTips),
+          autoCalendarSync: Boolean(profile.autoCalendarSync),
           updatedAt: serverTimestamp(),
         });
         setUserDocExists(true);
@@ -3305,10 +3426,33 @@ export default function App() {
 
     setReviewModalOrderId(null);
     setActiveChatOrderId(order.id);
+    if (currentUser.autoCalendarSync) {
+      try {
+        const payLabel =
+          order.paymentMethod === 'free_aid' || order.taskPrice === 0
+            ? lang === 'zh'
+              ? '免費互助'
+              : 'Free Aid'
+            : order.paymentMethod === 'pre_transfer'
+              ? lang === 'zh'
+                ? '事前轉帳'
+                : 'Pre-Transfer'
+              : lang === 'zh'
+                ? '現金面交'
+                : 'Cash Meetup';
+        downloadOrderIcsFile(order, lang, order.taskPrice === 0, payLabel);
+      } catch {
+        // Ignore calendar download failure on restrictive mobile webviews
+      }
+    }
     showToast(
       lang === 'zh'
-        ? '✅ 已正式確認接單（已扣減 1 個開放名額），進入 1-on-1 聊天室！'
-        : '✅ Applicant approved! Chat room opened.'
+        ? currentUser.autoCalendarSync
+          ? '✅ 已正式確認接單，並已自動同步任務行程至本機行事曆！'
+          : '✅ 已正式確認接單（已扣減 1 個開放名額），進入 1-on-1 聊天室！'
+        : currentUser.autoCalendarSync
+          ? '✅ Applicant approved & event synced to your local calendar!'
+          : '✅ Applicant approved! Chat room opened.'
     );
   };
 
@@ -3791,7 +3935,7 @@ export default function App() {
     setActiveDisputeTarget(target);
   };
 
-  // Structured Report Submission (always enters `pending_review`, freezes chat invisibly without leaking to target)
+  // Structured Report Submission (order reports freeze chat; pre-claim task reports enter admin review directly)
   const handleSubmitReport = async ({
     order,
     post,
@@ -3804,14 +3948,14 @@ export default function App() {
     category: DisputeCategory;
     description: string;
     evidenceUrl?: string;
-  }) => {
+  }): Promise<boolean> => {
     if (currentUser.reportSuspendedUntil && currentUser.reportSuspendedUntil > Date.now()) {
       showToast(
         lang === 'zh'
           ? '因多次提出惡意舉報，檢舉功能暫時停用 7 天'
           : 'Reporting is temporarily suspended for 7 days due to repeated malicious reports.'
       );
-      return;
+      return false;
     }
     if (order) {
       const isCreator = order.creatorUid === currentUser.id;
@@ -3824,13 +3968,13 @@ export default function App() {
             ? '此訂單的檢舉案件先前已審核結案，無法再次提出凍結舉報。'
             : 'Your previous report on this order was already resolved; re-freezing is disabled.'
         );
-        return;
+        return false;
       }
     }
 
     const cleanDesc = description.trim().slice(0, 1000) || '校園安全舉報提交';
     const taskId = order?.taskId || post?.id || '';
-    if (!taskId) return;
+    if (!taskId) return false;
 
     const taskTitle = (order?.taskTitle || post?.title || '').slice(0, 160);
     const reportedUid = order
@@ -3889,7 +4033,7 @@ export default function App() {
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, 'reports');
-        return;
+        return false;
       }
     } else {
       const localRep: ReportItem = {
@@ -3931,10 +4075,15 @@ export default function App() {
     }
 
     showToast(
-      lang === 'zh'
-        ? '🛡️ 舉報憑證已送出，對話已暫時凍結並保密交由管理員審核！'
-        : '🛡️ Report submitted privately. Chat is temporarily frozen pending admin review.'
+      order
+        ? lang === 'zh'
+          ? '🛡️ 舉報憑證已送出，對話已暫時凍結並保密交由管理員審核！'
+          : '🛡️ Report submitted privately. Chat is temporarily frozen pending admin review.'
+        : lang === 'zh'
+          ? '✅ 檢舉已送出，管理員將儘速審核該則任務內容。'
+          : '✅ Report submitted. Admins will review this task shortly.'
     );
+    return true;
   };
 
   // Biological Sex Change Request (submitted from ProfileView -> AdminReviewModal)
@@ -4057,8 +4206,9 @@ export default function App() {
             report.reportedUserId ||
             (orderData?.reportedTargetUid ? String(orderData.reportedTargetUid) : undefined);
 
+          const isOrderReport = Boolean(report.orderId);
           if (decision === 'confirmed_violation') {
-            // Branch A: Terminate order, deduct -10 trustScore, send formal notifications, release slot if accepter violated
+            // Branch A: Terminate order (if order report) or delist task (if pre-claim task report), deduct -10 trustScore, send formal notifications
             if (report.orderId && orderData) {
               await updateDoc(doc(db, 'orders', report.orderId), {
                 status: 'terminated_violation',
@@ -4109,6 +4259,11 @@ export default function App() {
                   tx.update(taskRef, taskPatch);
                 }).catch(() => undefined);
               }
+            } else if (!report.orderId && report.taskId && /^[a-zA-Z0-9_\-]+$/.test(report.taskId)) {
+              await updateDoc(doc(db, 'tasks', report.taskId), {
+                status: 'cancelled',
+                updatedAt: serverTimestamp(),
+              }).catch(() => undefined);
             }
 
             if (targetUid && /^[a-zA-Z0-9_\-]+$/.test(targetUid)) {
@@ -4135,15 +4290,23 @@ export default function App() {
                 }
               }
 
+              const targetMsg = isOrderReport
+                ? `您在任務「${report.taskTitle || '校園互助'}」中因「${getDisputeCategoryLabel(
+                    report.reasonCategory
+                  )}」經管理員核對對話與佐證後確認違規，系統已終止該訂單並扣除 10 分信任指數。${
+                    adminNote ? `\n管理員備註：${adminNote}` : ''
+                  }`
+                : `您發佈的任務「${report.taskTitle || '校園互助'}」因「${getDisputeCategoryLabel(
+                    report.reasonCategory
+                  )}」經管理員審查確認違規，系統已下架該則任務並扣除 10 分信任指數。${
+                    adminNote ? `\n管理員備註：${adminNote}` : ''
+                  }`;
               const targetNotifPayload: Record<string, unknown> = {
                 recipientUid: targetUid,
                 type: 'violation_confirmed',
                 title: '⚠️ 違規裁決與懲戒通知',
-                message: `您在任務「${report.taskTitle || '校園互助'}」中因「${getDisputeCategoryLabel(
-                  report.reasonCategory
-                )}」經管理員核對對話與佐證後確認違規，系統已終止該訂單並扣除 10 分信任指數。${
-                  adminNote ? `\n管理員備註：${adminNote}` : ''
-                }`.slice(0, 1000),
+                message: targetMsg.slice(0, 1000),
+                eventId: `notif_${report.id}_target`.slice(0, 128),
                 read: false,
                 createdAt: serverTimestamp(),
               };
@@ -4162,14 +4325,15 @@ export default function App() {
             }
 
             if (report.reporterId && /^[a-zA-Z0-9_\-]+$/.test(report.reporterId)) {
+              const reporterMsg = isOrderReport
+                ? `您針對「${report.taskTitle || '校園互助'}」提交的舉報經管理員審核後已確認違規，該訂單已正式終止並對違規方扣除 10 分信任指數。`
+                : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉經管理員審核後已確認違規，系統已下架該任務並對違規方扣除 10 分信任指數。`;
               const reporterNotifPayload: Record<string, unknown> = {
                 recipientUid: report.reporterId,
                 type: 'report_resolved',
                 title: '✅ 檢舉案件已裁決成立',
-                message: `您針對「${report.taskTitle || '校園互助'}」提交的舉報經管理員審核後已確認違規，該訂單已正式終止並對違規方扣除 10 分信任指數。`.slice(
-                  0,
-                  1000
-                ),
+                message: reporterMsg.slice(0, 1000),
+                eventId: `notif_${report.id}_reporter`.slice(0, 128),
                 read: false,
                 createdAt: serverTimestamp(),
               };
@@ -4187,7 +4351,7 @@ export default function App() {
               );
             }
           } else {
-            // Branch B & C: Dismissed OR Malicious Report -> Restore previous status, enable canNoFaultCancel ONLY if unpaid in_progress, lock repeat reporting on this order, shift paused timers
+            // Branch B & C: Dismissed OR Malicious Report -> Restore previous status (only for order reports)
             if (report.orderId && orderData) {
               const dismissedFlagKey =
                 report.reporterId === orderData.creatorUid
@@ -4289,15 +4453,23 @@ export default function App() {
                   }
                 }
 
+                const maliciousMsg = isOrderReport
+                  ? `您針對「${report.taskTitle || '校園互助'}」提交的舉報經管理員審核後判定為惡意／不實舉報，系統已恢復該訂單對話並扣除您 10 分信任指數。${
+                      nextMaliciousCount >= 2
+                        ? '\n因累計達 2 次以上惡意舉報，您的檢舉功能已暫停使用 7 天。'
+                        : ''
+                    }${adminNote ? `\n管理員備註：${adminNote}` : ''}`
+                  : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉經管理員審核後判定為惡意／不實舉報，系統已扣除您 10 分信任指數。${
+                      nextMaliciousCount >= 2
+                        ? '\n因累計達 2 次以上惡意舉報，您的檢舉功能已暫停使用 7 天。'
+                        : ''
+                    }${adminNote ? `\n管理員備註：${adminNote}` : ''}`;
                 const reporterWarnPayload: Record<string, unknown> = {
                   recipientUid: report.reporterId,
                   type: 'malicious_report_warning',
                   title: '⚠️ 惡意舉報裁決與懲戒通知',
-                  message: `您針對「${report.taskTitle || '校園互助'}」提交的舉報經管理員審核後判定為惡意／不實舉報，系統已恢復該訂單對話並扣除您 10 分信任指數。${
-                    nextMaliciousCount >= 2
-                      ? '\n因累計達 2 次以上惡意舉報，您的檢舉功能已暫停使用 7 天。'
-                      : ''
-                  }${adminNote ? `\n管理員備註：${adminNote}` : ''}`.slice(0, 1000),
+                  message: maliciousMsg.slice(0, 1000),
+                  eventId: `notif_${report.id}_malicious`.slice(0, 128),
                   read: false,
                   createdAt: serverTimestamp(),
                 };
@@ -4317,14 +4489,15 @@ export default function App() {
             } else {
               // Standard dismissal: Only notify reporter privately; NEVER notify reported target on dismissal
               if (report.reporterId && /^[a-zA-Z0-9_\-]+$/.test(report.reporterId)) {
+                const dismissMsg = isOrderReport
+                  ? `您針對「${report.taskTitle || '校園互助'}」提交的案件經管理員檢視後未構成明確違規，系統已恢復雙方對話並開放「無責取消訂單」選項（雙方皆不扣分）。`
+                  : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉經管理員檢視後未構成明確違規，感謝您協助維護政大校園互助環境。`;
                 const reporterNotifPayload: Record<string, unknown> = {
                   recipientUid: report.reporterId,
                   type: 'report_resolved',
                   title: 'ℹ️ 案件審核結案通知',
-                  message: `您針對「${report.taskTitle || '校園互助'}」提交的案件經管理員檢視後未構成明確違規，系統已恢復雙方對話並開放「無責取消訂單」選項（雙方皆不扣分）。`.slice(
-                    0,
-                    1000
-                  ),
+                  message: dismissMsg.slice(0, 1000),
+                  eventId: `notif_${report.id}_reporter`.slice(0, 128),
                   read: false,
                   createdAt: serverTimestamp(),
                 };
@@ -4379,6 +4552,7 @@ export default function App() {
         const localOrd = report.orderId
           ? localOrders.find((o) => o.id === report.orderId)
           : undefined;
+        const isOrderReport = Boolean(report.orderId);
         const pausedMs =
           typeof localOrd?.frozenAtMs === 'number'
             ? Math.max(0, Date.now() - localOrd.frozenAtMs)
@@ -4406,18 +4580,27 @@ export default function App() {
                 })
               );
             }
+          } else if (!report.orderId && report.taskId) {
+            setLocalPosts((prev) =>
+              prev.map((p) => (p.id === report.taskId ? { ...p, status: 'cancelled' } : p))
+            );
           }
 
           const newNotifs: NotificationItem[] = [];
           if (report.reportedUserId) {
             newNotifs.push({
-              id: `notif_${Date.now()}_target`,
+              id: `notif_${report.id}_target`,
+              eventId: `notif_${report.id}_target`,
               recipientUid: report.reportedUserId,
               type: 'violation_confirmed',
               title: '⚠️ 違規裁決與懲戒通知',
-              message: `您在任務「${report.taskTitle || '校園互助'}」中因「${getDisputeCategoryLabel(
-                report.reasonCategory
-              )}」確認違規，系統已終止該訂單並扣除 10 分信任指數。`,
+              message: isOrderReport
+                ? `您在任務「${report.taskTitle || '校園互助'}」中因「${getDisputeCategoryLabel(
+                    report.reasonCategory
+                  )}」確認違規，系統已終止該訂單並扣除 10 分信任指數。`
+                : `您發佈的任務「${report.taskTitle || '校園互助'}」因「${getDisputeCategoryLabel(
+                    report.reasonCategory
+                  )}」確認違規，系統已下架該則任務並扣除 10 分信任指數。`,
               orderId: report.orderId,
               taskId: report.taskId,
               reportId: report.id,
@@ -4427,11 +4610,14 @@ export default function App() {
           }
           if (report.reporterId) {
             newNotifs.push({
-              id: `notif_${Date.now()}_reporter`,
+              id: `notif_${report.id}_reporter`,
+              eventId: `notif_${report.id}_reporter`,
               recipientUid: report.reporterId,
               type: 'report_resolved',
               title: '✅ 檢舉案件已裁決成立',
-              message: `您針對「${report.taskTitle || '校園互助'}」提交的舉報已裁決違規，訂單已終止。`,
+              message: isOrderReport
+                ? `您針對「${report.taskTitle || '校園互助'}」提交的舉報已裁決違規，訂單已終止。`
+                : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉已確認違規，系統已下架該則任務。`,
               orderId: report.orderId,
               taskId: report.taskId,
               reportId: report.id,
@@ -4508,15 +4694,17 @@ export default function App() {
             if (report.reporterId) {
               setLocalNotifications((prev) => [
                 {
-                  id: `notif_${Date.now()}_malicious`,
+                  id: `notif_${report.id}_malicious`,
+                  eventId: `notif_${report.id}_malicious`,
                   recipientUid: report.reporterId,
                   type: 'malicious_report_warning',
                   title: '⚠️ 惡意舉報裁決與懲戒通知',
-                  message: `您針對「${report.taskTitle || '校園互助'}」提交的舉報經審核判定為惡意舉報，對話已恢復並扣除您 10 分信任指數。${
-                    nextMaliciousCount >= 2
+                  message: (isOrderReport
+                    ? `您針對「${report.taskTitle || '校園互助'}」提交的舉報經審核判定為惡意舉報，對話已恢復並扣除您 10 分信任指數。`
+                    : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉經審核判定為惡意／不實舉報，系統已扣除您 10 分信任指數。`) +
+                    (nextMaliciousCount >= 2
                       ? '\n因累計達 2 次以上惡意舉報，您的檢舉功能已暫停使用 7 天。'
-                      : ''
-                  }`,
+                      : ''),
                   orderId: report.orderId,
                   taskId: report.taskId,
                   reportId: report.id,
@@ -4529,11 +4717,14 @@ export default function App() {
           } else if (report.reporterId) {
             setLocalNotifications((prev) => [
               {
-                id: `notif_${Date.now()}_reporter`,
+                id: `notif_${report.id}_reporter`,
+                eventId: `notif_${report.id}_reporter`,
                 recipientUid: report.reporterId,
                 type: 'report_resolved',
                 title: 'ℹ️ 案件審核結案通知',
-                message: `您針對「${report.taskTitle || '校園互助'}」提交的案件經審核未構成明確違規，對話已恢復並開放「無責取消訂單」。`,
+                message: isOrderReport
+                  ? `您針對「${report.taskTitle || '校園互助'}」提交的案件經審核未構成明確違規，對話已恢復並開放「無責取消訂單」。`
+                  : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉經管理員檢視後未構成明確違規，感謝您協助維護政大校園互助環境。`,
                 orderId: report.orderId,
                 taskId: report.taskId,
                 reportId: report.id,
@@ -4560,18 +4751,31 @@ export default function App() {
       return;
     }
 
+    const hasOrder = Boolean(report.orderId);
     showToast(
       decision === 'confirmed_violation'
-        ? lang === 'zh'
-          ? '✅ 已確認違規：扣除 10 分信任指數、終止訂單並發送裁決通知。'
-          : '✅ Violation confirmed: -10 trust pts, order terminated & notices sent.'
-        : decision === 'malicious_report'
+        ? hasOrder
           ? lang === 'zh'
-            ? '⚠️ 已判定為惡意舉報：恢復對話、扣除舉報者 10 分並累計違規次數。'
-            : '⚠️ Flagged as malicious report: chat resumed & -10 trust pts applied to reporter.'
+            ? '✅ 已確認違規：扣除 10 分信任指數、終止訂單並發送裁決通知。'
+            : '✅ Violation confirmed: -10 trust pts, order terminated & notices sent.'
           : lang === 'zh'
-            ? '✅ 已駁回檢舉：對話已恢復並開放雙方「無責取消訂單」。'
-            : '✅ Report dismissed: chat resumed with no-fault cancel enabled.'
+            ? '✅ 已確認違規：已下架違規任務、扣除發布者 10 分信任指數並發送通知。'
+            : '✅ Violation confirmed: task delisted, -10 trust pts & notices sent.'
+        : decision === 'malicious_report'
+          ? hasOrder
+            ? lang === 'zh'
+              ? '⚠️ 已判定為惡意舉報：恢復對話、扣除舉報者 10 分並累計違規次數。'
+              : '⚠️ Flagged as malicious report: chat resumed & -10 trust pts applied to reporter.'
+            : lang === 'zh'
+              ? '⚠️ 已判定為惡意檢舉：扣除檢舉者 10 分信任指數並累計違規次數。'
+              : '⚠️ Flagged as malicious report: -10 trust pts applied to reporter.'
+          : hasOrder
+            ? lang === 'zh'
+              ? '✅ 已駁回檢舉：對話已恢復並開放雙方「無責取消訂單」。'
+              : '✅ Report dismissed: chat resumed with no-fault cancel enabled.'
+            : lang === 'zh'
+              ? '✅ 已駁回檢舉：已結案並發送審核結果通知。'
+              : '✅ Task report dismissed and closed.'
     );
   };
 
@@ -5205,6 +5409,24 @@ export default function App() {
     showToast(lang === 'zh' ? '✅ 個人資料已儲存並同步更新！' : '✅ Profile updated!');
   };
 
+  const handleToggleAutoCalendarSync = (enabled: boolean) => {
+    const nextUser: UserProfile = {
+      ...currentUser,
+      autoCalendarSync: enabled,
+    };
+    setCurrentUser(nextUser);
+    void syncUserToFirestore(nextUser);
+    showToast(
+      enabled
+        ? lang === 'zh'
+          ? '📅 已開啟本機行事曆同步，成立接單時將自動匯出 .ics 行程！'
+          : '📅 Local calendar auto-sync enabled for confirmed orders!'
+        : lang === 'zh'
+          ? '已關閉本機行事曆自動同步'
+          : 'Local calendar auto-sync disabled.'
+    );
+  };
+
   // Free-text Tutoring / Skills handlers
   const handleAddTutorSkill = (rawSkill: string) => {
     const skill = rawSkill.trim();
@@ -5612,6 +5834,8 @@ export default function App() {
             }}
             onDeletePost={handleRequestDeletePost}
             onAdjustRemainingQuota={handleAdjustRemainingQuota}
+            onUpdateLocation={handleUpdateLocation}
+            onToggleAutoCalendarSync={handleToggleAutoCalendarSync}
             onShowToast={showToast}
             onOpenTranscriptVerify={() => setIsTranscriptModalOpen(true)}
             onLogout={handleLogout}
@@ -5952,6 +6176,7 @@ export default function App() {
           void handleCreatePost(data);
         }}
         onUpdatePost={handleUpdatePost}
+        onShowToast={showToast}
         lang={lang}
       />
 
@@ -6048,13 +6273,33 @@ export default function App() {
       {!showFeatureTour && showPwaGuide && (
         <PwaInstallGuideModal
           lang={lang}
-          onDismiss={() => setShowPwaGuide(false)}
+          onDismiss={() => {
+            setShowPwaGuide(false);
+            setShowPermissionsOnboarding(true);
+          }}
+        />
+      )}
+
+      {/* Stage 3: 3-Toggle Device Permissions Onboarding Modal */}
+      {!showFeatureTour && !showPwaGuide && showPermissionsOnboarding && (
+        <ThreePermissionsOnboardingModal
+          currentUser={currentUser}
+          onUpdateLocation={handleUpdateLocation}
+          onToggleAutoCalendarSync={handleToggleAutoCalendarSync}
+          onOpenPwaGuide={() => {
+            setShowPermissionsOnboarding(false);
+            setShowPwaGuide(true);
+          }}
+          onShowToast={showToast}
+          onComplete={() => setShowPermissionsOnboarding(false)}
+          lang={lang}
         />
       )}
 
       {/* Contextual First-Visit Coach Marks (One-Time per Scene) */}
       {!showFeatureTour &&
         !showPwaGuide &&
+        !showPermissionsOnboarding &&
         !isNotificationsModalOpen &&
         currentNavTab !== 'admin' &&
         !isFeedbackModalOpen &&

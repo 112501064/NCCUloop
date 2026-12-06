@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
+import {
+  GLASS_MODAL_BACKDROP,
+  GLASS_SEGMENTED_BAR,
+  GLASS_SEGMENTED_PILL_ACTIVE,
+  HIGH_CONTRAST_BUTTON,
+  LIQUID_GLASS_CARD,
+  SPRING_PHYSICS,
+} from '../utils/glass';
 import {
   PostCategory,
   CampusZone,
@@ -53,6 +60,7 @@ interface PostCreateModalProps {
   hasActiveOrders?: boolean;
   onCreatePost: (newPost: Partial<PostItem>) => void;
   onUpdatePost?: (postId: string, updates: Partial<PostItem>) => Promise<void> | void;
+  onShowToast?: (msg: string) => void;
   lang: Language;
 }
 
@@ -105,6 +113,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   hasActiveOrders = false,
   onCreatePost,
   onUpdatePost,
+  onShowToast,
   lang,
 }) => {
   const isEditing = Boolean(editingPost);
@@ -143,6 +152,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   const [sexRestriction, setSexRestriction] = useState<SexRestriction>('none');
   const [isRefining, setIsRefining] = useState<boolean>(false);
   const [aiPolishNotice, setAiPolishNotice] = useState<string>('');
+  const [isModerating, setIsModerating] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   const [showLinkImport, setShowLinkImport] = useState<boolean>(false);
@@ -472,10 +482,51 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || isModerating) return;
     setIsSubmitting(true);
+    setIsModerating(true);
 
     try {
+      // Pre-publish AI content safety moderation
+      try {
+        const modRes = await fetch('/api/tasks/moderate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: title.trim() || editingPost?.title || '',
+            category,
+            tutorThreshold: category === 'tutor' ? tutorThreshold.trim() : '',
+            description: description.trim(),
+            location: currentLocName,
+            sexRestriction,
+            userBiologicalSex: currentUser.biologicalSex || '',
+          }),
+        });
+        if (modRes.ok) {
+          const modData = (await modRes.json().catch(() => ({}))) as {
+            flagged?: boolean;
+            reasonZh?: string;
+            reasonEn?: string;
+          };
+          if (modData.flagged) {
+            const reason =
+              lang === 'zh'
+                ? modData.reasonZh || '內容可能違反政大校園互助安全或平台規範，請修改後再試。'
+                : modData.reasonEn || 'Content may violate campus safety or community guidelines.';
+            onShowToast?.(
+              lang === 'zh'
+                ? `🛡️ 無法發布：${reason}`
+                : `🛡️ Cannot publish: ${reason}`
+            );
+            return;
+          }
+        }
+      } catch {
+        // Fail-open on network/transient moderation error
+      } finally {
+        setIsModerating(false);
+      }
+
       if (isEditing && editingPost && onUpdatePost) {
         if (lockCoreFields) {
           const canEditQuota = editingPost.category !== 'emergency' && editingPost.category !== 'lost_found';
@@ -970,14 +1021,14 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   <Wallet className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
                   <span>{lang === 'zh' ? '價格與付款方向' : 'Price & Payment'}</span>
                 </label>
-                <div className="grid grid-cols-2 gap-1 bg-slate-200/70 dark:bg-slate-900 p-0.5 rounded-xl">
+                <div className={`grid grid-cols-2 gap-1 p-1 rounded-xl ${GLASS_SEGMENTED_BAR}`}>
                   <button
                     type="button"
                     onClick={() => setPriceType('free')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] whitespace-nowrap cursor-pointer transition-all ${
+                    className={`px-3 py-1.5 rounded-lg text-[11px] whitespace-nowrap cursor-pointer transition-all ${
                       priceType === 'free'
-                        ? 'bg-sky-500 text-white font-bold shadow-2xs'
-                        : 'text-slate-600 dark:text-slate-300'
+                        ? GLASS_SEGMENTED_PILL_ACTIVE
+                        : 'font-semibold text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     {lang === 'zh' ? '0 元免費' : 'Free'}
@@ -985,10 +1036,10 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setPriceType('fixed')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] whitespace-nowrap cursor-pointer transition-all ${
+                    className={`px-3 py-1.5 rounded-lg text-[11px] whitespace-nowrap cursor-pointer transition-all ${
                       priceType === 'fixed'
-                        ? 'bg-sky-500 text-white font-bold shadow-2xs'
-                        : 'text-slate-600 dark:text-slate-300'
+                        ? GLASS_SEGMENTED_PILL_ACTIVE
+                        : 'font-semibold text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     {lang === 'zh' ? '自訂金額' : 'Paid'}
@@ -1025,11 +1076,19 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           <div className="pt-3">
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full py-3.5 bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 text-white font-bold rounded-2xl shadow-md transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+              disabled={isSubmitting || isModerating}
+              className={`w-full py-3.5 font-bold rounded-full transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2 ${HIGH_CONTRAST_BUTTON}`}
             >
-              {isSubmitting ? (
-                <span>{lang === 'zh' ? '發布中...' : 'Publishing...'}</span>
+              {isModerating ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{lang === 'zh' ? '🔍 AI 安全審核中...' : '🔍 AI Safety Check...'}</span>
+                </>
+              ) : isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{lang === 'zh' ? '發布中...' : 'Publishing...'}</span>
+                </>
               ) : (
                 <>
                   <Check className="w-4 h-4" />

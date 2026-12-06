@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { LayoutGrid, MapPin, Plus, MessageCircle, User, ShieldAlert } from 'lucide-react';
 import { Language } from '../types';
 import { I18N } from '../data/i18n';
-import { LIQUID_GLASS_CARD, SPRING_PHYSICS, TACTILE_SPRING } from '../utils/glass';
+import { ICE_BLUE_GLASS_BADGE, LIQUID_GLASS_CARD, SPRING_PHYSICS, TACTILE_SPRING } from '../utils/glass';
 
 export type AppNavTab = 'tasks' | 'locations' | 'post' | 'chats' | 'profile' | 'admin';
 
@@ -54,7 +54,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
             <motion.div
               layoutId="activeNavBubble"
               transition={SPRING_PHYSICS}
-              className="absolute inset-0.5 rounded-full bg-slate-900/10 dark:bg-white/15 border border-white/60 dark:border-white/15 -z-10"
+              className="absolute inset-0.5 rounded-full bg-gradient-to-b from-white/90 to-white/60 dark:from-white/20 dark:to-white/10 border border-white/85 dark:border-white/20 shadow-[0_4px_12px_rgba(15,23,42,0.08)] -z-10"
             />
           )}
           <LayoutGrid className={`w-[18px] h-[18px] ${activeTab === 'tasks' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
@@ -77,7 +77,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
             <motion.div
               layoutId="activeNavBubble"
               transition={SPRING_PHYSICS}
-              className="absolute inset-0.5 rounded-full bg-slate-900/10 dark:bg-white/15 border border-white/60 dark:border-white/15 -z-10"
+              className="absolute inset-0.5 rounded-full bg-gradient-to-b from-white/90 to-white/60 dark:from-white/20 dark:to-white/10 border border-white/85 dark:border-white/20 shadow-[0_4px_12px_rgba(15,23,42,0.08)] -z-10"
             />
           )}
           <MapPin className={`w-[18px] h-[18px] ${activeTab === 'locations' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
@@ -116,7 +116,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
             <motion.div
               layoutId="activeNavBubble"
               transition={SPRING_PHYSICS}
-              className="absolute inset-0.5 rounded-full bg-slate-900/10 dark:bg-white/15 border border-white/60 dark:border-white/15 -z-10"
+              className="absolute inset-0.5 rounded-full bg-gradient-to-b from-white/90 to-white/60 dark:from-white/20 dark:to-white/10 border border-white/85 dark:border-white/20 shadow-[0_4px_12px_rgba(15,23,42,0.08)] -z-10"
             />
           )}
           <div className="relative">
@@ -124,7 +124,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
               className={`w-[18px] h-[18px] ${activeTab === 'chats' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`}
             />
             {activeChatsCount > 0 && (
-              <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white font-mono text-[9px] font-bold flex items-center justify-center shadow-2xs tabular-nums">
+              <span className={`absolute -top-1.5 -right-2.5 font-mono ${ICE_BLUE_GLASS_BADGE}`}>
                 {activeChatsCount > 99 ? '99+' : activeChatsCount}
               </span>
             )}
@@ -148,7 +148,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
             <motion.div
               layoutId="activeNavBubble"
               transition={SPRING_PHYSICS}
-              className="absolute inset-0.5 rounded-full bg-slate-900/10 dark:bg-white/15 border border-white/60 dark:border-white/15 -z-10"
+              className="absolute inset-0.5 rounded-full bg-gradient-to-b from-white/90 to-white/60 dark:from-white/20 dark:to-white/10 border border-white/85 dark:border-white/20 shadow-[0_4px_12px_rgba(15,23,42,0.08)] -z-10"
             />
           )}
           <User className={`w-[18px] h-[18px] ${activeTab === 'profile' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
@@ -180,7 +180,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
                 className={`w-[18px] h-[18px] ${activeTab === 'admin' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`}
               />
               {pendingAdminCount > 0 && (
-                <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white font-mono text-[9px] font-bold flex items-center justify-center shadow-2xs tabular-nums">
+                <span className={`absolute -top-1.5 -right-2.5 font-mono ${ICE_BLUE_GLASS_BADGE}`}>
                   {pendingAdminCount > 99 ? '99+' : pendingAdminCount}
                 </span>
               )}

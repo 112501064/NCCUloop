@@ -2,7 +2,7 @@ import React from 'react';
 import { Language } from '../types';
 import { Bell } from 'lucide-react';
 import { NccuLoopLogo } from './NccuLoopLogo';
-import { LIQUID_GLASS_SURFACE } from '../utils/glass';
+import { ICE_BLUE_GLASS_BADGE, LIQUID_GLASS_SURFACE } from '../utils/glass';
 
 interface AppHeaderProps {
   unreadNotificationsCount?: number;
@@ -29,12 +29,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <button
               type="button"
               onClick={onOpenNotifications}
-              className="relative min-w-[40px] min-h-[40px] rounded-xl bg-slate-100/80 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50 transition-colors cursor-pointer flex items-center justify-center"
+              className="relative min-w-[40px] min-h-[40px] rounded-2xl bg-white/55 hover:bg-white/80 dark:bg-white/[0.09] dark:hover:bg-white/[0.16] border border-white/70 dark:border-white/15 text-slate-700 hover:text-slate-900 dark:text-slate-200 dark:hover:text-white backdrop-blur-md transition-colors cursor-pointer flex items-center justify-center shadow-2xs"
               title={lang === 'zh' ? '通知中心' : 'Notifications'}
             >
               <Bell className="w-4 h-4" />
               {unreadNotificationsCount > 0 && (
-                <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-mono font-bold flex items-center justify-center tabular-nums">
+                <span className={`absolute -top-1 -right-1 font-mono ${ICE_BLUE_GLASS_BADGE}`}>
                   {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
                 </span>
               )}

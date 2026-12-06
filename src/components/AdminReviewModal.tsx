@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
+import {
+  GLASS_MODAL_BACKDROP,
+  GLASS_SEGMENTED_BAR,
+  GLASS_SEGMENTED_PILL_ACTIVE,
+  LIQUID_GLASS_CARD,
+  SPRING_PHYSICS,
+} from '../utils/glass';
 import { collection, query, orderBy, getDocs } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import {
@@ -547,9 +553,13 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                       ? lang === 'zh'
                         ? '駁回申請'
                         : 'Reject'
-                      : lang === 'zh'
-                        ? '駁回（開放無責取消）'
-                        : 'Dismiss'}
+                      : selectedReport.orderId
+                        ? lang === 'zh'
+                          ? '駁回（開放無責取消）'
+                          : 'Dismiss (Allow Cancel)'
+                        : lang === 'zh'
+                          ? '駁回檢舉'
+                          : 'Dismiss Report'}
                   </span>
                 </button>
 
@@ -609,7 +619,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
       const list = activeTab === 'pending_reports' ? pendingGeneralReports : pendingSexRequests;
       if (list.length === 0) {
         return (
-          <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-12 text-center text-slate-400 text-xs">
+          <div className={`relative overflow-hidden rounded-2xl p-12 text-center text-slate-400 text-xs ${LIQUID_GLASS_CARD}`}>
             {activeTab === 'pending_reports'
               ? lang === 'zh'
                 ? '目前沒有待審核的舉報案件'
@@ -621,7 +631,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
         );
       }
       return (
-        <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden shadow-2xs">
+        <div className={`relative rounded-2xl divide-y divide-slate-200/50 dark:divide-white/10 overflow-hidden ${LIQUID_GLASS_CARD}`}>
           {list.map((rep) => (
             <button
               key={rep.id}
@@ -650,13 +660,13 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
     if (activeTab === 'feedbacks') {
       if (activeFeedbacks.length === 0) {
         return (
-          <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-12 text-center text-slate-400 text-xs">
+          <div className={`relative overflow-hidden rounded-2xl p-12 text-center text-slate-400 text-xs ${LIQUID_GLASS_CARD}`}>
             {lang === 'zh' ? '目前沒有待處理的用戶回饋' : 'No pending feedback'}
           </div>
         );
       }
       return (
-        <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden shadow-2xs">
+        <div className={`relative rounded-2xl divide-y divide-slate-200/50 dark:divide-white/10 overflow-hidden ${LIQUID_GLASS_CARD}`}>
           {activeFeedbacks.map((fb) => (
             <button
               key={fb.id}
@@ -685,14 +695,14 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
     // Resolved tab
     if (resolvedReports.length === 0 && resolvedFeedbacks.length === 0) {
       return (
-        <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-12 text-center text-slate-400 text-xs">
+        <div className={`relative overflow-hidden rounded-2xl p-12 text-center text-slate-400 text-xs ${LIQUID_GLASS_CARD}`}>
           {lang === 'zh' ? '尚無已結案紀錄' : 'No resolved records'}
         </div>
       );
     }
 
     return (
-      <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden shadow-2xs">
+      <div className={`relative rounded-2xl divide-y divide-slate-200/50 dark:divide-white/10 overflow-hidden ${LIQUID_GLASS_CARD}`}>
         {resolvedReports.map((rep) => (
           <button
             key={`rep-${rep.id}`}
@@ -769,7 +779,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
     <div className={asTabView ? 'space-y-3.5 pb-24 text-xs' : 'flex-1 overflow-y-auto p-4 space-y-3.5 text-xs'}>
       {/* 100%-Width 4-Tab Bar (shown in list mode) */}
       {!isViewingDetail && (
-        <div className="w-full grid grid-cols-4 gap-1 p-1 bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700 rounded-2xl">
+        <div className={`w-full grid grid-cols-4 gap-1 p-1 rounded-2xl ${GLASS_SEGMENTED_BAR}`}>
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -781,14 +791,16 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   setSelectedReportId(null);
                   setSelectedFeedbackId(null);
                 }}
-                className={`min-h-[38px] px-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                className={`min-h-[38px] px-1.5 rounded-xl text-[11px] whitespace-nowrap flex items-center justify-center gap-1 transition-all cursor-pointer ${
                   active
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-2xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? GLASS_SEGMENTED_PILL_ACTIVE
+                    : 'font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 <span>{tab.label}</span>
-                {tab.dot && <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />}
+                {tab.dot && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.65)] shrink-0" />
+                )}
               </button>
             );
           })}

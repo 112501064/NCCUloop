@@ -18,6 +18,7 @@ import {
   useAutoTranslateLocation,
 } from '../hooks/useAutoTranslate';
 import { I18N } from '../data/i18n';
+import { LIQUID_GLASS_CARD } from '../utils/glass';
 import { MapPin, Clock, Users, Lock } from 'lucide-react';
 
 interface CleanTaskCardProps {
@@ -78,10 +79,10 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
   return (
     <div
       onClick={onClick}
-      className={`bg-white dark:bg-slate-800 rounded-2xl border p-4 hover:shadow-xs transition-all cursor-pointer flex flex-col justify-between space-y-3 active:scale-[0.99] ${
+      className={`relative overflow-hidden rounded-2xl p-4 hover:border-sky-300/80 dark:hover:border-sky-400/40 transition-all cursor-pointer flex flex-col justify-between space-y-3 active:scale-[0.99] ${LIQUID_GLASS_CARD} ${
         isEmergency
-          ? 'border-rose-200 hover:border-rose-300 dark:border-rose-800/80 dark:hover:border-rose-600'
-          : 'border-slate-200/90 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-500'
+          ? 'ring-1 ring-rose-300/60 dark:ring-rose-500/30'
+          : ''
       }`}
     >
       {/* Optional Category Pill (ONLY shown in All Tasks) + Optional Dorm/Restroom Tag */}
@@ -115,7 +116,7 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
       </div>
 
       {/* Items 2, 3, 4, 5: Landmark · Countdown · Remaining Spots · Price */}
-      <div className="pt-2.5 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
+      <div className="pt-2.5 border-t border-slate-200/50 dark:border-white/10 flex items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 font-mono min-w-0 flex-wrap">
           {/* Item 4: Landmark Location */}
           <span className="inline-flex items-center gap-1 min-w-0">

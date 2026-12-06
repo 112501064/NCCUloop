@@ -8,6 +8,12 @@ import {
 import { I18N } from '../data/i18n';
 import { localizeChatMessageText } from '../utils/formatters';
 import { useAutoTranslateText } from '../hooks/useAutoTranslate';
+import {
+  GLASS_SEGMENTED_BAR,
+  GLASS_SEGMENTED_PILL_ACTIVE,
+  ICE_BLUE_GLASS_BADGE,
+  LIQUID_GLASS_CARD,
+} from '../utils/glass';
 import { ChevronLeft, ChevronRight, MessageSquare, UserCheck } from 'lucide-react';
 
 interface ChatsViewProps {
@@ -161,7 +167,7 @@ const InboxMessageRow: React.FC<{
     <button
       type="button"
       onClick={() => onSelect(order)}
-      className="w-full min-h-[68px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
+      className="w-full min-h-[68px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
     >
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -190,7 +196,7 @@ const InboxMessageRow: React.FC<{
         </span>
         {unreadCount > 0 ? (
           <span
-            className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-mono font-bold flex items-center justify-center tabular-nums"
+            className={`font-mono ${ICE_BLUE_GLASS_BADGE}`}
             aria-label={lang === 'zh' ? `${unreadCount} 則未讀訊息` : `${unreadCount} unread`}
           >
             {unreadCount > 99 ? '99+' : unreadCount}
@@ -215,7 +221,7 @@ const PendingApplicationRow: React.FC<{
     <button
       type="button"
       onClick={() => onReview(order)}
-      className="w-full min-h-[64px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
+      className="w-full min-h-[64px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
     >
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -325,7 +331,7 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
           </h2>
         </div>
 
-        <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden shadow-2xs">
+        <div className={`relative rounded-2xl divide-y divide-slate-200/50 dark:divide-white/10 overflow-hidden ${LIQUID_GLASS_CARD}`}>
           {creatorPendingOrders.map((order) => (
             <PendingApplicationRow
               key={order.id}
@@ -355,7 +361,7 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
   return (
     <div className="space-y-3.5 pb-24">
       {/* 100%-Width 3-Tab Segmented Bar: 我接單 / 我發佈 / 已完成 */}
-      <div className="w-full grid grid-cols-3 gap-1 p-1 bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700 rounded-2xl">
+      <div className={`w-full grid grid-cols-3 gap-1 p-1 rounded-2xl ${GLASS_SEGMENTED_BAR}`}>
         {(
           [
             {
@@ -381,15 +387,15 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[38px] px-2 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`min-h-[38px] px-2 rounded-xl text-xs whitespace-nowrap flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 active
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-2xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  ? GLASS_SEGMENTED_PILL_ACTIVE
+                  : 'font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
               <span>{tab.label}</span>
               {tab.dot && (
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.65)] shrink-0" />
               )}
             </button>
           );
@@ -401,7 +407,7 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
         <button
           type="button"
           onClick={() => setShowPendingList(true)}
-          className="w-full min-h-[52px] px-4 py-3 bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 active:scale-[0.99] rounded-2xl flex items-center justify-between gap-3 transition-all cursor-pointer shadow-2xs"
+          className={`relative overflow-hidden w-full min-h-[52px] px-4 py-3 hover:border-sky-300/80 dark:hover:border-sky-400/40 active:scale-[0.99] rounded-2xl flex items-center justify-between gap-3 transition-all cursor-pointer ${LIQUID_GLASS_CARD}`}
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-full bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 flex items-center justify-center shrink-0">
@@ -414,7 +420,7 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
             </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-mono font-bold flex items-center justify-center tabular-nums">
+            <span className={`font-mono ${ICE_BLUE_GLASS_BADGE}`}>
               {creatorPendingOrders.length}
             </span>
             <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500" />
@@ -422,10 +428,10 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
         </button>
       )}
 
-      {/* Clean Minimalist Inbox List (Task Title + Preview + Unread Red Count) */}
+      {/* Clean Minimalist Inbox List */}
       {displayedOrders.length === 0 ? (
-        <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-12 text-center space-y-3">
-          <div className="w-11 h-11 bg-stone-100 dark:bg-slate-700 text-slate-400 dark:text-slate-400 rounded-full flex items-center justify-center mx-auto">
+        <div className={`relative overflow-hidden rounded-2xl p-12 text-center space-y-3 ${LIQUID_GLASS_CARD}`}>
+          <div className="w-11 h-11 bg-white/60 dark:bg-white/10 text-slate-400 dark:text-slate-300 rounded-full border border-white/75 dark:border-white/15 flex items-center justify-center mx-auto">
             <MessageSquare className="w-5 h-5" strokeWidth={1.7} />
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
@@ -443,7 +449,7 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
           </p>
         </div>
       ) : (
-        <div className="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden shadow-2xs">
+        <div className={`relative rounded-2xl divide-y divide-slate-200/50 dark:divide-white/10 overflow-hidden ${LIQUID_GLASS_CARD}`}>
           {displayedOrders.map((order) => (
             <InboxMessageRow
               key={order.id}

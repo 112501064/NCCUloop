@@ -7,6 +7,11 @@ interface SplashScreenProps {
 
 export const SPLASH_SESSION_KEY = 'loop_nccu_splash_played_v2';
 
+const PATH_L = 'M 30 20 L 30 58 Q 30 68 40 68 L 66 68';
+const PATH_O1 = 'M 106 20 A 24 24 0 1 0 106 68 A 24 24 0 1 0 106 20';
+const PATH_O2 = 'M 142 20 A 24 24 0 1 0 142 68 A 24 24 0 1 0 142 20';
+const PATH_P = 'M 188 68 L 188 20 L 214 20 A 14.5 14.5 0 0 1 214 49 L 188 49';
+
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
   const [visible, setVisible] = useState<boolean>(true);
   const prefersReducedMotion =
@@ -20,8 +25,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
       // ignore
     }
 
-    const fadeStartMs = prefersReducedMotion ? 400 : 1550;
-    const finishMs = prefersReducedMotion ? 650: 1850;
+    const fadeStartMs = prefersReducedMotion ? 350 : 1200;
+    const finishMs = prefersReducedMotion ? 580 : 1460;
 
     const fadeTimer = window.setTimeout(() => {
       setVisible(false);
@@ -37,6 +42,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
     };
   }, [onComplete, prefersReducedMotion]);
 
+  const drawTransition = (delay: number, duration: number) =>
+    prefersReducedMotion
+      ? { duration: 0.08 }
+      : { delay, duration, ease: [0.22, 1, 0.36, 1] as const };
+
   return (
     <AnimatePresence>
       {visible && (
@@ -44,65 +54,168 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
           key="loop-nccu-splash"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
           className="fixed inset-0 z-[1500] ambient-mesh-bg flex flex-col items-center justify-center select-none pointer-events-auto"
           aria-label="LOOP NCCU"
         >
-          {/* Central Animated LOOP Cursive/Geometric Stroke Drawing + Glowing Orb */}
+          {/* Central Geometric Precision LOOP + Interlocked Glass Rings */}
           <div className="relative w-72 h-36 flex flex-col items-center justify-center">
             {/* Soft Ambient Center Glow */}
-            <div className="absolute w-24 h-24 rounded-full bg-sky-300/30 dark:bg-sky-500/20 blur-2xl" />
+            <motion.div
+              initial={prefersReducedMotion ? { opacity: 0.6, scale: 1 } : { opacity: 0.2, scale: 0.85 }}
+              animate={{ opacity: 0.75, scale: 1.05 }}
+              transition={prefersReducedMotion ? { duration: 0.1 } : { duration: 0.9, ease: 'easeOut' }}
+              className="absolute w-36 h-24 rounded-full bg-sky-300/35 dark:bg-sky-400/20 blur-2xl"
+            />
 
-            {/* SVG Path Writing LOOP */}
+            {/* Crystal Light Orb Sweep Across Letters */}
+            {!prefersReducedMotion && (
+              <motion.div
+                initial={{ x: -115, opacity: 0, scale: 0.7 }}
+                animate={{
+                  x: [-115, -20, 45, 110],
+                  opacity: [0, 1, 0.95, 0],
+                  scale: [0.7, 1.15, 1.05, 0.75],
+                }}
+                transition={{ duration: 0.98, ease: [0.22, 1, 0.36, 1] }}
+                className="pointer-events-none absolute top-7 w-12 h-12 rounded-full bg-white/90 dark:bg-sky-200/80 blur-md shadow-[0_0_28px_rgba(56,189,248,0.85)] z-20"
+              />
+            )}
+
+            {/* Geometric Precision SVG Wordmark */}
             <svg
-              viewBox="0 0 280 90"
+              viewBox="0 0 250 88"
               fill="none"
-              className="w-64 h-20 overflow-visible relative z-10"
+              className="w-64 h-22 overflow-visible relative z-10"
               aria-hidden="true"
             >
               <defs>
-                <linearGradient id="loopPathGrad" x1="0" y1="0" x2="280" y2="0" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#38BDF8" />
-                  <stop offset="50%" stopColor="#818CF8" />
-                  <stop offset="100%" stopColor="#C084FC" />
+                <linearGradient
+                  id="loopGlassStroke"
+                  x1="20"
+                  y1="16"
+                  x2="232"
+                  y2="72"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#0EA5E9" stopOpacity="0.9" />
+                  <stop offset="38%" stopColor="#38BDF8" stopOpacity="0.95" />
+                  <stop offset="68%" stopColor="#A5B4FC" stopOpacity="0.92" />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.98" />
                 </linearGradient>
+                <linearGradient
+                  id="loopGlassSpecular"
+                  x1="20"
+                  y1="16"
+                  x2="232"
+                  y2="72"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.88" />
+                  <stop offset="50%" stopColor="#E0F2FE" stopOpacity="0.72" />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.92" />
+                </linearGradient>
+                <filter id="loopSoftBloom" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="2.2" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
               </defs>
-              {/* Background faint guide */}
-              <path
-                d="M 22 70 C 12 70 8 50 18 35 C 28 20 48 20 54 45 C 60 70 42 75 32 60 M 82 20 L 82 70 C 82 75 92 75 98 70 L 115 50 M 138 20 L 138 70 M 138 45 L 158 45 M 180 20 L 180 70 M 180 20 L 202 20 M 180 45 L 198 45 M 180 70 L 202 70 M 224 20 L 224 70 M 224 20 L 248 20 M 224 45 L 244 45 M 224 70 L 248 70"
+
+              {/* Translucent Frosted Guide Silhouette */}
+              <g
                 stroke="currentColor"
-                strokeWidth="7"
+                strokeWidth="8"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="text-slate-300/30 dark:text-white/10"
-              />
-              {/* Animated drawing path */}
-              <motion.path
-                d="M 22 70 C 12 70 8 50 18 35 C 28 20 48 20 54 45 C 60 70 42 75 32 60 M 82 20 L 82 70 C 82 75 92 75 98 70 L 115 50 M 138 20 L 138 70 M 138 45 L 158 45 M 180 20 L 180 70 M 180 20 L 202 20 M 180 45 L 198 45 M 180 70 L 202 70 M 224 20 L 224 70 M 224 20 L 248 20 M 224 45 L 244 45 M 224 70 L 248 70"
-                stroke="url(#loopPathGrad)"
+                className="text-white/50 dark:text-white/10"
+              >
+                <path d={PATH_L} />
+                <path d={PATH_O1} />
+                <path d={PATH_O2} />
+                <path d={PATH_P} />
+              </g>
+
+              {/* Layered Frosted Glass Animated Strokes */}
+              <g
+                stroke="url(#loopGlassStroke)"
                 strokeWidth="7.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                initial={{ pathLength: 0, opacity: 0 }}
-                animate={{ pathLength: 1, opacity: 1 }}
-                transition={
-                  prefersReducedMotion
-                    ? { duration: 0.1 }
-                    : { duration: 1.15, ease: [0.22, 1, 0.36, 1] }
-                }
-              />
+                filter="url(#loopSoftBloom)"
+              >
+                <motion.path
+                  d={PATH_L}
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: 1 }}
+                  transition={drawTransition(0.02, 0.36)}
+                />
+                <motion.path
+                  d={PATH_O1}
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: 0.92 }}
+                  transition={drawTransition(0.16, 0.48)}
+                />
+                <motion.path
+                  d={PATH_O2}
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: 0.88 }}
+                  transition={drawTransition(0.32, 0.48)}
+                />
+                <motion.path
+                  d={PATH_P}
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: 1 }}
+                  transition={drawTransition(0.48, 0.42)}
+                />
+              </g>
+
+              {/* Crisp Inner Specular Glass Edge */}
+              <g
+                stroke="url(#loopGlassSpecular)"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <motion.path
+                  d={PATH_L}
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: 0.9 }}
+                  transition={drawTransition(0.05, 0.36)}
+                />
+                <motion.path
+                  d={PATH_O1}
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: 0.85 }}
+                  transition={drawTransition(0.19, 0.48)}
+                />
+                <motion.path
+                  d={PATH_O2}
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: 0.85 }}
+                  transition={drawTransition(0.35, 0.48)}
+                />
+                <motion.path
+                  d={PATH_P}
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: 0.9 }}
+                  transition={drawTransition(0.51, 0.42)}
+                />
+              </g>
             </svg>
 
             {/* NCCU Fade Up Wordmark */}
             <motion.div
-              initial={prefersReducedMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
+              initial={prefersReducedMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={
                 prefersReducedMotion
-                  ? { duration: 0.1 }
-                  : { delay: 0.95, duration: 0.38, ease: [0.16, 1, 0.3, 1] }
+                  ? { duration: 0.08 }
+                  : { delay: 0.68, duration: 0.32, ease: [0.16, 1, 0.3, 1] }
               }
-              className="mt-3 relative z-10"
+              className="mt-2.5 relative z-10"
             >
               <span className="text-sm sm:text-base font-bold tracking-[0.35em] uppercase text-slate-800 dark:text-slate-100">
                 NCCU

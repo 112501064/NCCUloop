@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
+import {
+  GLASS_SEGMENTED_BAR,
+  GLASS_SEGMENTED_PILL_ACTIVE,
+  HIGH_CONTRAST_BUTTON,
+  LIQUID_GLASS_CARD,
+  SPRING_PHYSICS,
+} from '../utils/glass';
 import {
   Smartphone,
   Share,
@@ -85,7 +91,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
         )}
 
         {/* Platform Switcher Tabs */}
-        <div className="grid grid-cols-3 gap-1.5 bg-slate-100 dark:bg-slate-900/70 p-1 rounded-xl border border-transparent dark:border-slate-700">
+        <div className={`grid grid-cols-3 gap-1.5 p-1 rounded-xl ${GLASS_SEGMENTED_BAR}`}>
           {(
             [
               { id: 'ios', labelZh: 'iOS / iPad', labelEn: 'iOS / iPad' },
@@ -97,10 +103,10 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setSelectedPlatform(tab.id)}
-              className={`py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`py-2 px-2 rounded-lg text-xs transition-all cursor-pointer ${
                 selectedPlatform === tab.id
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-sm'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  ? GLASS_SEGMENTED_PILL_ACTIVE
+                  : 'font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
               {lang === 'zh' ? tab.labelZh : tab.labelEn}
@@ -209,9 +215,9 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
         <button
           type="button"
           onClick={onDismiss}
-          className="w-full py-3.5 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          className={`w-full py-3.5 rounded-full text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
         >
-          {lang === 'zh' ? '下次再說 / 直接進入大廳' : 'Skip for Now / Enter Campus Feed'}
+          {lang === 'zh' ? '下一步：設定裝置權限' : 'Next: Device Permissions'}
           <ArrowRight className="w-4 h-4" />
         </button>
       </motion.div>

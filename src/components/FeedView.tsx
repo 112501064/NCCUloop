@@ -24,6 +24,11 @@ import { getCachedTranslation, isPostExpired } from '../utils/formatters';
 import { getEffectiveMutualDirection } from '../config/appConfig';
 import { I18N } from '../data/i18n';
 import {
+  GLASS_SEGMENTED_BAR,
+  GLASS_SEGMENTED_PILL_ACTIVE,
+  LIQUID_GLASS_CARD,
+} from '../utils/glass';
+import {
   ArrowLeft,
   Car,
   ChevronDown,
@@ -222,10 +227,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
         <button
           type="button"
           onClick={() => handleOpenCategory('all')}
-          className="w-full bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 hover:border-sky-300 dark:hover:border-sky-500/60 active:scale-[0.99] rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer flex items-center justify-between gap-3 shadow-2xs"
+          className={`relative w-full overflow-hidden hover:border-sky-300/80 dark:hover:border-sky-400/40 active:scale-[0.99] rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${LIQUID_GLASS_CARD}`}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-sky-500 dark:bg-sky-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-11 h-11 rounded-2xl bg-sky-500/90 text-white flex items-center justify-center shrink-0 shadow-[0_6px_16px_rgba(14,165,233,0.3)] border border-white/40">
               <LayoutGrid className="w-6 h-6" strokeWidth={1.8} />
             </div>
             <div className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">
@@ -233,15 +238,17 @@ export const FeedView: React.FC<FeedViewProps> = ({
             </div>
           </div>
 
-          {categoryStats.totalUnread > 0 ? (
-            <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-rose-600 text-white text-xs font-mono font-bold flex items-center justify-center tabular-nums shrink-0">
-              {categoryStats.totalUnread > 99 ? '99+' : categoryStats.totalUnread}
-            </span>
-          ) : (
-            <span className="text-sm font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0 px-1">
+          <div className="flex items-center gap-1.5 shrink-0 px-1">
+            {categoryStats.totalUnread > 0 && (
+              <span
+                className="w-1.5 h-1.5 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.65)] shrink-0"
+                aria-hidden="true"
+              />
+            )}
+            <span className="text-xs font-medium text-slate-400 dark:text-slate-500 tabular-nums">
               {visibleOpenPosts.length}
             </span>
-          )}
+          </div>
         </button>
 
         {/* 2x4 Equal-Fill 8 Category Cards */}
@@ -256,32 +263,34 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() => handleOpenCategory(cat.id)}
-                className={`bg-white dark:bg-slate-800 border active:scale-[0.98] rounded-2xl p-4 text-left transition-all cursor-pointer flex flex-col justify-between min-h-[118px] shadow-2xs ${
+                className={`relative overflow-hidden active:scale-[0.98] rounded-2xl p-4 text-left transition-all cursor-pointer flex flex-col justify-between min-h-[118px] ${LIQUID_GLASS_CARD} ${
                   isEmergency
-                    ? 'border-rose-200/90 hover:border-rose-400 dark:border-rose-800/80 dark:hover:border-rose-600'
-                    : 'border-slate-200/90 hover:border-sky-300 dark:border-slate-700 dark:hover:border-sky-500/60'
+                    ? 'hover:border-rose-300/80 dark:hover:border-rose-400/40'
+                    : 'hover:border-sky-300/80 dark:hover:border-sky-400/40'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div
-                    className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${
+                    className={`w-11 h-11 rounded-2xl border backdrop-blur-md flex items-center justify-center shrink-0 ${
                       isEmergency
-                        ? 'bg-rose-50 border-rose-200/80 dark:bg-rose-950/50 dark:border-rose-800/80'
-                        : 'bg-stone-50 border-slate-200/80 dark:bg-slate-900/70 dark:border-slate-700'
+                        ? 'bg-rose-50/75 border-rose-200/75 dark:bg-rose-500/15 dark:border-rose-400/25'
+                        : 'bg-white/60 border-white/80 dark:bg-white/[0.08] dark:border-white/15'
                     }`}
                   >
                     {getCategoryLineIcon(cat.id)}
                   </div>
 
-                  {unreadCount > 0 ? (
-                    <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-mono font-bold flex items-center justify-center tabular-nums shrink-0">
-                      {unreadCount > 99 ? '99+' : unreadCount}
-                    </span>
-                  ) : (
-                    <span className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0 pt-0.5">
+                  <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                    {unreadCount > 0 && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.65)] shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="text-xs font-medium text-slate-400 dark:text-slate-500 tabular-nums">
                       {totalCount}
                     </span>
-                  )}
+                  </div>
                 </div>
 
                 <div className="mt-3">
@@ -374,7 +383,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
             setSearchQuery('');
             setDirectionFilter('all');
           }}
-          className="w-10 h-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+          className="w-10 h-10 rounded-xl bg-white/60 dark:bg-white/[0.08] backdrop-blur-xl border border-white/75 dark:border-white/15 hover:bg-white/80 dark:hover:bg-white/[0.14] text-slate-700 dark:text-slate-200 inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors shadow-2xs"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
@@ -384,7 +393,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
             aria-label={lang === 'zh' ? '切換任務分類' : 'Switch task category'}
             value={selectedCategory}
             onChange={(e) => handleOpenCategory(e.target.value as 'all' | PrimaryTaskCategory)}
-            className="w-full min-h-[40px] appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-xl pl-3.5 pr-9 py-2 text-xs font-bold text-slate-900 dark:text-slate-50 focus:outline-none focus:border-slate-400 dark:focus:border-slate-500 cursor-pointer"
+            className="w-full min-h-[40px] appearance-none bg-white/60 dark:bg-white/[0.08] backdrop-blur-xl border border-white/75 dark:border-white/15 hover:border-sky-300/80 dark:hover:border-white/25 rounded-xl pl-3.5 pr-9 py-2 text-xs font-bold text-slate-900 dark:text-slate-50 focus:outline-none cursor-pointer shadow-2xs"
           >
             <option value="all">{lang === 'zh' ? '全部動態' : 'All Tasks'}</option>
             {EIGHT_TASK_CATEGORIES.map((cat) => (
@@ -400,7 +409,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
         <button
           type="button"
           onClick={() => setSortBy((prev) => (prev === 'latest' ? 'closest' : 'latest'))}
-          className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[40px] px-3 rounded-xl bg-white/60 dark:bg-white/[0.08] backdrop-blur-xl border border-white/75 dark:border-white/15 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-white/[0.14] transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
         >
           {sortBy === 'latest' ? t.pillLatest : t.pillClosest}
         </button>
@@ -408,7 +417,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
       {/* Keyword Search Input */}
       <div className="relative flex items-center">
-        <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 pointer-events-none" />
+        <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 pointer-events-none z-10" />
         <input
           type="text"
           value={searchQuery}
@@ -418,14 +427,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
               ? '搜尋任務標題、內容或政大地標...'
               : 'Search tasks, details, or NCCU landmarks...'
           }
-          className="w-full min-h-[44px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-sky-400 dark:focus:border-sky-400 rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-2xs focus:outline-none transition-colors"
+          className="w-full min-h-[44px] bg-white/60 dark:bg-white/[0.08] backdrop-blur-xl border border-white/75 dark:border-white/15 focus:border-sky-400 dark:focus:border-sky-400 rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-2xs focus:outline-none transition-colors"
         />
         {searchQuery.length > 0 && (
           <button
             type="button"
             aria-label={lang === 'zh' ? '清除搜尋' : 'Clear search'}
             onClick={() => setSearchQuery('')}
-            className="absolute right-2 w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+            className="absolute right-2 w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-white/70 dark:hover:text-slate-200 dark:hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -433,7 +442,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
       </div>
 
       {/* 100%-Width Segmented Filter Bar: 全部 / 對方求助 / 對方提供 */}
-      <div className="w-full grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700">
+      <div className={`w-full grid grid-cols-3 gap-1 p-1 rounded-2xl ${GLASS_SEGMENTED_BAR}`}>
         {(
           [
             { id: 'all' as const, zh: '全部', en: 'All' },
@@ -447,10 +456,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setDirectionFilter(tab.id)}
-              className={`min-h-[36px] px-2 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[36px] px-2 py-1.5 rounded-xl text-xs whitespace-nowrap transition-all cursor-pointer ${
                 active
-                  ? 'bg-sky-50/90 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-400/30 shadow-2xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
+                  ? GLASS_SEGMENTED_PILL_ACTIVE
+                  : 'font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
               }`}
             >
               {lang === 'zh' ? tab.zh : tab.en}
@@ -461,7 +470,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
       {/* Filtered Task Cards */}
       {postsWithDistance.length === 0 ? (
-        <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-8 text-center space-y-3 text-xs text-slate-500 dark:text-slate-400">
+        <div className={`relative overflow-hidden rounded-2xl p-8 text-center space-y-3 text-xs text-slate-500 dark:text-slate-400 ${LIQUID_GLASS_CARD}`}>
           <p className="font-bold text-sm text-slate-800 dark:text-slate-100">
             {hasActiveFilters
               ? lang === 'zh'
@@ -488,7 +497,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
               type="button"
               aria-label={lang === 'zh' ? '返回分類選單' : 'Back to Categories'}
               onClick={() => setSelectedCategory('menu')}
-              className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center cursor-pointer transition-colors"
+              className="w-10 h-10 rounded-xl bg-white/60 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 hover:bg-white/80 dark:hover:bg-white/[0.15] text-slate-700 dark:text-slate-200 inline-flex items-center justify-center cursor-pointer transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>

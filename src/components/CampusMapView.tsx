@@ -15,7 +15,13 @@ import {
 import { I18N } from '../data/i18n';
 import { ArrowRight, Clock, Loader2, MapPin, Navigation, Users, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { LIQUID_GLASS_CARD, SPRING_PHYSICS, TACTILE_SPRING } from '../utils/glass';
+import {
+  GLASS_SEGMENTED_BAR,
+  GLASS_SEGMENTED_PILL_ACTIVE,
+  LIQUID_GLASS_CARD,
+  SPRING_PHYSICS,
+  TACTILE_SPRING,
+} from '../utils/glass';
 
 export type MapZoneFilter = 'all' | 'downhill' | 'uphill_dorms' | 'zhinan';
 
@@ -248,12 +254,12 @@ const DistanceSortedTaskCard: React.FC<{
           onFocusOnMap();
         }
       }}
-      className={`rounded-2xl border p-3.5 transition-all cursor-pointer space-y-2.5 active:scale-[0.99] ${
+      className={`relative overflow-hidden rounded-2xl p-3.5 transition-all cursor-pointer space-y-2.5 active:scale-[0.99] ${LIQUID_GLASS_CARD} ${
         isFocused
-          ? 'bg-sky-50/90 dark:bg-sky-500/15 border-sky-400 dark:border-sky-400/70 ring-2 ring-sky-400/25 shadow-sm'
+          ? 'border-sky-400/90 dark:border-sky-400/70 ring-2 ring-sky-400/30'
           : isEmergency
-            ? 'bg-white dark:bg-slate-800 border-rose-200 hover:border-rose-300 dark:border-rose-800/80 dark:hover:border-rose-600'
-            : 'bg-white dark:bg-slate-800 border-slate-200/90 hover:border-sky-300 dark:border-slate-700 dark:hover:border-sky-500/50'
+            ? 'ring-1 ring-rose-300/60 dark:ring-rose-500/30'
+            : 'hover:border-sky-300/80 dark:hover:border-sky-400/40'
       }`}
     >
       <div className="flex items-start justify-between gap-2.5">
@@ -521,16 +527,16 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   return (
     <div className="space-y-3 pb-24">
       {/* 100%-Width Non-Wrapping Zone Focus Bar */}
-      <div className="w-full grid grid-cols-4 gap-1.5">
+      <div className={`w-full grid grid-cols-4 gap-1 p-1 rounded-full ${GLASS_SEGMENTED_BAR}`}>
         {zoneOptions.map((opt) => (
           <button
             key={opt.id}
             type="button"
             onClick={() => handleSelectZone(opt.id)}
-            className={`min-h-[40px] px-1.5 py-2 rounded-full text-[11px] sm:text-xs whitespace-nowrap font-semibold border transition-colors cursor-pointer text-center ${
+            className={`min-h-[38px] px-1.5 py-1.5 rounded-full text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer text-center ${
               zoneFilter === opt.id
-                ? 'bg-sky-500 text-white border-sky-500 dark:bg-sky-500/25 dark:border-sky-400/40 dark:text-sky-300'
-                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                ? GLASS_SEGMENTED_PILL_ACTIVE
+                : 'font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             {opt.label}
@@ -655,7 +661,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
         </div>
 
         {sortedPosts.length === 0 ? (
-          <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+          <div className={`relative overflow-hidden rounded-2xl p-6 text-center text-xs text-slate-500 dark:text-slate-400 ${LIQUID_GLASS_CARD}`}>
             {lang === 'zh'
               ? '此區域目前暫無開放中的任務'
               : 'No live tasks in this campus zone right now.'}

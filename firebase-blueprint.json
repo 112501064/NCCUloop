@@ -32,6 +32,7 @@
         "isVerifiedStudent": { "type": "boolean" },
         "isProfileSetup": { "type": "boolean" },
         "seenTips": { "type": "object", "description": "One-time contextual feature tips dismissal flags" },
+        "autoCalendarSync": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "nccuEmail", "nickname", "isVerifiedStudent", "updatedAt"]
@@ -227,6 +228,8 @@
         "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "taskId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "reportId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "pushedAt": { "type": "number" },
         "read": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },

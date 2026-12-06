@@ -15,6 +15,38 @@ export interface DispatchPwaNotificationOptions {
   data?: PwaPushPayload;
 }
 
+const PUSHED_EVENTS_KEY_PREFIX = 'nccu_loop_pushed_events_';
+const MAX_PUSHED_EVENTS = 500;
+
+function readPushedEventIds(uid: string): string[] {
+  if (typeof window === 'undefined' || !uid) return [];
+  try {
+    const raw = window.localStorage.getItem(`${PUSHED_EVENTS_KEY_PREFIX}${uid}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function hasPushedEvent(uid: string, eventId: string): boolean {
+  if (!uid || !eventId) return false;
+  return readPushedEventIds(uid).includes(eventId);
+}
+
+export function markEventPushed(uid: string, eventId: string): void {
+  if (typeof window === 'undefined' || !uid || !eventId) return;
+  try {
+    const existing = readPushedEventIds(uid);
+    if (existing.includes(eventId)) return;
+    const next = [...existing, eventId].slice(-MAX_PUSHED_EVENTS);
+    window.localStorage.setItem(`${PUSHED_EVENTS_KEY_PREFIX}${uid}`, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function getNotificationPermissionState(): 'granted' | 'denied' | 'default' | 'unsupported' {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
@@ -22,7 +54,13 @@ export function getNotificationPermissionState(): 'granted' | 'denied' | 'defaul
   return Notification.permission;
 }
 
-export async function dispatchPwaNotification(options: DispatchPwaNotificationOptions): Promise<boolean> {
+export async function dispatchPwaNotification(
+  options: DispatchPwaNotificationOptions,
+  dedup?: { uid: string; eventId: string }
+): Promise<boolean> {
+  if (dedup?.uid && dedup?.eventId && hasPushedEvent(dedup.uid, dedup.eventId)) {
+    return false;
+  }
   if (typeof window === 'undefined' || !('Notification' in window)) return false;
   if (Notification.permission !== 'granted') return false;
 
@@ -37,9 +75,12 @@ export async function dispatchPwaNotification(options: DispatchPwaNotificationOp
           icon: '/pwa-192x192.png',
           badge: '/pwa-192x192.png',
           tag: tag || `nccu-loop-${Date.now()}`,
-          renotify: true,
+          renotify: false,
           data: data || {},
         } as NotificationOptions);
+        if (dedup?.uid && dedup?.eventId) {
+          markEventPushed(dedup.uid, dedup.eventId);
+        }
         return true;
       }
     }
@@ -65,6 +106,9 @@ export async function dispatchPwaNotification(options: DispatchPwaNotificationOp
       }
       notification.close();
     };
+    if (dedup?.uid && dedup?.eventId) {
+      markEventPushed(dedup.uid, dedup.eventId);
+    }
     return true;
   } catch {
     return false;

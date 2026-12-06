@@ -119,6 +119,7 @@ export interface UserProfile {
   canTutorSubjects: string[];
   subscribedTags: string[];
   seenTips?: SeenTipsMap;
+  autoCalendarSync?: boolean;
   walletBalance: number;
   boundPaymentGateways: string[];
 }
@@ -392,6 +393,8 @@ export interface NotificationItem {
   orderId?: string;
   taskId?: string;
   reportId?: string;
+  eventId?: string;
+  pushedAt?: number;
   read: boolean;
   createdAtMs?: number;
 }

@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
+import {
+  GLASS_MODAL_BACKDROP,
+  HIGH_CONTRAST_BUTTON,
+  LIQUID_GLASS_CARD,
+  SPRING_PHYSICS,
+} from '../utils/glass';
 import {
   PostItem,
   OrderItem,
@@ -346,13 +351,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           )}
 
           {/* Auto-translated Description */}
-          <div className="bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+          <div className="bg-white/55 dark:bg-white/[0.06] backdrop-blur-md border border-white/75 dark:border-white/15 rounded-xl p-4 text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
             {displayDesc}
           </div>
 
           {/* 2 Split Side-by-Side Stat Cards: Distance & Countdown (#39) */}
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="p-3 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 rounded-xl flex items-center gap-2.5 text-sky-900 dark:text-sky-100">
+            <div className="p-3 bg-sky-50/75 dark:bg-sky-500/15 backdrop-blur-md border border-sky-200/70 dark:border-sky-400/30 rounded-xl flex items-center gap-2.5 text-sky-900 dark:text-sky-100">
               <MapPin className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
               <div className="min-w-0">
                 <div className="font-bold text-xs truncate">{displayLocation}</div>
@@ -362,7 +367,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               </div>
             </div>
 
-            <div className="p-3 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center gap-2.5 text-slate-900 dark:text-slate-100">
+            <div className="p-3 bg-white/55 dark:bg-white/[0.06] backdrop-blur-md border border-white/75 dark:border-white/15 rounded-xl flex items-center gap-2.5 text-slate-900 dark:text-slate-100">
               <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
               <div className="min-w-0">
                 <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
@@ -376,7 +381,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           </div>
 
           {/* Payment Info */}
-          <div className="p-3 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl space-y-1">
+          <div className="p-3 bg-white/55 dark:bg-white/[0.06] backdrop-blur-md border border-white/75 dark:border-white/15 rounded-xl space-y-1">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-100">
                 <CreditCard className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
@@ -398,7 +403,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           </div>
 
           {post.femaleOnlyRecommended && !isSexRestricted && (
-            <div className="p-2.5 bg-stone-100 dark:bg-slate-900/70 border border-stone-200 dark:border-slate-700 rounded-xl flex items-center gap-2 text-slate-800 dark:text-slate-200 text-xs">
+            <div className="p-2.5 bg-white/55 dark:bg-white/[0.06] backdrop-blur-md border border-white/75 dark:border-white/15 rounded-xl flex items-center gap-2 text-slate-800 dark:text-slate-200 text-xs">
               <ShieldAlert className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" />
               <span>
                 {lang === 'zh'
@@ -421,12 +426,12 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 shrink-0 bg-slate-50 dark:bg-slate-900">
+        <div className="p-4 border-t border-white/50 dark:border-white/10 flex items-center justify-between gap-2 shrink-0 bg-white/45 dark:bg-white/[0.04] backdrop-blur-xl">
           {!isMyPost && onViewCreatorProfile ? (
             <button
               type="button"
               onClick={() => onViewCreatorProfile(post)}
-              className="min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[40px] px-3 py-2 rounded-full border border-white/80 dark:border-white/15 bg-white/60 dark:bg-white/[0.08] hover:bg-white/85 dark:hover:bg-white/[0.15] text-slate-700 dark:text-slate-200 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 backdrop-blur-md"
             >
               <UserCheck className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
               <span>{lang === 'zh' ? '查看發佈者檔案' : 'Creator Profile'}</span>
@@ -507,10 +512,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 type="button"
                 disabled={isApplying}
                 onClick={handleClaim}
-                className={`px-4 py-2.5 disabled:opacity-50 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer text-xs flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-5 py-2.5 disabled:opacity-50 font-bold rounded-full transition-all cursor-pointer text-xs flex items-center gap-1.5 whitespace-nowrap ${
                   isEmergency
-                    ? 'bg-rose-600 hover:bg-rose-700'
-                    : 'bg-sky-500 hover:bg-sky-600'
+                    ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs'
+                    : HIGH_CONTRAST_BUTTON
                 }`}
               >
                 {isApplying && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
