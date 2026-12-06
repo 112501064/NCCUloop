@@ -34,21 +34,60 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
   onComplete,
 }) => {
   const [pageIndex, setPageIndex] = useState<number>(0);
+  const [subStep, setSubStep] = useState<number>(0);
   const touchStartXRef = useRef<number | null>(null);
 
-  const isLastPage = pageIndex === TOTAL_PAGES - 1;
+  const page4Items = [
+    {
+      icon: Link2,
+      titleZh: '支援多平台同步發佈',
+      titleEn: 'Multi-Platform Sync',
+      descZh: '一鍵貼上 FB 交流版 / Dcard 貼文自動整理',
+      descEn: 'Auto-fill from FB Exchange & Dcard posts',
+    },
+    {
+      icon: Tags,
+      titleZh: '個性化興趣泡泡',
+      titleEn: 'Custom Topic Bubbles',
+      descZh: '追蹤最常幫忙或關心的校園話題',
+      descEn: 'Follow campus topics you care about most',
+    },
+    {
+      icon: BellRing,
+      titleZh: '即時通知 × 本機日曆',
+      titleEn: 'Live Alerts × Calendar',
+      descZh: '接單進度與面交行程自動同步提醒',
+      descEn: 'Real-time updates synced to device calendar',
+    },
+  ];
+
+  const isLastPage = pageIndex === TOTAL_PAGES - 1 && (pageIndex !== 3 || subStep === page4Items.length - 1);
   const stepLabel = `0${pageIndex + 1} / 0${TOTAL_PAGES}`;
 
   const handleNext = () => {
-    if (isLastPage) {
+    if (pageIndex === 3 && subStep < page4Items.length - 1) {
+      setSubStep((s) => s + 1);
+    } else if (isLastPage) {
       onComplete();
     } else {
-      setPageIndex((prev) => Math.min(TOTAL_PAGES - 1, prev + 1));
+      setPageIndex((prev) => {
+        const next = Math.min(TOTAL_PAGES - 1, prev + 1);
+        if (next === 3) setSubStep(0);
+        return next;
+      });
     }
   };
 
   const handlePrev = () => {
-    setPageIndex((prev) => Math.max(0, prev - 1));
+    if (pageIndex === 3 && subStep > 0) {
+      setSubStep((s) => s - 1);
+    } else {
+      setPageIndex((prev) => {
+        const next = Math.max(0, prev - 1);
+        if (next === 3) setSubStep(page4Items.length - 1);
+        return next;
+      });
+    }
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -311,26 +350,31 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
             )}
 
             {pageIndex === 3 && (
-              <div className="grid grid-cols-2 gap-2.5">
-                {matrixItems.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <div
-                      key={item.titleZh}
-                      className={`rounded-2xl p-3 bg-gradient-to-br ${item.tint} border border-white/90 dark:border-white/15 backdrop-blur-xl shadow-[0_6px_18px_rgba(15,23,42,0.05)] space-y-1.5`}
-                    >
-                      <div className="w-7 h-7 rounded-xl bg-white/85 dark:bg-white/[0.1] border border-white/90 dark:border-white/15 flex items-center justify-center">
-                        <Icon className={`w-3.5 h-3.5 ${item.iconColor}`} />
-                      </div>
-                      <div className="text-[11px] font-bold text-slate-900 dark:text-neutral-50 leading-snug">
-                        {lang === 'zh' ? item.titleZh : item.titleEn}
-                      </div>
-                      <p className="text-[10px] text-slate-500 dark:text-neutral-400 leading-snug">
-                        {lang === 'zh' ? item.descZh : item.descEn}
-                      </p>
-                    </div>
-                  );
-                })}
+              <div className="relative h-44 rounded-3xl bg-gradient-to-br from-fuchsia-100/55 via-white/80 to-sky-100/60 dark:from-white/[0.06] dark:via-white/[0.04] dark:to-purple-500/10 p-5 flex flex-col items-center justify-center text-center space-y-3 overflow-hidden shadow-sm">
+                <div className="w-12 h-12 rounded-2xl bg-white/90 dark:bg-white/[0.12] flex items-center justify-center shadow-md">
+                  {React.createElement(page4Items[subStep].icon, {
+                    className: 'w-6 h-6 text-sky-600 dark:text-sky-300',
+                  })}
+                </div>
+                <div className="space-y-1">
+                  <div className="text-xs font-bold text-slate-900 dark:text-neutral-50">
+                    {lang === 'zh' ? page4Items[subStep].titleZh : page4Items[subStep].titleEn}
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-neutral-300 max-w-[260px] leading-relaxed">
+                    {lang === 'zh' ? page4Items[subStep].descZh : page4Items[subStep].descEn}
+                  </p>
+                </div>
+                {/* Sub-step Dots */}
+                <div className="flex items-center gap-1.5 pt-1">
+                  {page4Items.map((_, idx) => (
+                    <span
+                      key={idx}
+                      className={`h-1.5 rounded-full transition-all duration-300 ${
+                        idx === subStep ? 'w-5 bg-sky-500' : 'w-1.5 bg-slate-300 dark:bg-white/30'
+                      }`}
+                    />
+                  ))}
+                </div>
               </div>
             )}
 

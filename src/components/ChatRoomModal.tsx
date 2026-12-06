@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import confetti from 'canvas-confetti';
 import {
   BRIGHT_MODAL_CARD,
   CHARCOAL_MODAL_HEADER,
@@ -902,6 +903,9 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
     await updateOrderFields(patch);
     await sendTextMessage(notice, true);
+    if (peerDone) {
+      confetti({ particleCount: 160, spread: 90, origin: { y: 0.6 } });
+    }
     onShowToast(
       peerDone
         ? lang === 'zh'
