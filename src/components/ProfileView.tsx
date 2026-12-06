@@ -1,11 +1,17 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion } from 'motion/react';
 import {
+  CHARCOAL_MODAL_HEADER,
+  FOLDER_TAB_ACTIVE,
+  FOLDER_TAB_INACTIVE,
+  FOLDER_TAB_RAIL,
   GLASS_MODAL_BACKDROP,
   GLASS_SEGMENTED_BAR,
   GLASS_SEGMENTED_PILL_ACTIVE,
   HIGH_CONTRAST_BUTTON,
+  IRIDESCENT_MODAL_FRAME,
   LIQUID_GLASS_CARD,
+  MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
 import {
@@ -112,13 +118,16 @@ interface ProfileViewProps {
   onToggleAutoCalendarSync?: (enabled: boolean) => void;
   onShowToast?: (msg: string) => void;
   onOpenTranscriptVerify: () => void;
+  allPosts?: PostItem[];
+  onToggleBookmark?: (postId: string) => void;
   onLogout: () => void;
   nowMs?: number;
   lang: Language;
 }
 
 type ProfileSubView = 'main' | 'my_tasks' | 'edit_profile' | 'settings';
-type MyTasksTopTab = 'posted' | 'accepted' | 'completed';
+type EditProfileTab = 'basic' | 'payment' | 'tags';
+type MyTasksTopTab = 'posted' | 'accepted' | 'completed' | 'bookmarked';
 type PostedSubTab = 'lobby' | 'closed' | 'expired';
 type AcceptedSubTab = 'pending' | 'in_progress';
 type CompletedSubTab = 'claimed' | 'posted';
@@ -148,7 +157,7 @@ const ReceivedReviewCard: React.FC<{ rev: ReviewItem; lang: Language }> = ({ rev
   );
 
   return (
-    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700 space-y-1.5">
+    <div className="p-3.5 rounded-xl bg-white/45 dark:bg-white/[0.05] border border-white/70 dark:border-white/10 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="font-bold text-slate-900 dark:text-slate-100 truncate">
@@ -301,6 +310,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onToggleAutoCalendarSync,
   onShowToast,
   onOpenTranscriptVerify,
+  allPosts = [],
+  onToggleBookmark,
   onLogout,
   nowMs = Date.now(),
   lang,
@@ -308,6 +319,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const { isInstalled } = usePWAInstall();
 
   const [activeSubView, setActiveSubView] = useState<ProfileSubView>('main');
+  const [editProfileTab, setEditProfileTab] = useState<EditProfileTab>('basic');
   const [myTasksTopTab, setMyTasksTopTab] = useState<MyTasksTopTab>('posted');
   const [postedSubTab, setPostedSubTab] = useState<PostedSubTab>('lobby');
   const [acceptedSubTab, setAcceptedSubTab] = useState<AcceptedSubTab>('pending');
@@ -315,6 +327,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [showTrustScoreModal, setShowTrustScoreModal] = useState<boolean>(false);
   const [showReviewsModal, setShowReviewsModal] = useState<boolean>(false);
   const [showPermissionsModal, setShowPermissionsModal] = useState<boolean>(false);
+
+  const bookmarkedTasksList = useMemo(() => {
+    const ids = new Set(currentUser.bookmarkedTaskIds || []);
+    if (ids.size === 0) return [];
+    const pool = allPosts && allPosts.length > 0 ? allPosts : myPosts;
+    return pool.filter((p) => ids.has(p.id));
+  }, [currentUser.bookmarkedTaskIds, allPosts, myPosts]);
 
   // Edit Profile form states
   const [editNickname, setEditNickname] = useState<string>(currentUser.nickname || currentUser.name);
@@ -357,15 +376,50 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const displayTutorSkills = useAutoTranslateArray(currentUser.canTutorSubjects, lang);
   const displayFollowedTags = useAutoTranslateArray(currentUser.subscribedTags, lang);
 
-  // #27: Calculate total accumulated mutual-aid income
-  const totalEarnedIncome = useMemo(() => {
-    return orders.reduce((sum, o) => {
-      if (o.status !== 'completed' || !o.taskPrice || o.taskPrice <= 0) return sum;
-      const isPayee =
-        (o.paymentDirection === 'creator_pays' && o.accepterUid === currentUser.id) ||
-        (o.paymentDirection === 'accepter_pays' && o.creatorUid === currentUser.id);
-      return isPayee ? sum + o.taskPrice : sum;
-    }, 0);
+  // #27: Calculate total accumulated mutual-aid income & cumulative sparkline curve points
+  const { totalEarnedIncome, incomeSparklinePath, incomeAreaPath } = useMemo(() => {
+    const paidOrders = orders
+      .filter((o) => {
+        if (o.status !== 'completed' || !o.taskPrice || o.taskPrice <= 0) return false;
+        return (
+          (o.paymentDirection === 'creator_pays' && o.accepterUid === currentUser.id) ||
+          (o.paymentDirection === 'accepter_pays' && o.creatorUid === currentUser.id)
+        );
+      })
+      .sort((a, b) => (a.updatedAtMs ?? a.createdAtMs ?? 0) - (b.updatedAtMs ?? b.createdAtMs ?? 0));
+
+    let running = 0;
+    const series: number[] = [0];
+    paidOrders.forEach((o) => {
+      running += o.taskPrice || 0;
+      series.push(running);
+    });
+
+    // Ensure graceful 7-point gentle ambient curve even before first paid order
+    const values =
+      series.length >= 2
+        ? series
+        : [0, 0.08, 0.05, 0.14, 0.11, 0.22, 0.28];
+
+    const w = 132;
+    const h = 36;
+    const maxVal = Math.max(...values, 1);
+    const coords = values.map((v, idx) => {
+      const x = (idx / Math.max(values.length - 1, 1)) * w;
+      const y = h - 4 - (v / maxVal) * (h - 10);
+      return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
+    });
+
+    const linePath = coords
+      .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
+      .join(' ');
+    const areaPath = `${linePath} L ${w} ${h} L 0 ${h} Z`;
+
+    return {
+      totalEarnedIncome: running,
+      incomeSparklinePath: linePath,
+      incomeAreaPath: areaPath,
+    };
   }, [orders, currentUser.id]);
 
   const handleToggleCalendarSync = (enabled: boolean) => {
@@ -398,6 +452,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       currentUser.boundPaymentGateways?.length ? currentUser.boundPaymentGateways : ['cash_meetup']
     );
     setCustomPaymentInput('');
+    setEditProfileTab('basic');
     setActiveSubView('edit_profile');
   };
 
@@ -601,33 +656,35 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="space-y-3.5 pb-24 text-xs">
         {renderSubViewHeader(lang === 'zh' ? '我的任務管理' : 'My Tasks')}
 
-        {/* Level 1: 100%-Width 3-Tab Segmented Bar */}
-        <div className={`w-full grid grid-cols-3 gap-1 p-1 rounded-2xl ${GLASS_SEGMENTED_BAR}`}>
+        {/* Layered Skeuomorphic Folder Drawer Tabs */}
+        <div className={FOLDER_TAB_RAIL}>
           {(
             [
               { id: 'posted' as const, label: lang === 'zh' ? '我發佈的' : 'Posted' },
               { id: 'accepted' as const, label: lang === 'zh' ? '我接單的' : 'Claimed' },
               { id: 'completed' as const, label: lang === 'zh' ? '已完成' : 'Completed' },
+              { id: 'bookmarked' as const, label: lang === 'zh' ? '🔖 已收藏' : '🔖 Saved' },
             ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setMyTasksTopTab(tab.id)}
-              className={`min-h-[38px] px-2 rounded-xl text-xs whitespace-nowrap transition-all cursor-pointer ${
-                myTasksTopTab === tab.id
-                  ? GLASS_SEGMENTED_PILL_ACTIVE
-                  : 'font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+          ).map((tab) => {
+            const isActive = myTasksTopTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMyTasksTopTab(tab.id)}
+                className={`px-3 sm:px-4 py-2.5 rounded-t-2xl text-xs whitespace-nowrap transition-all duration-200 cursor-pointer select-none ${
+                  isActive ? FOLDER_TAB_ACTIVE : FOLDER_TAB_INACTIVE
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Level 2 Sub-Bars (100%-Width, whitespace-nowrap) */}
+        {/* Level 2 Sub-Bars (100%-Width, Misty Ice-Blue Active Pill) */}
         {myTasksTopTab === 'posted' && (
-          <div className="w-full grid grid-cols-3 gap-1 p-1 bg-stone-100 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-700/70 rounded-xl">
+          <div className={`w-full grid grid-cols-3 gap-1 p-1 rounded-xl ${GLASS_SEGMENTED_BAR}`}>
             {(
               [
                 { id: 'lobby' as const, label: lang === 'zh' ? '大廳' : 'Lobby' },
@@ -639,10 +696,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 key={sub.id}
                 type="button"
                 onClick={() => setPostedSubTab(sub.id)}
-                className={`min-h-[32px] px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`min-h-[32px] px-2 rounded-lg text-[11px] whitespace-nowrap transition-all cursor-pointer ${
                   postedSubTab === sub.id
-                    ? 'bg-sky-500 text-white shadow-2xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? GLASS_SEGMENTED_PILL_ACTIVE
+                    : 'font-bold text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
                 }`}
               >
                 {sub.label}
@@ -652,7 +709,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         )}
 
         {myTasksTopTab === 'accepted' && (
-          <div className="w-full grid grid-cols-2 gap-1 p-1 bg-stone-100 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-700/70 rounded-xl">
+          <div className={`w-full grid grid-cols-2 gap-1 p-1 rounded-xl ${GLASS_SEGMENTED_BAR}`}>
             {(
               [
                 { id: 'pending' as const, label: lang === 'zh' ? '待確認' : 'Pending' },
@@ -663,10 +720,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 key={sub.id}
                 type="button"
                 onClick={() => setAcceptedSubTab(sub.id)}
-                className={`min-h-[32px] px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`min-h-[32px] px-2 rounded-lg text-[11px] whitespace-nowrap transition-all cursor-pointer ${
                   acceptedSubTab === sub.id
-                    ? 'bg-sky-500 text-white shadow-2xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? GLASS_SEGMENTED_PILL_ACTIVE
+                    : 'font-bold text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
                 }`}
               >
                 {sub.label}
@@ -676,7 +733,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         )}
 
         {myTasksTopTab === 'completed' && (
-          <div className="w-full grid grid-cols-2 gap-1 p-1 bg-stone-100 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-700/70 rounded-xl">
+          <div className={`w-full grid grid-cols-2 gap-1 p-1 rounded-xl ${GLASS_SEGMENTED_BAR}`}>
             {(
               [
                 { id: 'claimed' as const, label: lang === 'zh' ? '我接單' : 'Claimed' },
@@ -687,10 +744,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 key={sub.id}
                 type="button"
                 onClick={() => setCompletedSubTab(sub.id)}
-                className={`min-h-[32px] px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`min-h-[32px] px-2 rounded-lg text-[11px] whitespace-nowrap transition-all cursor-pointer ${
                   completedSubTab === sub.id
-                    ? 'bg-sky-500 text-white shadow-2xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? GLASS_SEGMENTED_PILL_ACTIVE
+                    : 'font-bold text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
                 }`}
               >
                 {sub.label}
@@ -728,10 +785,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       lang={lang}
                     />
                     {canAdjustQuota && (
-                      <div className="px-3.5 py-2 rounded-xl bg-white/85 dark:bg-slate-800/85 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5 truncate">
+                      <div className="px-3.5 py-2 rounded-xl bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-600 dark:text-neutral-300 flex items-center gap-1.5 truncate">
                           <span>{lang === 'zh' ? '✏️ 調整剩餘數量' : '✏️ Adjust Quota'}</span>
-                          <span className="font-mono text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                          <span className="font-mono text-[10px] text-slate-400 dark:text-neutral-500 tabular-nums">
                             ({currentRem}/{currentTotal})
                           </span>
                         </span>
@@ -744,7 +801,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               void onAdjustRemainingQuota?.(post.id, Math.max(0, currentRem - 1));
                             }}
                             aria-label={lang === 'zh' ? '減少剩餘數量' : 'Decrease quota'}
-                            className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer"
+                            className="w-7 h-7 rounded-lg border border-white/75 dark:border-white/15 bg-white/75 dark:bg-white/[0.08] hover:bg-white dark:hover:bg-white/[0.14] disabled:opacity-35 flex items-center justify-center text-slate-700 dark:text-neutral-200 cursor-pointer"
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
@@ -811,11 +868,56 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             )}
           </div>
         )}
+
+        {/* Bookmarked Tasks Tab */}
+        {myTasksTopTab === 'bookmarked' && (
+          <div className="space-y-3">
+            {bookmarkedTasksList.length === 0 ? (
+              <div className={`relative overflow-hidden rounded-2xl p-10 text-center space-y-2 text-slate-400 text-xs ${LIQUID_GLASS_CARD}`}>
+                <div className="text-2xl">🔖</div>
+                <p className="font-semibold text-slate-700 dark:text-slate-200">
+                  {lang === 'zh' ? '尚未收藏任何任務' : 'No Bookmarked Tasks Yet'}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
+                  {lang === 'zh'
+                    ? '在大廳任務卡片右上角點擊書籤圖示即可一鍵加入收藏，隨時在此追蹤。'
+                    : 'Tap the bookmark icon on any task card in the lobby to save it here for quick tracking.'}
+                </p>
+              </div>
+            ) : (
+              bookmarkedTasksList.map((post) => {
+                const isClosedOrExpired =
+                  post.status === 'completed' ||
+                  post.status === 'closed' ||
+                  isPostExpired(post, nowMs);
+                return (
+                  <div key={post.id} className="relative group">
+                    <CleanTaskCard
+                      post={post}
+                      currentUser={currentUser}
+                      nowMs={nowMs}
+                      onClick={() => onSelectPost(post)}
+                      isPausedByReview={Boolean(underReviewTaskIds?.has(post.id))}
+                      isBookmarked={true}
+                      onToggleBookmark={onToggleBookmark}
+                      lang={lang}
+                    />
+                    {isClosedOrExpired && (
+                      <div className="absolute top-3.5 left-3.5 z-10 px-2 py-0.5 rounded-full bg-[#18191D]/85 backdrop-blur-md text-[10px] font-bold text-neutral-300 border border-white/20 shadow-xs pointer-events-none">
+                        {lang === 'zh' ? '已結案 / 已過期' : 'Closed / Expired'}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
       </div>
     );
   }
 
-  // SUB-VIEW 2: EDIT PERSONAL PROFILE
+  // SUB-VIEW 2: EDIT PERSONAL PROFILE (with Folder Drawer Tabs)
   if (activeSubView === 'edit_profile') {
     const customGateways = editPaymentGateways.filter(
       (g) => !PAYMENT_GATEWAY_PRESETS.some((p) => p.id === g)
@@ -825,627 +927,663 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="space-y-4 pb-24 text-xs">
         {renderSubViewHeader(lang === 'zh' ? '編輯個人資料' : 'Edit Profile')}
 
-        <form
-          onSubmit={handleSaveProfile}
-          className={`relative overflow-hidden rounded-2xl p-4 sm:p-5 space-y-4 ${LIQUID_GLASS_CARD}`}
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
-                {lang === 'zh' ? '暱稱 (公開顯示)' : 'Nickname (Public)'}
-              </label>
-              <input
-                type="text"
-                required
-                value={editNickname}
-                onChange={(e) => setEditNickname(e.target.value)}
-                placeholder={lang === 'zh' ? '輸入校園暱稱' : 'Enter nickname'}
-                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1 flex items-center gap-1">
-                <Lock className="w-3 h-3 text-slate-500 dark:text-slate-400" />
-                <span>{lang === 'zh' ? '真實姓名（已鎖定）' : 'Real Name (Locked)'}</span>
-              </label>
-              <input
-                type="text"
-                readOnly
-                disabled
-                value={currentUser.realName || currentUser.nickname}
-                className="w-full bg-stone-100 dark:bg-slate-900/50 border border-stone-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-500 dark:text-slate-400 cursor-not-allowed"
-              />
-            </div>
-          </div>
-
-          {/* Concise Locked Biological Sex (#34) */}
-          <div className="p-3 bg-stone-100/90 dark:bg-slate-900/70 border border-stone-200 dark:border-slate-700 rounded-xl flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <Lock className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
-              <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
-                {lang === 'zh' ? '生理性別（已鎖定）' : 'Biological Sex (Locked)'}
-              </span>
-              <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-stone-300 dark:border-slate-600 text-slate-900 dark:text-slate-100 font-bold text-[11px]">
-                {currentUser.biologicalSex === 'male'
-                  ? lang === 'zh'
-                    ? '生理男'
-                    : 'Male'
-                  : lang === 'zh'
-                    ? '生理女'
-                    : 'Female'}
-              </span>
-            </div>
-
-            {onRequestSexChange && (
+        {/* Layered Skeuomorphic Folder Drawer Tabs */}
+        <div className={FOLDER_TAB_RAIL}>
+          {(
+            [
+              { id: 'basic' as const, label: lang === 'zh' ? '基本學籍' : 'Academic & Bio' },
+              { id: 'payment' as const, label: lang === 'zh' ? '收付款設定' : 'Payment' },
+              { id: 'tags' as const, label: lang === 'zh' ? '關注標籤與專長' : 'Tags & Skills' },
+            ] as const
+          ).map((tab) => {
+            const isActive = editProfileTab === tab.id;
+            return (
               <button
+                key={tab.id}
                 type="button"
-                onClick={() => setShowSexChangeModal(true)}
-                className="text-[11px] font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 underline underline-offset-2 cursor-pointer"
+                onClick={() => setEditProfileTab(tab.id)}
+                className={`px-3.5 py-2.5 rounded-t-2xl text-xs whitespace-nowrap transition-all duration-200 cursor-pointer select-none ${
+                  isActive ? FOLDER_TAB_ACTIVE : FOLDER_TAB_INACTIVE
+                }`}
               >
-                {lang === 'zh' ? '申請變更' : 'Request Change'}
+                {tab.label}
               </button>
-            )}
-          </div>
+            );
+          })}
+        </div>
 
-          {/* Academic Background Editing */}
-          <div className="p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-900/60 border border-slate-200/90 dark:border-slate-700 space-y-2.5">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
-                {lang === 'zh' ? '主修系級 (必填)' : 'Major & Grade (Required)'}
-              </label>
-              <input
-                type="text"
-                required
-                value={editMajorGrade}
-                onChange={(e) => setEditMajorGrade(e.target.value)}
-                placeholder={
-                  lang === 'zh'
-                    ? '輸入系級，如：資管三、法律二'
-                    : 'Enter major & grade, e.g. MIS Junior'
-                }
-                className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
-              />
-            </div>
+        {(editProfileTab === 'basic' || editProfileTab === 'payment') && (
+          <form
+            onSubmit={handleSaveProfile}
+            className={`relative overflow-hidden rounded-2xl p-4 sm:p-5 space-y-4 ${LIQUID_GLASS_CARD}`}
+          >
+            {editProfileTab === 'basic' && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-200 mb-1">
+                      {lang === 'zh' ? '暱稱 (公開顯示)' : 'Nickname (Public)'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editNickname}
+                      onChange={(e) => setEditNickname(e.target.value)}
+                      placeholder={lang === 'zh' ? '輸入校園暱稱' : 'Enter nickname'}
+                      className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                    />
+                  </div>
 
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    {
-                      id: 'doubleMajor' as const,
-                      zh: '+ 雙主修',
-                      en: '+ Double Major',
-                      count: editDoubleMajors.length,
-                    },
-                    {
-                      id: 'minor' as const,
-                      zh: '+ 輔系',
-                      en: '+ Minor',
-                      count: editMinors.length,
-                    },
-                    {
-                      id: 'program' as const,
-                      zh: '+ 學程',
-                      en: '+ Program',
-                      count: editPrograms.length,
-                    },
-                  ] as const
-                ).map((btn) => {
-                  const isActive = activeAcademicField === btn.id;
-                  return (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-200 mb-1 flex items-center gap-1">
+                      <Lock className="w-3 h-3 text-slate-500 dark:text-neutral-400" />
+                      <span>{lang === 'zh' ? '真實姓名（已鎖定）' : 'Real Name (Locked)'}</span>
+                    </label>
+                    <input
+                      type="text"
+                      readOnly
+                      disabled
+                      value={currentUser.realName || currentUser.nickname}
+                      className="w-full bg-black/5 dark:bg-white/[0.03] border border-black/10 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-slate-500 dark:text-neutral-400 cursor-not-allowed"
+                    />
+                  </div>
+                </div>
+
+                {/* Concise Locked Biological Sex (#34) */}
+                <div className="p-3 bg-white/40 dark:bg-white/[0.04] border border-white/60 dark:border-white/10 rounded-xl flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />
+                    <span className="text-[11px] font-bold text-slate-800 dark:text-neutral-100">
+                      {lang === 'zh' ? '生理性別（已鎖定）' : 'Biological Sex (Locked)'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-white/70 dark:bg-white/[0.08] border border-black/10 dark:border-white/15 text-slate-900 dark:text-neutral-100 font-bold text-[11px]">
+                      {currentUser.biologicalSex === 'male'
+                        ? lang === 'zh'
+                          ? '生理男'
+                          : 'Male'
+                        : lang === 'zh'
+                          ? '生理女'
+                          : 'Female'}
+                    </span>
+                  </div>
+
+                  {onRequestSexChange && (
                     <button
-                      key={btn.id}
                       type="button"
-                      onClick={() => setActiveAcademicField(isActive ? null : btn.id)}
-                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
-                        isActive
-                          ? 'bg-sky-500 text-white border-sky-500 dark:border-sky-400'
-                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                      }`}
+                      onClick={() => setShowSexChangeModal(true)}
+                      className="text-[11px] font-bold text-sky-600 dark:text-sky-300 hover:text-sky-700 dark:hover:text-sky-200 underline underline-offset-2 cursor-pointer"
                     >
-                      {lang === 'zh' ? btn.zh : btn.en}
-                      {btn.count > 0 ? ` (${btn.count})` : ''}
+                      {lang === 'zh' ? '申請變更' : 'Request Change'}
                     </button>
-                  );
-                })}
-              </div>
+                  )}
+                </div>
 
-              {activeAcademicField === 'doubleMajor' && (
+                {/* Academic Background Editing */}
+                <div className="p-3 rounded-2xl bg-white/40 dark:bg-white/[0.04] border border-white/60 dark:border-white/10 space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-200 mb-1">
+                      {lang === 'zh' ? '主修系級 (必填)' : 'Major & Grade (Required)'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editMajorGrade}
+                      onChange={(e) => setEditMajorGrade(e.target.value)}
+                      placeholder={
+                        lang === 'zh'
+                          ? '輸入系級，如：資管三、法律二'
+                          : 'Enter major & grade, e.g. MIS Junior'
+                      }
+                      className="w-full bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          {
+                            id: 'doubleMajor' as const,
+                            zh: '+ 雙主修',
+                            en: '+ Double Major',
+                            count: editDoubleMajors.length,
+                          },
+                          {
+                            id: 'minor' as const,
+                            zh: '+ 輔系',
+                            en: '+ Minor',
+                            count: editMinors.length,
+                          },
+                          {
+                            id: 'program' as const,
+                            zh: '+ 學程',
+                            en: '+ Program',
+                            count: editPrograms.length,
+                          },
+                        ] as const
+                      ).map((btn) => {
+                        const isActive = activeAcademicField === btn.id;
+                        return (
+                          <button
+                            key={btn.id}
+                            type="button"
+                            onClick={() => setActiveAcademicField(isActive ? null : btn.id)}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                              isActive
+                                ? MISTY_ICE_BLUE_GLOW
+                                : 'bg-white/60 dark:bg-white/[0.06] text-slate-700 dark:text-neutral-200 border-white/70 dark:border-white/12 hover:bg-white/80 dark:hover:bg-white/[0.12]'
+                            }`}
+                          >
+                            {lang === 'zh' ? btn.zh : btn.en}
+                            {btn.count > 0 ? ` (${btn.count})` : ''}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeAcademicField === 'doubleMajor' && (
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          autoFocus
+                          value={editDoubleMajorInput}
+                          onChange={(e) => setEditDoubleMajorInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddTagToList(
+                                editDoubleMajorInput,
+                                editDoubleMajors,
+                                setEditDoubleMajors,
+                                setEditDoubleMajorInput,
+                                10
+                              );
+                            }
+                          }}
+                          placeholder={
+                            lang === 'zh'
+                              ? '輸入雙主修系所（按 Enter 或 + 可連續新增）'
+                              : 'Enter double major'
+                          }
+                          className="flex-1 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAddTagToList(
+                              editDoubleMajorInput,
+                              editDoubleMajors,
+                              setEditDoubleMajors,
+                              setEditDoubleMajorInput,
+                              10
+                            )
+                          }
+                          disabled={!editDoubleMajorInput.trim()}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-40 ${MISTY_ICE_BLUE_GLOW}`}
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
+
+                    {activeAcademicField === 'minor' && (
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          autoFocus
+                          value={editMinorInput}
+                          onChange={(e) => setEditMinorInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddTagToList(
+                                editMinorInput,
+                                editMinors,
+                                setEditMinors,
+                                setEditMinorInput,
+                                10
+                              );
+                            }
+                          }}
+                          placeholder={
+                            lang === 'zh' ? '輸入輔系名稱（按 Enter 或 +）' : 'Enter minor'
+                          }
+                          className="flex-1 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAddTagToList(
+                              editMinorInput,
+                              editMinors,
+                              setEditMinors,
+                              setEditMinorInput,
+                              10
+                            )
+                          }
+                          disabled={!editMinorInput.trim()}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-40 ${MISTY_ICE_BLUE_GLOW}`}
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
+
+                    {activeAcademicField === 'program' && (
+                      <div className="space-y-1.5">
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            autoFocus
+                            value={editProgramInput}
+                            onChange={(e) => setEditProgramInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddTagToList(
+                                  editProgramInput,
+                                  editPrograms,
+                                  setEditPrograms,
+                                  setEditProgramInput,
+                                  15
+                                );
+                              }
+                            }}
+                            placeholder={
+                              lang === 'zh' ? '輸入學分學程 / 微學程' : 'Enter program'
+                            }
+                            className="flex-1 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleAddTagToList(
+                                editProgramInput,
+                                editPrograms,
+                                setEditPrograms,
+                                setEditProgramInput,
+                                15
+                              )
+                            }
+                            disabled={!editProgramInput.trim()}
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-40 ${MISTY_ICE_BLUE_GLOW}`}
+                          >
+                            +
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {PROGRAM_SUGGESTIONS.filter((s) => !editPrograms.includes(s)).map((sug) => (
+                            <button
+                              key={sug}
+                              type="button"
+                              onClick={() => setEditPrograms([...editPrograms, sug])}
+                              className="px-2 py-0.5 rounded-lg bg-white/60 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white text-[10px] cursor-pointer"
+                            >
+                              + {sug}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {(editDoubleMajors.length > 0 ||
+                      editMinors.length > 0 ||
+                      editPrograms.length > 0) && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {editDoubleMajors.map((dm) => (
+                          <span
+                            key={`dm-${dm}`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/65 dark:bg-white/[0.08] border border-white/70 dark:border-white/12 text-slate-800 dark:text-neutral-100 text-[11px]"
+                          >
+                            <span className="text-[10px] text-slate-500 dark:text-neutral-400 font-semibold">
+                              {lang === 'zh' ? '[雙主修]' : '[2nd]'}
+                            </span>
+                            <span>{dm}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditDoubleMajors(editDoubleMajors.filter((x) => x !== dm))
+                              }
+                              className="text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                        {editMinors.map((mn) => (
+                          <span
+                            key={`mn-${mn}`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/65 dark:bg-white/[0.08] border border-white/70 dark:border-white/12 text-slate-800 dark:text-neutral-100 text-[11px]"
+                          >
+                            <span className="text-[10px] text-slate-500 dark:text-neutral-400 font-semibold">
+                              {lang === 'zh' ? '[輔系]' : '[Minor]'}
+                            </span>
+                            <span>{mn}</span>
+                            <button
+                              type="button"
+                              onClick={() => setEditMinors(editMinors.filter((x) => x !== mn))}
+                              className="text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                        {editPrograms.map((pg) => (
+                          <span
+                            key={`pg-${pg}`}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] ${MISTY_ICE_BLUE_GLOW}`}
+                          >
+                            <span className="text-[10px] opacity-80 font-semibold">
+                              {lang === 'zh' ? '[學程]' : '[Prog]'}
+                            </span>
+                            <span>{pg}</span>
+                            <button
+                              type="button"
+                              onClick={() => setEditPrograms(editPrograms.filter((x) => x !== pg))}
+                              className="hover:opacity-75 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-200 mb-1">
+                      {lang === 'zh' ? '常駐活動區域' : 'Frequent Area'}
+                    </label>
+                    <input
+                      type="text"
+                      value={editDormLocation}
+                      onChange={(e) => setEditDormLocation(e.target.value)}
+                      placeholder={lang === 'zh' ? '例如：莊敬外舍、總圖、自強十舍' : 'e.g. Main Library'}
+                      className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-200 mb-1">
+                      {lang === 'zh' ? '主要校區定位' : 'Primary Campus Zone'}
+                    </label>
+                    <div className="w-full grid grid-cols-3 gap-1">
+                      {[
+                        { id: 'downhill', label: lang === 'zh' ? '山下' : 'Downhill' },
+                        { id: 'uphill', label: lang === 'zh' ? '山上' : 'Uphill' },
+                        { id: 'dorms', label: lang === 'zh' ? '舍區' : 'Dorms' },
+                      ].map((z) => (
+                        <button
+                          key={z.id}
+                          type="button"
+                          onClick={() => setEditZone(z.id as CampusZone)}
+                          className={`py-2 rounded-xl border text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-all ${
+                            editZone === z.id
+                              ? MISTY_ICE_BLUE_GLOW
+                              : 'bg-white/45 dark:bg-white/[0.05] border-white/70 dark:border-white/12 text-slate-600 dark:text-neutral-300'
+                          }`}
+                        >
+                          {z.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-200 mb-1">
+                    {lang === 'zh' ? '自我介紹簡述 (選填)' : 'Short Bio (Optional)'}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={editBio}
+                    onChange={(e) => setEditBio(e.target.value)}
+                    placeholder={
+                      lang === 'zh'
+                        ? '簡單介紹你的出沒時段、專長或平常可以幫忙的事項...'
+                        : 'Briefly share your schedule or skills...'
+                    }
+                    className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                  />
+                </div>
+              </>
+            )}
+
+            {editProfileTab === 'payment' && (
+              <div className="p-3 rounded-2xl bg-white/40 dark:bg-white/[0.04] border border-white/60 dark:border-white/10 space-y-3">
+                <div className="flex items-center gap-1.5 text-slate-800 dark:text-neutral-100">
+                  <CreditCard className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                  <span className="text-[11px] font-bold">
+                    {lang === 'zh' ? '偏好收付款方式（可多選與自訂）' : 'Preferred Payment Methods'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {PAYMENT_GATEWAY_PRESETS.map((preset) => {
+                    const selected = editPaymentGateways.includes(preset.id);
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => togglePresetPaymentGateway(preset.id)}
+                        className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition-all ${
+                          selected
+                            ? MISTY_ICE_BLUE_GLOW
+                            : 'bg-white/60 dark:bg-white/[0.06] text-slate-700 dark:text-neutral-200 border-white/70 dark:border-white/12'
+                        }`}
+                      >
+                        {selected ? '✓ ' : ''}
+                        {lang === 'zh' ? preset.zh : preset.en}
+                      </button>
+                    );
+                  })}
+
+                  {customGateways.map((cg) => (
+                    <span
+                      key={cg}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold ${MISTY_ICE_BLUE_GLOW}`}
+                    >
+                      <span>{formatGatewayDisplay(cg, lang)}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editPaymentGateways.length > 1) {
+                            setEditPaymentGateways(editPaymentGateways.filter((x) => x !== cg));
+                          }
+                        }}
+                        className="hover:opacity-75 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+
                 <div className="flex gap-1.5">
                   <input
                     type="text"
-                    autoFocus
-                    value={editDoubleMajorInput}
-                    onChange={(e) => setEditDoubleMajorInput(e.target.value)}
+                    value={customPaymentInput}
+                    onChange={(e) => setCustomPaymentInput(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
-                        handleAddTagToList(
-                          editDoubleMajorInput,
-                          editDoubleMajors,
-                          setEditDoubleMajors,
-                          setEditDoubleMajorInput,
-                          10
-                        );
+                        handleAddCustomPaymentGateway();
                       }
                     }}
                     placeholder={
                       lang === 'zh'
-                        ? '輸入雙主修系所（按 Enter 或 + 可連續新增）'
-                        : 'Enter double major'
+                        ? '自訂方式（如：一卡通 MONEY、郵局匯款）'
+                        : 'Custom method (e.g. iPASS MONEY)'
                     }
-                    className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
+                    className="flex-1 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
                   />
                   <button
                     type="button"
-                    onClick={() =>
-                      handleAddTagToList(
-                        editDoubleMajorInput,
-                        editDoubleMajors,
-                        setEditDoubleMajors,
-                        setEditDoubleMajorInput,
-                        10
-                      )
-                    }
-                    disabled={!editDoubleMajorInput.trim()}
-                    className="px-2.5 py-1.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
+                    disabled={!customPaymentInput.trim()}
+                    onClick={handleAddCustomPaymentGateway}
+                    className={`px-3 py-1.5 disabled:opacity-40 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 ${MISTY_ICE_BLUE_GLOW}`}
                   >
-                    +
+                    {lang === 'zh' ? '+ 新增' : '+ Add'}
                   </button>
                 </div>
-              )}
+              </div>
+            )}
 
-              {activeAcademicField === 'minor' && (
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    autoFocus
-                    value={editMinorInput}
-                    onChange={(e) => setEditMinorInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddTagToList(
-                          editMinorInput,
-                          editMinors,
-                          setEditMinors,
-                          setEditMinorInput,
-                          10
-                        );
-                      }
-                    }}
-                    placeholder={
-                      lang === 'zh' ? '輸入輔系名稱（按 Enter 或 +）' : 'Enter minor'
-                    }
-                    className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleAddTagToList(
-                        editMinorInput,
-                        editMinors,
-                        setEditMinors,
-                        setEditMinorInput,
-                        10
-                      )
-                    }
-                    disabled={!editMinorInput.trim()}
-                    className="px-2.5 py-1.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
-                  >
-                    +
-                  </button>
-                </div>
-              )}
-
-              {activeAcademicField === 'program' && (
-                <div className="space-y-1.5">
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      autoFocus
-                      value={editProgramInput}
-                      onChange={(e) => setEditProgramInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddTagToList(
-                            editProgramInput,
-                            editPrograms,
-                            setEditPrograms,
-                            setEditProgramInput,
-                            15
-                          );
-                        }
-                      }}
-                      placeholder={
-                        lang === 'zh' ? '輸入學分學程 / 微學程' : 'Enter program'
-                      }
-                      className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleAddTagToList(
-                          editProgramInput,
-                          editPrograms,
-                          setEditPrograms,
-                          setEditProgramInput,
-                          15
-                        )
-                      }
-                      disabled={!editProgramInput.trim()}
-                      className="px-2.5 py-1.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
-                    >
-                      +
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {PROGRAM_SUGGESTIONS.filter((s) => !editPrograms.includes(s)).map((sug) => (
-                      <button
-                        key={sug}
-                        type="button"
-                        onClick={() => setEditPrograms([...editPrograms, sug])}
-                        className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-[10px] cursor-pointer"
-                      >
-                        + {sug}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {(editDoubleMajors.length > 0 ||
-                editMinors.length > 0 ||
-                editPrograms.length > 0) && (
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {editDoubleMajors.map((dm) => (
-                    <span
-                      key={`dm-${dm}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-[11px]"
-                    >
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
-                        {lang === 'zh' ? '[雙主修]' : '[2nd]'}
-                      </span>
-                      <span>{dm}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditDoubleMajors(editDoubleMajors.filter((x) => x !== dm))
-                        }
-                        className="text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
-                  {editMinors.map((mn) => (
-                    <span
-                      key={`mn-${mn}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-[11px]"
-                    >
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
-                        {lang === 'zh' ? '[輔系]' : '[Minor]'}
-                      </span>
-                      <span>{mn}</span>
-                      <button
-                        type="button"
-                        onClick={() => setEditMinors(editMinors.filter((x) => x !== mn))}
-                        className="text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
-                  {editPrograms.map((pg) => (
-                    <span
-                      key={`pg-${pg}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 text-sky-800 dark:text-sky-200 text-[11px]"
-                    >
-                      <span className="text-[10px] text-sky-600 dark:text-sky-300 font-semibold">
-                        {lang === 'zh' ? '[學程]' : '[Prog]'}
-                      </span>
-                      <span>{pg}</span>
-                      <button
-                        type="button"
-                        onClick={() => setEditPrograms(editPrograms.filter((x) => x !== pg))}
-                        className="text-sky-600 dark:text-sky-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setActiveSubView('main')}
+                className="min-h-[40px] px-4 border border-black/10 dark:border-white/12 rounded-xl text-slate-600 dark:text-neutral-300 hover:bg-white/50 dark:hover:bg-white/[0.06] font-semibold cursor-pointer"
+              >
+                {lang === 'zh' ? '取消' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                className={`min-h-[40px] px-5 rounded-full font-bold flex items-center gap-1 cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>{lang === 'zh' ? '儲存個人資料' : 'Save Profile'}</span>
+              </button>
             </div>
-          </div>
+          </form>
+        )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
-                {lang === 'zh' ? '常駐活動區域' : 'Frequent Area'}
-              </label>
-              <input
-                type="text"
-                value={editDormLocation}
-                onChange={(e) => setEditDormLocation(e.target.value)}
-                placeholder={lang === 'zh' ? '例如：莊敬外舍、總圖、自強十舍' : 'e.g. Main Library'}
-                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
-              />
+        {editProfileTab === 'tags' && (
+          <div className="space-y-4">
+            {/* Tutoring & Skills */}
+            <div className={`relative overflow-hidden rounded-2xl p-4 space-y-3 ${LIQUID_GLASS_CARD}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50 flex items-center gap-1.5">
+                    <GraduationCap className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                    <span>{lang === 'zh' ? '輔導項目 / 專長能力' : 'Tutoring & Skills'}</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                    {lang === 'zh'
+                      ? '可上傳修課證明截圖加強信任度'
+                      : 'Upload transcript proof optionally'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenTranscriptVerify}
+                  className="px-2.5 py-1.5 bg-white/60 dark:bg-white/[0.08] hover:bg-white/80 dark:hover:bg-white/[0.14] text-slate-800 dark:text-neutral-100 rounded-xl font-bold cursor-pointer shrink-0 text-[11px] flex items-center gap-1 border border-white/75 dark:border-white/12"
+                >
+                  <Upload className="w-3 h-3" />
+                  <span>{lang === 'zh' ? '上傳修課截圖' : 'Upload Proof'}</span>
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmitSkill} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newSkillText}
+                  onChange={(e) => setNewSkillText(e.target.value)}
+                  placeholder={
+                    lang === 'zh'
+                      ? '如：微積分(甲)、日文 N1、羽球陪練'
+                      : 'e.g. Calculus, JLPT N1, Badminton...'
+                  }
+                  className="flex-1 bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                />
+                <button
+                  type="submit"
+                  disabled={!newSkillText.trim()}
+                  className={`px-3.5 py-2 disabled:opacity-40 rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shrink-0 ${MISTY_ICE_BLUE_GLOW}`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{lang === 'zh' ? '新增' : 'Add'}</span>
+                </button>
+              </form>
+
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {currentUser.canTutorSubjects.length === 0 ? (
+                  <span className="text-[11px] text-slate-400 dark:text-neutral-500">
+                    {lang === 'zh' ? '尚未新增專長或輔導項目' : 'No skills added yet.'}
+                  </span>
+                ) : (
+                  currentUser.canTutorSubjects.map((sub, idx) => (
+                    <span
+                      key={sub}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium ${MISTY_ICE_BLUE_GLOW}`}
+                    >
+                      <CheckCircle2 className="w-3 h-3 text-sky-500 dark:text-sky-300 shrink-0" />
+                      <span>{displayTutorSkills[idx] ?? sub}</span>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveTutorSkill(sub)}
+                        className="hover:text-rose-600 dark:hover:text-rose-400 rounded-full p-0.5 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))
+                )}
+              </div>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
-                {lang === 'zh' ? '主要校區定位' : 'Primary Campus Zone'}
-              </label>
-              <div className="w-full grid grid-cols-3 gap-1">
-                {[
-                  { id: 'downhill', label: lang === 'zh' ? '山下' : 'Downhill' },
-                  { id: 'uphill', label: lang === 'zh' ? '山上' : 'Uphill' },
-                  { id: 'dorms', label: lang === 'zh' ? '舍區' : 'Dorms' },
-                ].map((z) => (
-                  <button
-                    key={z.id}
-                    type="button"
-                    onClick={() => setEditZone(z.id as CampusZone)}
-                    className={`py-2 rounded-xl border text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
-                      editZone === z.id
-                        ? 'bg-sky-50/80 dark:bg-sky-500/20 border-sky-400 dark:border-sky-400/50 text-sky-700 dark:text-sky-300'
-                        : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {z.label}
-                  </button>
-                ))}
+            {/* Followed Tags */}
+            <div className={`relative overflow-hidden rounded-2xl p-4 space-y-3 ${LIQUID_GLASS_CARD}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-slate-900 dark:text-neutral-50">
+                  <Bell className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                  <h3 className="text-sm font-bold">{lang === 'zh' ? '我的追蹤標籤' : 'Followed Tags'}</h3>
+                </div>
+                <span className="text-[10px] text-sky-600 dark:text-sky-300 font-medium">
+                  {lang === 'zh' ? '即時同步大廳推薦' : 'Syncs with Feed'}
+                </span>
+              </div>
+
+              <form onSubmit={handleSubmitTag} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newTagText}
+                  onChange={(e) => setNewTagText(e.target.value)}
+                  placeholder={
+                    lang === 'zh'
+                      ? '+ 新增標籤（如：#法學院便當、#衛生棉）'
+                      : '+ Add followed tag (e.g. #Leftovers)...'
+                  }
+                  className="flex-1 bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                />
+                <button
+                  type="submit"
+                  disabled={!newTagText.trim()}
+                  className={`px-3.5 py-2 disabled:opacity-40 rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shrink-0 ${MISTY_ICE_BLUE_GLOW}`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{lang === 'zh' ? '追蹤' : 'Follow'}</span>
+                </button>
+              </form>
+
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {currentUser.subscribedTags.length === 0 ? (
+                  <span className="text-[11px] text-slate-400 dark:text-neutral-500">
+                    {lang === 'zh' ? '尚未追蹤任何標籤' : 'No followed tags yet.'}
+                  </span>
+                ) : (
+                  currentUser.subscribedTags.map((tag, idx) => (
+                    <span
+                      key={tag}
+                      className={`inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full text-[11px] font-mono font-medium ${HIGH_CONTRAST_BUTTON}`}
+                    >
+                      <span>{displayFollowedTags[idx] ?? tag}</span>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveFollowedTag(tag)}
+                        className="p-0.5 rounded-full opacity-75 hover:opacity-100 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))
+                )}
               </div>
             </div>
           </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
-              {lang === 'zh' ? '自我介紹簡述 (選填)' : 'Short Bio (Optional)'}
-            </label>
-            <textarea
-              rows={2}
-              value={editBio}
-              onChange={(e) => setEditBio(e.target.value)}
-              placeholder={
-                lang === 'zh'
-                  ? '簡單介紹你的出沒時段、專長或平常可以幫忙的事項...'
-                  : 'Briefly share your schedule or skills...'
-              }
-              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
-            />
-          </div>
-
-          {/* #35: Editable Preferred Payment Methods + Custom Addable */}
-          <div className="p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-900/60 border border-slate-200/90 dark:border-slate-700 space-y-2.5">
-            <div className="flex items-center gap-1.5 text-slate-800 dark:text-slate-100">
-              <CreditCard className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-              <span className="text-[11px] font-bold">
-                {lang === 'zh' ? '偏好收付款方式（可多選與自訂）' : 'Preferred Payment Methods'}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {PAYMENT_GATEWAY_PRESETS.map((preset) => {
-                const selected = editPaymentGateways.includes(preset.id);
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => togglePresetPaymentGateway(preset.id)}
-                    className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
-                      selected
-                        ? 'bg-sky-500 text-white border-sky-500 dark:border-sky-400'
-                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    {selected ? '✓ ' : ''}
-                    {lang === 'zh' ? preset.zh : preset.en}
-                  </button>
-                );
-              })}
-
-              {customGateways.map((cg) => (
-                <span
-                  key={cg}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-500 text-white text-[11px] font-semibold"
-                >
-                  <span>{formatGatewayDisplay(cg, lang)}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (editPaymentGateways.length > 1) {
-                        setEditPaymentGateways(editPaymentGateways.filter((x) => x !== cg));
-                      }
-                    }}
-                    className="text-sky-100 hover:text-white cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              ))}
-            </div>
-
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                value={customPaymentInput}
-                onChange={(e) => setCustomPaymentInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddCustomPaymentGateway();
-                  }
-                }}
-                placeholder={
-                  lang === 'zh'
-                    ? '自訂方式（如：一卡通 MONEY、郵局匯款）'
-                    : 'Custom method (e.g. iPASS MONEY)'
-                }
-                className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500"
-              />
-              <button
-                type="button"
-                disabled={!customPaymentInput.trim()}
-                onClick={handleAddCustomPaymentGateway}
-                className="px-3 py-1.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
-              >
-                {lang === 'zh' ? '+ 新增' : '+ Add'}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setActiveSubView('main')}
-              className="min-h-[40px] px-4 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 font-semibold cursor-pointer"
-            >
-              {lang === 'zh' ? '取消' : 'Cancel'}
-            </button>
-            <button
-              type="submit"
-              className={`min-h-[40px] px-5 rounded-full font-bold flex items-center gap-1 cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>{lang === 'zh' ? '儲存個人資料' : 'Save Profile'}</span>
-            </button>
-          </div>
-        </form>
-
-        {/* Tutoring & Skills */}
-        <div className={`relative overflow-hidden rounded-2xl p-4 space-y-3 ${LIQUID_GLASS_CARD}`}>
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50 flex items-center gap-1.5">
-                <GraduationCap className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                <span>{lang === 'zh' ? '輔導項目 / 專長能力' : 'Tutoring & Skills'}</span>
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {lang === 'zh'
-                  ? '可上傳修課證明截圖加強信任度'
-                  : 'Upload transcript proof optionally'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenTranscriptVerify}
-              className="px-2.5 py-1.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 rounded-xl font-bold cursor-pointer shrink-0 text-[11px] flex items-center gap-1 border border-slate-200 dark:border-slate-600"
-            >
-              <Upload className="w-3 h-3" />
-              <span>{lang === 'zh' ? '上傳修課截圖' : 'Upload Proof'}</span>
-            </button>
-          </div>
-
-          <form onSubmit={handleSubmitSkill} className="flex items-center gap-2">
-            <input
-              type="text"
-              value={newSkillText}
-              onChange={(e) => setNewSkillText(e.target.value)}
-              placeholder={
-                lang === 'zh'
-                  ? '如：微積分(甲)、日文 N1、羽球陪練'
-                  : 'e.g. Calculus, JLPT N1, Badminton...'
-              }
-              className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
-            />
-            <button
-              type="submit"
-              disabled={!newSkillText.trim()}
-              className="px-3.5 py-2 bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 disabled:opacity-40 text-white rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{lang === 'zh' ? '新增' : 'Add'}</span>
-            </button>
-          </form>
-
-          <div className="flex flex-wrap gap-1.5 pt-0.5">
-            {currentUser.canTutorSubjects.length === 0 ? (
-              <span className="text-[11px] text-slate-400">
-                {lang === 'zh' ? '尚未新增專長或輔導項目' : 'No skills added yet.'}
-              </span>
-            ) : (
-              currentUser.canTutorSubjects.map((sub, idx) => (
-                <span
-                  key={sub}
-                  className="inline-flex items-center gap-1.5 bg-sky-50/80 dark:bg-sky-500/20 text-sky-800 dark:text-sky-200 border border-sky-200/70 dark:border-sky-400/30 px-2.5 py-1 rounded-full text-[11px] font-medium"
-                >
-                  <CheckCircle2 className="w-3 h-3 text-sky-500 dark:text-sky-400 shrink-0" />
-                  <span>{displayTutorSkills[idx] ?? sub}</span>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveTutorSkill(sub)}
-                    className="text-sky-600 dark:text-sky-300 hover:text-rose-600 dark:hover:text-rose-400 rounded-full p-0.5 cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Followed Tags */}
-        <div className={`relative overflow-hidden rounded-2xl p-4 space-y-3 ${LIQUID_GLASS_CARD}`}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-slate-900 dark:text-slate-50">
-              <Bell className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-              <h3 className="text-sm font-bold">{lang === 'zh' ? '我的追蹤標籤' : 'Followed Tags'}</h3>
-            </div>
-            <span className="text-[10px] text-sky-600 dark:text-sky-400 font-medium">
-              {lang === 'zh' ? '即時同步大廳推薦' : 'Syncs with Feed'}
-            </span>
-          </div>
-
-          <form onSubmit={handleSubmitTag} className="flex items-center gap-2">
-            <input
-              type="text"
-              value={newTagText}
-              onChange={(e) => setNewTagText(e.target.value)}
-              placeholder={
-                lang === 'zh'
-                  ? '+ 新增標籤（如：#法學院便當、#衛生棉）'
-                  : '+ Add followed tag (e.g. #Leftovers)...'
-              }
-              className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500"
-            />
-            <button
-              type="submit"
-              disabled={!newTagText.trim()}
-              className="px-3.5 py-2 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{lang === 'zh' ? '追蹤' : 'Follow'}</span>
-            </button>
-          </form>
-
-          <div className="flex flex-wrap gap-1.5 pt-0.5">
-            {currentUser.subscribedTags.length === 0 ? (
-              <span className="text-[11px] text-slate-400">
-                {lang === 'zh' ? '尚未追蹤任何標籤' : 'No followed tags yet.'}
-              </span>
-            ) : (
-              currentUser.subscribedTags.map((tag, idx) => (
-                <span
-                  key={tag}
-                  className="inline-flex items-center gap-1 bg-slate-900 dark:bg-slate-700 text-white pl-3 pr-1.5 py-1 rounded-full text-[11px] font-mono font-medium"
-                >
-                  <span>{displayFollowedTags[idx] ?? tag}</span>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveFollowedTag(tag)}
-                    className="p-0.5 rounded-full text-slate-300 hover:text-white cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              ))
-            )}
-          </div>
-        </div>
+        )}
 
         {/* Biological Sex Change Request Modal */}
         {showSexChangeModal && (
@@ -1455,11 +1593,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
               onSubmit={handleSubmitSexChange}
-              className={`relative rounded-3xl max-w-sm w-full px-5 pb-5 pt-[max(env(safe-area-inset-top),20px)] sm:pt-5 space-y-4 overflow-hidden ${LIQUID_GLASS_CARD}`}
+              className={`relative rounded-3xl max-w-sm w-full px-5 pb-5 pt-[max(env(safe-area-inset-top),20px)] sm:pt-5 space-y-4 overflow-hidden ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50 flex items-center gap-1.5">
-                  <Lock className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50 flex items-center gap-1.5">
+                  <Lock className="w-4 h-4 text-slate-600 dark:text-neutral-300" />
                   <span>{lang === 'zh' ? '申請變更生理性別' : 'Request Biological Sex Change'}</span>
                 </h3>
                 <button
@@ -1472,7 +1610,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-200 mb-1">
                   {lang === 'zh' ? '申請異動說明 (必填)' : 'Reason for Change (Required)'}
                 </label>
                 <textarea
@@ -1485,7 +1623,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       ? '例：首次建立資料時誤選，申請由管理員協助修正。'
                       : 'Explain why you need admin review...'
                   }
-                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
+                  className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
                 />
               </div>
 
@@ -1493,14 +1631,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowSexChangeModal(false)}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl border border-black/10 dark:border-white/12 text-slate-600 dark:text-neutral-300 font-semibold cursor-pointer"
                 >
                   {lang === 'zh' ? '取消' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmittingSexChange || !sexChangeReason.trim()}
-                  className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 disabled:opacity-40 text-white font-bold flex items-center gap-1.5 cursor-pointer"
+                  className={`px-4 py-2 rounded-full disabled:opacity-40 font-bold flex items-center gap-1.5 cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{isSubmittingSexChange ? '...' : lang === 'zh' ? '送出申請' : 'Submit'}</span>
@@ -1683,7 +1821,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <button
           type="button"
           onClick={onLogout}
-          className="w-full min-h-[48px] bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-800/80 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 rounded-2xl font-bold text-xs transition-colors shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
+          className="w-full min-h-[48px] bg-white/55 dark:bg-white/[0.06] border border-rose-200/80 dark:border-rose-400/30 hover:bg-rose-50/70 dark:hover:bg-rose-500/15 text-rose-700 dark:text-rose-300 rounded-2xl font-bold text-xs transition-colors shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <LogOut className="w-4 h-4" />
           <span>
@@ -1702,7 +1840,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
               onClick={(e) => e.stopPropagation()}
-              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col p-4 space-y-4 ${LIQUID_GLASS_CARD}`}
+              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col p-4 space-y-4 ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
               <div className="flex items-center justify-between pt-[max(env(safe-area-inset-top),4px)] sm:pt-0">
                 <div className="flex items-center gap-2">
@@ -1864,15 +2002,52 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </div>
 
-        {/* #27: Accumulated Mutual-Aid Income Banner */}
-        <div className="px-3.5 py-2.5 rounded-xl bg-sky-50/80 dark:bg-sky-500/15 border border-sky-200/70 dark:border-sky-400/30 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sky-900 dark:text-sky-200 font-semibold">
-            <Wallet className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-            <span>{lang === 'zh' ? '💰 累計互助收益' : '💰 Earned Income'}</span>
+        {/* #27: Accumulated Mutual-Aid Income Card with Animated SVG Sparkline (Sparkline ONLY here!) */}
+        <div className="relative overflow-hidden px-4 py-3 rounded-2xl bg-white/30 dark:bg-white/[0.06] backdrop-blur-2xl border border-sky-300/50 dark:border-sky-300/25 shadow-[0_8px_24px_rgba(56,189,248,0.12)] flex items-center justify-between gap-3">
+          <div className="min-w-0 space-y-0.5 z-10">
+            <div className="flex items-center gap-1.5 text-sky-900 dark:text-sky-200 font-semibold text-[11px]">
+              <Wallet className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+              <span>{lang === 'zh' ? '累計互助收益' : 'Earned Income'}</span>
+            </div>
+            <div className="font-mono text-base font-extrabold text-sky-700 dark:text-sky-300 tabular-nums">
+              NT$ {totalEarnedIncome.toLocaleString()}
+            </div>
           </div>
-          <span className="font-mono text-sm font-bold text-sky-700 dark:text-sky-300 tabular-nums">
-            NT$ {totalEarnedIncome.toLocaleString()}
-          </span>
+
+          <svg
+            viewBox="0 0 132 36"
+            className="w-[120px] sm:w-[132px] h-9 shrink-0 overflow-visible"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="incomeSparkAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.34" />
+                <stop offset="100%" stopColor="#2DD4BF" stopOpacity="0.0" />
+              </linearGradient>
+              <linearGradient id="incomeSparkLineGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#38BDF8" />
+                <stop offset="100%" stopColor="#2DD4BF" />
+              </linearGradient>
+            </defs>
+            <motion.path
+              d={incomeAreaPath}
+              fill="url(#incomeSparkAreaGrad)"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.7, delay: 0.15 }}
+            />
+            <motion.path
+              d={incomeSparklinePath}
+              fill="none"
+              stroke="url(#incomeSparkLineGrad)"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={{ pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: 1.0, ease: 'easeOut' }}
+            />
+          </svg>
         </div>
       </div>
 
@@ -1894,21 +2069,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-stone-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-white/65 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 flex items-center justify-center shrink-0">
               <ClipboardList className="w-4 h-4" strokeWidth={1.8} />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
+              <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
                 {lang === 'zh' ? '📋 我的任務管理' : '📋 My Tasks'}
               </div>
-              <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate mt-0.5">
+              <div className="text-[11px] text-slate-400 dark:text-neutral-400 truncate mt-0.5">
                 {lang === 'zh'
                   ? '查看我發佈、接單與已完成的任務'
                   : 'Manage posted, claimed & completed tasks'}
               </div>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
+          <ChevronRight className="w-4 h-4 text-slate-400 dark:text-neutral-500 shrink-0" />
         </button>
 
         {/* #40: Personal Task Calendar */}
@@ -1916,82 +2091,82 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={onOpenCalendar}
-            className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
+            className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-stone-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-white/65 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 flex items-center justify-center shrink-0">
                 <Calendar className="w-4 h-4" strokeWidth={1.8} />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
+                <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
                   {lang === 'zh' ? '📅 我的任務行事曆' : '📅 My Task Calendar'}
                 </div>
-                <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate mt-0.5">
+                <div className="text-[11px] text-slate-400 dark:text-neutral-400 truncate mt-0.5">
                   {lang === 'zh'
                     ? '時間軸清單與月曆排程檢視'
                     : 'Agenda timeline & monthly schedule view'}
                 </div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
+            <ChevronRight className="w-4 h-4 text-slate-400 dark:text-neutral-500 shrink-0" />
           </button>
         )}
 
         <button
           type="button"
           onClick={handleOpenEditSubView}
-          className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
+          className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-stone-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-white/65 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 flex items-center justify-center shrink-0">
               <Pencil className="w-4 h-4" strokeWidth={1.8} />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
+              <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
                 {lang === 'zh' ? '✏️ 編輯個人資料' : '✏️ Edit Profile'}
               </div>
-              <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate mt-0.5">
+              <div className="text-[11px] text-slate-400 dark:text-neutral-400 truncate mt-0.5">
                 {lang === 'zh'
                   ? '系級學籍、收付款方式、專長與標籤'
                   : 'Major, payment methods, skills & tags'}
               </div>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
+          <ChevronRight className="w-4 h-4 text-slate-400 dark:text-neutral-500 shrink-0" />
         </button>
 
         {onOpenFeedbackSupport && (
           <button
             type="button"
             onClick={onOpenFeedbackSupport}
-            className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
+            className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-sky-50/80 dark:bg-sky-500/20 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-sky-400/18 dark:bg-sky-400/18 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
                 <Headphones className="w-4 h-4" strokeWidth={1.8} />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
+                <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
                   {lang === 'zh' ? '💬 意見回饋與聯繫管理員' : '💬 Feedback & Support'}
                 </div>
-                <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate mt-0.5">
+                <div className="text-[11px] text-slate-400 dark:text-neutral-400 truncate mt-0.5">
                   {lang === 'zh'
                     ? 'AI 客服即時解答 · 轉接管理員'
                     : 'AI instant Q&A · Direct message to admin'}
                 </div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
+            <ChevronRight className="w-4 h-4 text-slate-400 dark:text-neutral-500 shrink-0" />
           </button>
         )}
 
         <button
           type="button"
           onClick={() => setActiveSubView('settings')}
-          className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
+          className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-stone-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-white/65 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 flex items-center justify-center shrink-0">
               <Settings className="w-4 h-4" strokeWidth={1.8} />
             </div>
             <div className="min-w-0">
@@ -2019,13 +2194,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${LIQUID_GLASS_CARD}`}
+            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+            <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between ${CHARCOAL_MODAL_HEADER}`}>
               <div className="flex items-center gap-2">
                 <Award className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
                   {lang === 'zh' ? '信任指數明細' : 'Trust Score Breakdown'}
                 </h3>
               </div>
@@ -2039,34 +2214,34 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              <div className="p-4 rounded-2xl bg-stone-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-white/45 dark:bg-white/[0.05] border border-white/70 dark:border-white/10 flex items-center justify-between">
                 <div>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
+                  <span className="text-[11px] text-slate-500 dark:text-neutral-400 block">
                     {lang === 'zh' ? '目前信任指數' : 'Current Trust Score'}
                   </span>
                   <span className="text-2xl font-bold font-mono text-sky-600 dark:text-sky-400 tabular-nums">
                     {currentUser.trustScore} / 100
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 text-right">
+                <span className="text-[11px] text-slate-500 dark:text-neutral-400 text-right">
                   {lang === 'zh' ? '初始基準：90 分' : 'Baseline: 90 pts'}
                 </span>
               </div>
 
               <div className="space-y-2">
-                <h4 className="font-bold text-slate-800 dark:text-slate-100">
+                <h4 className="font-bold text-slate-800 dark:text-neutral-100">
                   {lang === 'zh' ? '分數變動紀錄' : 'Score History'}
                 </h4>
 
                 {receivedReviews.filter((r) => r.scoreDelta !== 0).length === 0 &&
                 reportsAgainstMe.length === 0 ? (
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500 py-4 text-center bg-slate-50 dark:bg-slate-900/50 rounded-xl">
+                  <p className="text-[11px] text-slate-400 dark:text-neutral-500 py-4 text-center bg-white/40 dark:bg-white/[0.04] rounded-xl">
                     {lang === 'zh'
                       ? '目前維持初始 90 分，尚無加減分紀錄。'
                       : 'Currently at baseline 90 with no score changes yet.'}
                   </p>
                 ) : (
-                  <div className="divide-y divide-slate-100 dark:divide-slate-700/70 border border-slate-200/80 dark:border-slate-700 rounded-xl overflow-hidden">
+                  <div className="divide-y divide-black/5 dark:divide-white/10 border border-white/70 dark:border-white/10 rounded-xl overflow-hidden">
                     {reportsAgainstMe.map((rep) => (
                       <div
                         key={rep.id}
@@ -2116,7 +2291,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 )}
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 text-[11px] text-slate-500 dark:text-slate-400 space-y-1 leading-relaxed">
+              <div className="p-3 rounded-xl bg-white/40 dark:bg-white/[0.04] text-[11px] text-slate-500 dark:text-neutral-400 space-y-1 leading-relaxed">
                 <p>
                   {lang === 'zh'
                     ? '• 4–5 星好評：一般任務 +1 分，緊急／剩食／免費互助 +2 分'
@@ -2143,13 +2318,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${LIQUID_GLASS_CARD}`}
+            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+            <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between ${CHARCOAL_MODAL_HEADER}`}>
               <div className="flex items-center gap-2">
                 <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
                   {lang === 'zh' ? '互助評價紀錄' : 'Received Reviews'}
                 </h3>
                 {avgStarRating && (

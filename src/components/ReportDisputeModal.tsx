@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { motion } from 'motion/react';
-import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
+import { GLASS_MODAL_BACKDROP, IRIDESCENT_MODAL_FRAME, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { auth, storage } from '../firebase';
 import { OrderItem, PostItem, UserProfile, DisputeCategory, Language } from '../types';
@@ -232,7 +232,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[92vh] ${LIQUID_GLASS_CARD}`}
+        className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[92vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className="bg-rose-950/90 backdrop-blur-md text-white px-5 pb-4 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 flex items-center justify-between shrink-0 border-b border-rose-800/60">
@@ -270,12 +270,12 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
-          {/* Multi-Select Checkboxes */}
+          {/* BubblePicker: Organic overlapping bubbles */}
           <div className="space-y-2">
             <label className="block text-slate-800 dark:text-slate-100 font-bold">
-              {lang === 'zh' ? '選擇違規事項（可複選多項）' : 'Violation Categories (Multi-select)'}
+              {lang === 'zh' ? '選擇違規事項（可複選多項氣泡）' : 'Violation Categories (Tap Bubbles to Select)'}
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="flex flex-wrap gap-2 pt-1">
               {categoryOptions.map((opt) => {
                 const checked = selectedCategories.includes(opt.id);
                 return (
@@ -283,18 +283,14 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => toggleCategory(opt.id)}
-                    className={`p-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-semibold transition-all duration-200 cursor-pointer select-none active:scale-95 ${
                       checked
-                        ? 'bg-rose-50/90 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200 font-bold'
-                        : 'bg-white/70 dark:bg-slate-900/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        ? 'scale-105 bg-gradient-to-r from-rose-500 to-rose-600 text-white border-rose-400/90 shadow-[0_4px_16px_rgba(244,63,94,0.35)]'
+                        : 'bg-white/60 dark:bg-white/[0.08] backdrop-blur-md border-white/80 dark:border-white/15 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/15'
                     }`}
                   >
-                    <span className="truncate">{lang === 'zh' ? opt.zh : opt.en}</span>
-                    {checked ? (
-                      <CheckSquare className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                    ) : (
-                      <Square className="w-4 h-4 text-slate-400 shrink-0 opacity-60" />
-                    )}
+                    <span>{lang === 'zh' ? opt.zh : opt.en}</span>
+                    {checked && <CheckSquare className="w-3.5 h-3.5 text-white shrink-0 ml-0.5" />}
                   </button>
                 );
               })}
@@ -314,14 +310,14 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
                   ? '請簡述事發經過、約定時間與具體問題...'
                   : 'Describe timeline, agreed meeting point, and issue...'
               }
-              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-700"
+              className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-rose-700"
             />
           </div>
 
           {/* Multiple Evidence Upload */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="block text-slate-700 dark:text-slate-200 font-bold">
+              <label className="block text-slate-700 dark:text-neutral-200 font-bold">
                 {lang === 'zh'
                   ? `上傳佐證截圖（已選 ${evidencePreviews.length}/5 張）`
                   : `Evidence Screenshots (${evidencePreviews.length}/5)`}
@@ -342,7 +338,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
                 type="button"
                 disabled={isProcessingImage}
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full py-3 px-3 border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-rose-400 bg-slate-50 dark:bg-slate-900/70 hover:bg-rose-50/40 dark:hover:bg-rose-950/30 rounded-xl flex items-center justify-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer transition-colors"
+                className="w-full py-3 px-3 border-2 border-dashed border-slate-300/80 dark:border-white/20 hover:border-rose-400 bg-white/50 dark:bg-white/[0.05] hover:bg-rose-50/40 dark:hover:bg-rose-950/30 rounded-xl flex items-center justify-center gap-2 text-slate-600 dark:text-neutral-300 cursor-pointer transition-colors"
               >
                 <Upload className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                 <span className="font-semibold text-[11px]">
@@ -362,7 +358,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
                 {evidencePreviews.map((item, idx) => (
                   <div
                     key={idx}
-                    className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-1 flex flex-col items-center group"
+                    className="relative rounded-xl overflow-hidden border border-white/75 dark:border-white/15 bg-white/65 dark:bg-white/[0.06] p-1 flex flex-col items-center group"
                   >
                     <img
                       src={item.url}

@@ -93,24 +93,24 @@ export function WheelPicker<T extends string = string>({
 
   return (
     <div
-      className={`relative rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden select-none ${
+      className={`relative rounded-2xl border border-white/70 dark:border-white/15 bg-white/55 dark:bg-white/[0.06] backdrop-blur-xl overflow-hidden select-none ${
         disabled ? 'opacity-60 pointer-events-none' : ''
       }`}
     >
       {/* Center Highlight Drum Band */}
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 top-[44px] h-[44px] bg-stone-50/90 dark:bg-slate-700/60 border-y border-slate-200 dark:border-slate-600 pointer-events-none z-0"
+        className="absolute inset-x-0 top-[44px] h-[44px] bg-sky-400/12 dark:bg-white/[0.09] border-y border-white/75 dark:border-white/15 pointer-events-none z-0"
       />
 
       {/* Top & Bottom Cylindrical Fade Gradients */}
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-[44px] bg-gradient-to-b from-white via-white/85 dark:from-slate-800 dark:via-slate-800/85 to-transparent pointer-events-none z-10"
+        className="absolute inset-x-0 top-0 h-[44px] bg-gradient-to-b from-white/85 via-white/55 dark:from-[#18191D]/90 dark:via-[#18191D]/60 to-transparent pointer-events-none z-10"
       />
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 bottom-0 h-[44px] bg-gradient-to-t from-white via-white/85 dark:from-slate-800 dark:via-slate-800/85 to-transparent pointer-events-none z-10"
+        className="absolute inset-x-0 bottom-0 h-[44px] bg-gradient-to-t from-white/85 via-white/55 dark:from-[#18191D]/90 dark:via-[#18191D]/60 to-transparent pointer-events-none z-10"
       />
 
       {/* Scroll-Snap Picker Wheel Viewport */}
@@ -135,8 +135,8 @@ export function WheelPicker<T extends string = string>({
               style={{ height: ITEM_HEIGHT }}
               className={`w-full px-4 snap-center flex items-center justify-between gap-2 transition-all cursor-pointer ${
                 isSelected
-                  ? 'text-slate-900 dark:text-slate-50 font-bold scale-100 opacity-100'
-                  : 'text-slate-400 dark:text-slate-500 font-medium scale-[0.97] opacity-75 hover:opacity-100'
+                  ? 'text-slate-900 dark:text-neutral-50 font-bold scale-100 opacity-100'
+                  : 'text-slate-400 dark:text-neutral-500 font-medium scale-[0.97] opacity-75 hover:opacity-100'
               }`}
             >
               <span className="flex items-center gap-2.5 min-w-0">
@@ -147,8 +147,8 @@ export function WheelPicker<T extends string = string>({
                 <span
                   className={`text-[11px] truncate hidden sm:inline ${
                     isSelected
-                      ? 'text-slate-500 dark:text-slate-300 font-normal'
-                      : 'text-slate-300 dark:text-slate-600'
+                      ? 'text-slate-500 dark:text-neutral-300 font-normal'
+                      : 'text-slate-300 dark:text-neutral-600'
                   }`}
                 >
                   {opt.desc}
@@ -167,7 +167,7 @@ export function WheelPicker<T extends string = string>({
             type="button"
             disabled={selectedIndex === 0}
             onClick={() => selectByIndex(selectedIndex - 1)}
-            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-600 bg-white/95 dark:bg-slate-700 hover:bg-slate-50 dark:hover:bg-slate-600 disabled:opacity-35 flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer disabled:cursor-not-allowed shadow-2xs"
+            className="w-8 h-8 rounded-lg border border-white/75 dark:border-white/15 bg-white/80 dark:bg-white/[0.1] hover:bg-white dark:hover:bg-white/[0.16] disabled:opacity-35 flex items-center justify-center text-slate-700 dark:text-neutral-200 cursor-pointer disabled:cursor-not-allowed shadow-2xs"
           >
             <ChevronUp className="w-4 h-4" />
           </button>
@@ -175,7 +175,7 @@ export function WheelPicker<T extends string = string>({
             type="button"
             disabled={selectedIndex === options.length - 1}
             onClick={() => selectByIndex(selectedIndex + 1)}
-            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-600 bg-white/95 dark:bg-slate-700 hover:bg-slate-50 dark:hover:bg-slate-600 disabled:opacity-35 flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer disabled:cursor-not-allowed shadow-2xs"
+            className="w-8 h-8 rounded-lg border border-white/75 dark:border-white/15 bg-white/80 dark:bg-white/[0.1] hover:bg-white dark:hover:bg-white/[0.16] disabled:opacity-35 flex items-center justify-center text-slate-700 dark:text-neutral-200 cursor-pointer disabled:cursor-not-allowed shadow-2xs"
           >
             <ChevronDown className="w-4 h-4" />
           </button>

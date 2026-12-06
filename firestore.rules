@@ -53,7 +53,7 @@ service cloud.firestore {
           'dormLocation', 'bio', 'gender', 'zone',
           'canTutorSubjects', 'subscribedTags', 'boundPaymentGateways', 'trustScore', 'helpCount',
           'completedTasks', 'maliciousReportCount', 'reportSuspendedUntil',
-          'isVerifiedStudent', 'isProfileSetup', 'seenTips', 'autoCalendarSync', 'updatedAt'
+          'isVerifiedStudent', 'isProfileSetup', 'seenTips', 'autoCalendarSync', 'bookmarkedTaskIds', 'updatedAt'
         ])
         && isValidId(data.uid)
         && data.nccuEmail is string
@@ -67,6 +67,7 @@ service cloud.firestore {
         && data.isVerifiedStudent == true
         && (!('isProfileSetup' in data) || data.isProfileSetup is bool)
         && (!('autoCalendarSync' in data) || data.autoCalendarSync is bool)
+        && (!('bookmarkedTaskIds' in data) || (data.bookmarkedTaskIds is list && data.bookmarkedTaskIds.size() <= 200 && (data.bookmarkedTaskIds.size() == 0 || data.bookmarkedTaskIds[0] is string)))
         && (!('seenTips' in data) || (
           data.seenTips is map
           && data.seenTips.keys().hasOnly(['map', 'post', 'chatRoom', 'profile'])
@@ -389,7 +390,7 @@ service cloud.firestore {
               'nickname', 'realName', 'biologicalSex', 'isProfileSetup', 'department', 'year',
               'majorGrade', 'doubleMajors', 'minors', 'programs',
               'dormLocation', 'zone', 'bio', 'gender',
-              'canTutorSubjects', 'subscribedTags', 'boundPaymentGateways', 'seenTips', 'autoCalendarSync',
+              'canTutorSubjects', 'subscribedTags', 'boundPaymentGateways', 'seenTips', 'autoCalendarSync', 'bookmarkedTaskIds',
               'trustScore', 'helpCount', 'completedTasks', 'updatedAt'
             ]))
           ||

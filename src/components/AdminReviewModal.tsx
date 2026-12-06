@@ -1,10 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import {
+  CHARCOAL_MODAL_HEADER,
+  FOLDER_TAB_RAIL,
+  FOLDER_TAB_ACTIVE,
+  FOLDER_TAB_INACTIVE,
   GLASS_MODAL_BACKDROP,
-  GLASS_SEGMENTED_BAR,
-  GLASS_SEGMENTED_PILL_ACTIVE,
+  HIGH_CONTRAST_BUTTON,
+  IRIDESCENT_MODAL_FRAME,
   LIQUID_GLASS_CARD,
+  MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
 import { collection, query, orderBy, getDocs } from 'firebase/firestore';
@@ -323,22 +328,22 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
             </h4>
           </div>
 
-          <div className="p-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl space-y-2 shadow-2xs">
+          <div className="p-4 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 backdrop-blur-xl rounded-2xl space-y-2 shadow-2xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-neutral-300">
                 {selectedFeedback.nickname} ({selectedFeedback.email})
               </span>
               <span className="text-[10px] font-mono text-slate-400">
                 {selectedFeedback.createdAt || ''}
               </span>
             </div>
-            <p className="text-xs text-slate-800 dark:text-slate-100 whitespace-pre-line leading-relaxed">
+            <p className="text-xs text-slate-800 dark:text-neutral-100 whitespace-pre-line leading-relaxed">
               {selectedFeedback.content}
             </p>
           </div>
 
-          <div className="p-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl space-y-3 shadow-2xs">
-            <label className="block font-bold text-slate-700 dark:text-slate-200">
+          <div className="p-4 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 backdrop-blur-xl rounded-2xl space-y-3 shadow-2xs">
+            <label className="block font-bold text-slate-700 dark:text-neutral-200">
               {lang === 'zh' ? '管理員回覆內容' : 'Admin Reply'}
             </label>
             <textarea
@@ -358,7 +363,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
               placeholder={
                 lang === 'zh' ? '輸入處理結果或回覆給同學...' : 'Write a reply...'
               }
-              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-xs text-slate-900 dark:text-slate-50"
+              className="w-full bg-white/65 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-3 text-xs text-slate-900 dark:text-neutral-50"
             />
             {!isResolvedFb && (
               <div className="flex flex-wrap items-center justify-end gap-2">
@@ -366,7 +371,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   type="button"
                   disabled={isDeciding}
                   onClick={() => void handleFeedbackReply('in_progress')}
-                  className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-2 rounded-full border border-white/75 dark:border-white/15 bg-white/60 dark:bg-white/[0.08] text-slate-800 dark:text-neutral-100 font-bold cursor-pointer disabled:opacity-50"
                 >
                   {lang === 'zh' ? '標記處理中' : 'In Progress'}
                 </button>
@@ -374,7 +379,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   type="button"
                   disabled={isDeciding}
                   onClick={() => void handleFeedbackReply('resolved')}
-                  className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className={`px-4 py-2 rounded-full font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${MISTY_ICE_BLUE_GLOW}`}
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{lang === 'zh' ? '送出並結案' : 'Resolve'}</span>
@@ -404,7 +409,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
             </h4>
           </div>
 
-          <div className="p-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl space-y-2 shadow-2xs">
+          <div className="p-4 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 backdrop-blur-xl rounded-2xl space-y-2 shadow-2xs">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-bold">
                 {getCategoryLabel(selectedReport.reasonCategory, lang)}
@@ -414,7 +419,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
               </span>
             </div>
 
-            <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
+            <div className="text-[11px] text-slate-600 dark:text-neutral-300 space-y-1">
               <p>
                 <span className="font-semibold">{lang === 'zh' ? '檢舉人：' : 'Reporter: '}</span>
                 {selectedReport.reporterEmail || selectedReport.reporterId}
@@ -425,7 +430,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                 </span>
                 {selectedReport.reportedUserName || selectedReport.reportedUserId || 'N/A'}
               </p>
-              <p className="pt-1 text-xs text-slate-800 dark:text-slate-100 whitespace-pre-line leading-relaxed">
+              <p className="pt-1 text-xs text-slate-800 dark:text-neutral-100 whitespace-pre-line leading-relaxed">
                 {selectedReport.description}
               </p>
             </div>
@@ -434,31 +439,31 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
           {selectedReport.reasonCategory !== 'sex_change_request' && (
             <>
               <div className="space-y-1.5">
-                <h4 className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <h4 className="font-bold text-slate-800 dark:text-neutral-100 flex items-center gap-1.5">
                   <ImageIcon className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
                   <span>{lang === 'zh' ? '佐證截圖' : 'Evidence'}</span>
                 </h4>
                 {selectedReport.evidenceUrl ? (
-                  <div className="p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl">
+                  <div className="p-2 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-2xl">
                     <img
                       src={selectedReport.evidenceUrl}
                       alt="Report evidence"
-                      className="w-full max-h-64 object-contain rounded-xl bg-slate-50 dark:bg-slate-900"
+                      className="w-full max-h-64 object-contain rounded-xl bg-white/40 dark:bg-[#121316]"
                     />
                   </div>
                 ) : (
-                  <div className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-400 text-[11px]">
+                  <div className="p-3 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl text-slate-400 text-[11px]">
                     {lang === 'zh' ? '未附上佐證圖片' : 'No evidence uploaded'}
                   </div>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <h4 className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <h4 className="font-bold text-slate-800 dark:text-neutral-100 flex items-center gap-1.5">
                   <MessageSquare className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
                   <span>{lang === 'zh' ? '訂單對話紀錄' : 'Chat Transcript'}</span>
                 </h4>
-                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-3 max-h-48 overflow-y-auto space-y-2">
+                <div className="bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-2xl p-3 max-h-48 overflow-y-auto space-y-2">
                   {!selectedReport.orderId ? (
                     <p className="text-slate-400 text-[11px]">
                       {lang === 'zh' ? '來自公開貼文，無訂單對話。' : 'Public post report.'}
@@ -476,10 +481,10 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                     loadedMessages.map((m) => (
                       <div
                         key={m.id}
-                        className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2 space-y-1"
+                        className="bg-white/65 dark:bg-white/[0.07] border border-white/75 dark:border-white/12 rounded-lg p-2 space-y-1"
                       >
                         <div className="flex items-center justify-between text-[10px] text-slate-400">
-                          <span className="font-bold text-slate-700 dark:text-slate-200">
+                          <span className="font-bold text-slate-700 dark:text-neutral-200">
                             {m.senderName}
                           </span>
                           <span className="font-mono">{m.timestampText}</span>
@@ -491,14 +496,14 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                             className="max-h-36 rounded-lg object-contain"
                           />
                         )}
-                        <p className="text-[11px] text-slate-800 dark:text-slate-100">{m.text}</p>
+                        <p className="text-[11px] text-slate-800 dark:text-neutral-100">{m.text}</p>
                       </div>
                     ))
                   )}
                 </div>
               </div>
 
-              <div className="p-3.5 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 rounded-2xl space-y-2">
+              <div className="p-3.5 bg-sky-400/12 dark:bg-sky-400/15 border border-sky-300/45 dark:border-sky-300/25 rounded-2xl space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-sky-500 dark:text-sky-400" />
@@ -508,7 +513,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                     <button
                       type="button"
                       onClick={handleRunAiSummary}
-                      className="px-3 py-1 bg-slate-900 dark:bg-sky-500 text-white rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer flex items-center gap-1 ${HIGH_CONTRAST_BUTTON}`}
                     >
                       <Sparkles className="w-3 h-3" />
                       <span>{lang === 'zh' ? 'AI 風險評估' : 'Assess'}</span>
@@ -517,7 +522,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                 </div>
 
                 {(aiDraftByReport[selectedReport.id] || selectedReport.aiSummary) && (
-                  <p className="text-[11px] text-sky-950 dark:text-sky-100 whitespace-pre-line leading-relaxed bg-white/80 dark:bg-slate-900/70 border border-sky-200/70 dark:border-sky-400/30 rounded-lg p-2.5">
+                  <p className="text-[11px] text-sky-950 dark:text-sky-100 whitespace-pre-line leading-relaxed bg-white/65 dark:bg-white/[0.08] border border-sky-300/45 dark:border-sky-300/25 rounded-lg p-2.5">
                     {aiDraftByReport[selectedReport.id] || selectedReport.aiSummary}
                   </p>
                 )}
@@ -526,7 +531,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
           )}
 
           {isSelectedPending ? (
-            <div className="p-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl space-y-3 shadow-2xs">
+            <div className="p-4 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-2xl space-y-3 shadow-2xs">
               <input
                 type="text"
                 value={adminNoteByReport[selectedReport.id] || ''}
@@ -537,7 +542,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   }))
                 }
                 placeholder={lang === 'zh' ? '輸入管理員裁決備註（選填）...' : 'Optional admin note...'}
-                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50"
+                className="w-full bg-white/65 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50"
               />
 
               <div className="flex flex-wrap items-center justify-end gap-2">
@@ -545,7 +550,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   type="button"
                   disabled={isDeciding}
                   onClick={() => void handleDecision('dismissed')}
-                  className="px-3.5 py-2 bg-white dark:bg-slate-700 hover:bg-slate-100 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600 rounded-xl font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                  className="px-3.5 py-2 bg-white/65 dark:bg-white/[0.08] hover:bg-white/85 dark:hover:bg-white/15 text-slate-800 dark:text-neutral-100 border border-white/75 dark:border-white/15 rounded-full font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <XCircle className="w-3.5 h-3.5" />
                   <span>
@@ -568,7 +573,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                     type="button"
                     disabled={isDeciding}
                     onClick={() => void handleDecision('malicious_report')}
-                    className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-full font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
                   >
                     <ShieldAlert className="w-3.5 h-3.5" />
                     <span>{lang === 'zh' ? '惡意舉報' : 'Malicious'}</span>
@@ -579,10 +584,10 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   type="button"
                   disabled={isDeciding}
                   onClick={() => void handleDecision('confirmed_violation')}
-                  className={`px-4 py-2 text-white rounded-xl font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50 ${
+                  className={`px-4 py-2 rounded-full font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50 ${
                     selectedReport.reasonCategory === 'sex_change_request'
-                      ? 'bg-sky-500 hover:bg-sky-600'
-                      : 'bg-rose-700 hover:bg-rose-800'
+                      ? MISTY_ICE_BLUE_GLOW
+                      : 'bg-rose-700 hover:bg-rose-800 text-white'
                   }`}
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
@@ -600,7 +605,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
             </div>
           ) : (
             selectedReport.adminNote && (
-              <div className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-[11px] text-slate-700 dark:text-slate-300">
+              <div className="p-3 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl text-[11px] text-slate-700 dark:text-neutral-300">
                 <span className="font-bold">{lang === 'zh' ? '審核備註：' : 'Note: '}</span>
                 {selectedReport.adminNote}
               </div>
@@ -712,7 +717,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
           >
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold shrink-0">
+                <span className="px-2 py-0.5 rounded bg-white/70 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 text-[10px] font-bold shrink-0">
                   {getCategoryLabel(rep.reasonCategory, lang)}
                 </span>
                 <span className="text-[10px] font-mono text-slate-400">{rep.createdAt}</span>
@@ -734,7 +739,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
           >
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold shrink-0">
+                <span className="px-2 py-0.5 rounded bg-white/70 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 text-[10px] font-bold shrink-0">
                   {getFeedbackCategoryLabel(fb.category, lang)}
                 </span>
                 <span className="text-[10px] font-mono text-slate-400">{fb.createdAt || ''}</span>
@@ -777,9 +782,9 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
 
   const innerContent = (
     <div className={asTabView ? 'space-y-3.5 pb-24 text-xs' : 'flex-1 overflow-y-auto p-4 space-y-3.5 text-xs'}>
-      {/* 100%-Width 4-Tab Bar (shown in list mode) */}
+      {/* Layered Skeuomorphic Folder Drawer Tabs */}
       {!isViewingDetail && (
-        <div className={`w-full grid grid-cols-4 gap-1 p-1 rounded-2xl ${GLASS_SEGMENTED_BAR}`}>
+        <div className={FOLDER_TAB_RAIL}>
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -791,15 +796,13 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   setSelectedReportId(null);
                   setSelectedFeedbackId(null);
                 }}
-                className={`min-h-[38px] px-1.5 rounded-xl text-[11px] whitespace-nowrap flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                  active
-                    ? GLASS_SEGMENTED_PILL_ACTIVE
-                    : 'font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                className={`flex-1 min-w-[70px] px-2 py-2.5 rounded-t-2xl text-[11px] whitespace-nowrap flex items-center justify-center gap-1 transition-all duration-200 cursor-pointer select-none ${
+                  active ? FOLDER_TAB_ACTIVE : FOLDER_TAB_INACTIVE
                 }`}
               >
                 <span>{tab.label}</span>
                 {tab.dot && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.65)] shrink-0" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)] shrink-0" />
                 )}
               </button>
             );
@@ -823,19 +826,19 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl w-full max-w-2xl h-[88vh] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD}`}
+        className={`relative rounded-3xl w-full max-w-2xl h-[88vh] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
-        <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-white/10 text-white px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0">
+        <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
           <div className="flex items-center gap-2">
-            <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0" />
-            <h3 className="text-sm font-bold">
+            <ShieldAlert className="w-5 h-5 text-amber-500 dark:text-amber-400 shrink-0" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
               {lang === 'zh' ? '管理審核後台' : 'Admin Console'}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+            className="p-1.5 rounded-full text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

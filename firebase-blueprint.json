@@ -33,6 +33,7 @@
         "isProfileSetup": { "type": "boolean" },
         "seenTips": { "type": "object", "description": "One-time contextual feature tips dismissal flags" },
         "autoCalendarSync": { "type": "boolean" },
+        "bookmarkedTaskIds": { "type": "array" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "nccuEmail", "nickname", "isVerifiedStudent", "updatedAt"]

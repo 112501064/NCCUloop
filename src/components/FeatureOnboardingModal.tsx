@@ -1,6 +1,10 @@
 import React, { useState, useRef } from 'react';
 import { motion } from 'motion/react';
-import { HIGH_CONTRAST_BUTTON, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
+import {
+  FROSTED_GLOW_CAPSULE_CARD,
+  HIGH_CONTRAST_BUTTON,
+  SPRING_PHYSICS,
+} from '../utils/glass';
 import {
   ShieldCheck,
   UserCheck,
@@ -140,31 +144,46 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 ambient-mesh-bg flex flex-col items-center justify-center p-4 sm:p-6 pt-[max(env(safe-area-inset-top),16px)] pb-[max(env(safe-area-inset-bottom),16px)] overflow-y-auto transition-colors">
+      {/* Floating Ambient Mesh Orbs */}
+      <div className="mesh-orb mesh-orb-1" aria-hidden="true" />
+      <div className="mesh-orb mesh-orb-2" aria-hidden="true" />
+      <div className="mesh-orb mesh-orb-3" aria-hidden="true" />
+
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className={`relative w-full max-w-md rounded-3xl p-6 sm:p-7 flex flex-col justify-between min-h-[460px] select-none overflow-hidden ${LIQUID_GLASS_CARD}`}
+        className={`relative z-10 w-full max-w-md p-6 sm:p-8 flex flex-col justify-between min-h-[480px] select-none bg-white/50 dark:bg-[#18191D]/75 ${FROSTED_GLOW_CAPSULE_CARD}`}
       >
+        {/* Localized Bottom Ambient Glow (Cyan for slides 1-2, Amber for slide 3) */}
+        <div
+          className={`absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none transition-all duration-700 blur-[65px] ${
+            pageIndex === 2
+              ? 'bg-amber-400/35 dark:bg-amber-500/25'
+              : 'bg-sky-400/35 dark:bg-sky-500/25'
+          }`}
+          aria-hidden="true"
+        />
+
         {/* Top Bar: Logo + Skip */}
-        <div className="flex items-center justify-between gap-3">
+        <div className="relative z-10 flex items-center justify-between gap-3">
           <NccuLoopLogo size="sm" />
           <button
             type="button"
             onClick={onComplete}
-            className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+            className="min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-50 hover:bg-white/60 dark:hover:bg-white/10 border border-transparent hover:border-white/50 transition-colors cursor-pointer"
           >
             {lang === 'zh' ? '跳過' : 'Skip'}
           </button>
         </div>
 
         {/* Slide Content */}
-        <div key={currentSlide.id} className="py-6 space-y-5 animate-in fade-in duration-200">
+        <div key={currentSlide.id} className="relative z-10 py-6 space-y-5 animate-in fade-in duration-200">
           <div className="flex items-center justify-between">
             <div
-              className={`w-14 h-14 rounded-2xl border flex items-center justify-center ${currentSlide.accentBg}`}
+              className={`w-14 h-14 rounded-2xl border flex items-center justify-center shadow-xs ${currentSlide.accentBg}`}
             >
               <SlideIcon className="w-7 h-7" />
             </div>
@@ -188,7 +207,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
               return (
                 <div
                   key={idx}
-                  className="flex items-center gap-2.5 p-3 rounded-xl bg-white/55 dark:bg-white/[0.07] backdrop-blur-md border border-white/80 dark:border-white/15 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  className="flex items-center gap-2.5 p-3 rounded-2xl bg-white/60 dark:bg-white/[0.08] backdrop-blur-md border border-white/80 dark:border-white/15 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-2xs"
                 >
                   <ItemIcon className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
                   <span>{lang === 'zh' ? item.labelZh : item.labelEn}</span>
@@ -199,7 +218,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
         </div>
 
         {/* Bottom Controls: Pagination Dots + Nav Buttons */}
-        <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-slate-700">
+        <div className="relative z-10 space-y-4 pt-3 border-t border-slate-100/80 dark:border-white/10">
           <div className="flex items-center justify-center gap-2">
             {slides.map((s, idx) => (
               <button
@@ -207,10 +226,10 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
                 type="button"
                 aria-label={`Page ${idx + 1}`}
                 onClick={() => setPageIndex(idx)}
-                className={`h-2 rounded-full transition-all cursor-pointer ${
+                className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
                   idx === pageIndex
-                    ? 'w-7 bg-slate-900 dark:bg-sky-400'
-                    : 'w-2 bg-slate-300 dark:bg-slate-600 hover:bg-slate-400 dark:hover:bg-slate-500'
+                    ? 'w-7 bg-sky-500 dark:bg-sky-400 shadow-[0_0_10px_rgba(14,165,233,0.5)]'
+                    : 'w-2 bg-slate-300/80 dark:bg-white/25 hover:bg-slate-400 dark:hover:bg-white/40'
                 }`}
               />
             ))}
@@ -221,7 +240,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
               <button
                 type="button"
                 onClick={handlePrev}
-                className="min-h-[44px] px-4 py-2.5 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-sm font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
+                className="min-h-[46px] px-4 py-2.5 bg-white/70 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 border border-white/80 dark:border-white/15 text-slate-700 dark:text-slate-200 rounded-full text-sm font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0 backdrop-blur-md shadow-2xs"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>{lang === 'zh' ? '上一步' : 'Back'}</span>
@@ -231,7 +250,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
             <button
               type="button"
               onClick={handleNext}
-              className={`flex-1 min-h-[44px] py-2.5 px-4 rounded-full text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
+              className={`flex-1 min-h-[46px] py-2.5 px-5 rounded-full text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
             >
               <span>
                 {isLastPage

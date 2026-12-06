@@ -4,7 +4,9 @@ import {
   GLASS_SEGMENTED_BAR,
   GLASS_SEGMENTED_PILL_ACTIVE,
   HIGH_CONTRAST_BUTTON,
+  IRIDESCENT_MODAL_FRAME,
   LIQUID_GLASS_CARD,
+  MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
 import {
@@ -47,11 +49,11 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative w-full max-w-md rounded-3xl p-6 sm:p-7 space-y-5 overflow-hidden ${LIQUID_GLASS_CARD}`}
+        className={`relative w-full max-w-md rounded-3xl p-6 sm:p-7 space-y-5 overflow-hidden ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         <div className="flex items-center justify-between">
           <NccuLoopLogo size="sm" />
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-900/70 px-2.5 py-1 rounded-lg border border-transparent dark:border-slate-700">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-neutral-300 bg-white/60 dark:bg-white/[0.08] px-2.5 py-1 rounded-lg border border-white/75 dark:border-white/12">
             <Smartphone className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
             PWA App
           </span>
@@ -83,7 +85,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
           <button
             type="button"
             onClick={handleNativeInstall}
-            className="w-full py-3.5 bg-sky-500 hover:bg-sky-600 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+            className={`w-full py-3.5 rounded-full text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${MISTY_ICE_BLUE_GLOW}`}
           >
             <Download className="w-4 h-4" />
             {lang === 'zh' ? '立即一鍵安裝到主畫面' : 'Install App Now'}
@@ -117,16 +119,16 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
         {/* 2-Step Visual Instructions */}
         {selectedPlatform === 'ios' && (
           <div className="space-y-2.5">
-            <div className="flex items-start gap-3 p-3.5 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl">
-              <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-slate-700 text-white flex items-center justify-center shrink-0 text-xs font-bold">
+            <div className="flex items-start gap-3 p-3.5 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl">
+              <div className="w-8 h-8 rounded-lg bg-[#18191D] dark:bg-white/15 text-white flex items-center justify-center shrink-0 text-xs font-bold">
                 1
               </div>
               <div className="space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-50">
-                  <Share className="w-4 h-4 text-slate-700 dark:text-slate-300" />
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-neutral-50">
+                  <Share className="w-4 h-4 text-slate-700 dark:text-neutral-300" />
                   {lang === 'zh' ? '點擊底部／右上角「分享」圖示' : 'Tap the "Share" icon in Safari'}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
                   {lang === 'zh'
                     ? '建議使用 Safari 瀏覽器開啟，點擊工具列上的正方形向上箭頭「分享」按鈕。'
                     : 'Open in Safari and tap the square-with-arrow Share button.'}
@@ -134,16 +136,16 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-start gap-3 p-3.5 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl">
-              <div className="w-8 h-8 rounded-lg bg-sky-500 text-white flex items-center justify-center shrink-0 text-xs font-bold">
+            <div className="flex items-start gap-3 p-3.5 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl">
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold ${MISTY_ICE_BLUE_GLOW}`}>
                 2
               </div>
               <div className="space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-50">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-neutral-50">
                   <PlusSquare className="w-4 h-4 text-sky-500 dark:text-sky-400" />
                   {lang === 'zh' ? '選擇「加入主畫面」並點選新增' : 'Select "Add to Home Screen"'}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
                   {lang === 'zh'
                     ? '向下滑動選單找到「加入主畫面」，點擊右上角「新增」即完成安裝。'
                     : 'Scroll down and tap "Add to Home Screen", then tap "Add".'}
@@ -155,16 +157,16 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
 
         {selectedPlatform === 'android' && (
           <div className="space-y-2.5">
-            <div className="flex items-start gap-3 p-3.5 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl">
-              <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-slate-700 text-white flex items-center justify-center shrink-0 text-xs font-bold">
+            <div className="flex items-start gap-3 p-3.5 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl">
+              <div className="w-8 h-8 rounded-lg bg-[#18191D] dark:bg-white/15 text-white flex items-center justify-center shrink-0 text-xs font-bold">
                 1
               </div>
               <div className="space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-50">
-                  <MoreVertical className="w-4 h-4 text-slate-700 dark:text-slate-300" />
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-neutral-50">
+                  <MoreVertical className="w-4 h-4 text-slate-700 dark:text-neutral-300" />
                   {lang === 'zh' ? '點擊瀏覽器右上角「⋮」選單' : 'Tap the "⋮" menu in Chrome'}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
                   {lang === 'zh'
                     ? '若上方沒有跳出自動安裝提示，請點擊 Chrome 右上角更多選項圖示。'
                     : 'If no install prompt appeared, open the top-right browser menu.'}
@@ -172,16 +174,16 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-start gap-3 p-3.5 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl">
-              <div className="w-8 h-8 rounded-lg bg-sky-500 text-white flex items-center justify-center shrink-0 text-xs font-bold">
+            <div className="flex items-start gap-3 p-3.5 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl">
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold ${MISTY_ICE_BLUE_GLOW}`}>
                 2
               </div>
               <div className="space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-50">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-neutral-50">
                   <Download className="w-4 h-4 text-sky-500 dark:text-sky-400" />
                   {lang === 'zh' ? '點選「安裝應用程式 / 加到主畫面」' : 'Tap "Install app" or "Add to Home screen"'}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
                   {lang === 'zh'
                     ? '確認後桌面就會出現 NCCU Loop 專屬圖示，點開即為全螢幕 App。'
                     : 'Confirm to place the NCCU Loop app icon directly on your home screen.'}
@@ -193,16 +195,16 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
 
         {selectedPlatform === 'desktop' && (
           <div className="space-y-2.5">
-            <div className="flex items-start gap-3 p-3.5 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl">
-              <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-slate-700 text-white flex items-center justify-center shrink-0 text-xs font-bold">
+            <div className="flex items-start gap-3 p-3.5 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl">
+              <div className="w-8 h-8 rounded-lg bg-[#18191D] dark:bg-white/15 text-white flex items-center justify-center shrink-0 text-xs font-bold">
                 1
               </div>
               <div className="space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-50">
-                  <Laptop className="w-4 h-4 text-slate-700 dark:text-slate-300" />
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-neutral-50">
+                  <Laptop className="w-4 h-4 text-slate-700 dark:text-neutral-300" />
                   {lang === 'zh' ? '點擊網址列右側的「安裝」圖示' : 'Click the Install icon in the address bar'}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
                   {lang === 'zh'
                     ? '在 Chrome 或 Edge 網址列右側可點擊「安裝 NCCU Loop」圖示，或用手機掃描開啟獲得最佳行動體驗。'
                     : 'Use Chrome or Edge address bar install icon, or open on your phone for mobile standalone mode.'}

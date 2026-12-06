@@ -1,7 +1,14 @@
 import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Language, TipKey } from '../types';
-import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS, TACTILE_SPRING } from '../utils/glass';
+import {
+  GLASS_MODAL_BACKDROP,
+  HIGH_CONTRAST_BUTTON,
+  IRIDESCENT_MODAL_FRAME,
+  LIQUID_GLASS_CARD,
+  SPRING_PHYSICS,
+  TACTILE_SPRING,
+} from '../utils/glass';
 
 interface ContextualFeatureTipProps {
   tipKey: TipKey | null;
@@ -90,7 +97,7 @@ const TIP_CONTENT: Record<TipKey, TipCopy> = {
     ],
     containerPositionClass: 'items-start justify-end pt-16 sm:pt-20 px-4',
     pointerClass:
-      'absolute -top-2 right-5 w-3.5 h-3.5 rotate-45 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-l border-t border-white/60 dark:border-white/15',
+      'absolute -top-2 right-5 w-3.5 h-3.5 rotate-45 bg-white/80 dark:bg-[#1E2025]/90 backdrop-blur-xl border-l border-t border-white/60 dark:border-white/15',
   },
   profile: {
     titleZh: '👤 個人主頁',
@@ -157,12 +164,12 @@ export const ContextualFeatureTip: React.FC<ContextualFeatureTipProps> = ({
             exit={{ opacity: 0, scale: 0.94, y: 10 }}
             transition={SPRING_PHYSICS}
             onClick={(e) => e.stopPropagation()}
-            className={`relative w-full max-w-xs sm:max-w-sm text-slate-900 dark:text-slate-50 rounded-3xl p-5 space-y-4 overflow-visible ${LIQUID_GLASS_CARD}`}
+            className={`relative w-full max-w-xs sm:max-w-sm text-slate-900 dark:text-neutral-50 rounded-3xl p-5 space-y-4 overflow-visible ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             {copy.pointerClass && <span aria-hidden="true" className={copy.pointerClass} />}
 
             <div className="space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50 tracking-tight text-balance">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50 tracking-tight text-balance">
                 {title}
               </h3>
 
@@ -170,7 +177,7 @@ export const ContextualFeatureTip: React.FC<ContextualFeatureTipProps> = ({
                 {copy.bullets.map((item, idx) => (
                   <li
                     key={idx}
-                    className="flex items-start gap-2.5 text-[12.5px] text-slate-700 dark:text-slate-200 leading-snug"
+                    className="flex items-start gap-2.5 text-[12.5px] text-slate-700 dark:text-neutral-200 leading-snug"
                   >
                     <span
                       aria-hidden="true"
@@ -189,7 +196,7 @@ export const ContextualFeatureTip: React.FC<ContextualFeatureTipProps> = ({
               whileTap={{ scale: 0.96 }}
               transition={TACTILE_SPRING}
               onClick={() => onDismiss(tipKey)}
-              className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-neutral-900 text-sm font-semibold transition-colors cursor-pointer"
+              className={`w-full min-h-[44px] py-2.5 px-4 rounded-full text-sm font-semibold transition-colors cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
             >
               {buttonLabel}
             </motion.button>

@@ -19,7 +19,7 @@ import {
 } from '../hooks/useAutoTranslate';
 import { I18N } from '../data/i18n';
 import { LIQUID_GLASS_CARD } from '../utils/glass';
-import { MapPin, Clock, Users, Lock } from 'lucide-react';
+import { MapPin, Clock, Users, Lock, Bookmark } from 'lucide-react';
 
 interface CleanTaskCardProps {
   post: PostItem;
@@ -27,6 +27,8 @@ interface CleanTaskCardProps {
   nowMs?: number;
   isPausedByReview?: boolean;
   showCategoryBadge?: boolean;
+  isBookmarked?: boolean;
+  onToggleBookmark?: (postId: string) => void;
   onClick: () => void;
   lang: Language;
 }
@@ -37,6 +39,8 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
   nowMs = Date.now(),
   isPausedByReview = false,
   showCategoryBadge = true,
+  isBookmarked = false,
+  onToggleBookmark,
   onClick,
   lang,
 }) => {
@@ -85,28 +89,48 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
           : ''
       }`}
     >
-      {/* Optional Category Pill (ONLY shown in All Tasks) + Optional Dorm/Restroom Tag */}
-      {(showCategoryBadge || isSexRestricted) && (
-        <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+      {/* Top Bar: Optional Category / Dorm badges + Bookmark Button */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 flex-wrap text-[11px] min-w-0">
           {showCategoryBadge && (
             <span
               className={`px-2 py-0.5 rounded-lg font-bold font-mono ${
                 isEmergency
                   ? 'bg-rose-50 text-rose-800 border border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-200 dark:border-rose-800/80'
-                  : 'bg-slate-100 text-slate-700 border border-slate-200/80 dark:bg-slate-700 dark:text-slate-100 dark:border-slate-600'
+                  : 'bg-white/60 text-slate-700 border border-white/75 dark:bg-white/[0.08] dark:text-neutral-100 dark:border-white/12'
               }`}
             >
               {getCategoryLabel(post.category, lang)}
             </span>
           )}
           {isSexRestricted && (
-            <span className="px-2 py-0.5 rounded-lg bg-stone-100 dark:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold border border-stone-300 dark:border-slate-600 inline-flex items-center gap-1">
-              <Lock className="w-2.5 h-2.5 text-slate-600 dark:text-slate-300" />
+            <span className="px-2 py-0.5 rounded-lg bg-white/60 dark:bg-white/[0.08] text-slate-800 dark:text-neutral-100 font-semibold border border-white/75 dark:border-white/12 inline-flex items-center gap-1">
+              <Lock className="w-2.5 h-2.5 text-slate-600 dark:text-neutral-300" />
               <span>{lang === 'zh' ? '限定宿舍／廁所' : 'Dorm / Restroom'}</span>
             </span>
           )}
         </div>
-      )}
+
+        {onToggleBookmark && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleBookmark(post.id);
+            }}
+            aria-label={isBookmarked ? (lang === 'zh' ? '取消收藏' : 'Remove bookmark') : (lang === 'zh' ? '加入收藏' : 'Bookmark task')}
+            className="p-1 -mr-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 active:scale-125 transition-transform duration-150 cursor-pointer shrink-0"
+          >
+            <Bookmark
+              className={`w-4 h-4 transition-colors ${
+                isBookmarked
+                  ? 'fill-sky-500 text-sky-500'
+                  : 'text-slate-400 dark:text-slate-500 hover:text-sky-500 dark:hover:text-sky-400'
+              }`}
+            />
+          </button>
+        )}
+      </div>
 
       {/* Item 1: Task Title */}
       <div>

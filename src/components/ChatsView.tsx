@@ -9,10 +9,12 @@ import { I18N } from '../data/i18n';
 import { localizeChatMessageText } from '../utils/formatters';
 import { useAutoTranslateText } from '../hooks/useAutoTranslate';
 import {
-  GLASS_SEGMENTED_BAR,
-  GLASS_SEGMENTED_PILL_ACTIVE,
+  FOLDER_TAB_ACTIVE,
+  FOLDER_TAB_INACTIVE,
+  FOLDER_TAB_RAIL,
   ICE_BLUE_GLASS_BADGE,
   LIQUID_GLASS_CARD,
+  MISTY_ICE_BLUE_GLOW,
 } from '../utils/glass';
 import { ChevronLeft, ChevronRight, MessageSquare, UserCheck } from 'lucide-react';
 
@@ -322,16 +324,16 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
             type="button"
             onClick={() => setShowPendingList(false)}
             aria-label={lang === 'zh' ? '返回' : 'Back'}
-            className="min-h-[44px] min-w-[44px] -ml-2 inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="min-h-[44px] min-w-[44px] -ml-2 inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/[0.08] cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-50 truncate">
+          <h2 className="text-base font-bold text-slate-900 dark:text-neutral-50 truncate">
             {lang === 'zh' ? '待確認的接單申請' : 'Pending Applications'}
           </h2>
         </div>
 
-        <div className={`relative rounded-2xl divide-y divide-slate-200/50 dark:divide-white/10 overflow-hidden ${LIQUID_GLASS_CARD}`}>
+        <div className={`relative rounded-2xl divide-y divide-black/5 dark:divide-white/10 overflow-hidden ${LIQUID_GLASS_CARD}`}>
           {creatorPendingOrders.map((order) => (
             <PendingApplicationRow
               key={order.id}
@@ -360,8 +362,8 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
 
   return (
     <div className="space-y-3.5 pb-24">
-      {/* 100%-Width 3-Tab Segmented Bar: 我接單 / 我發佈 / 已完成 */}
-      <div className={`w-full grid grid-cols-3 gap-1 p-1 rounded-2xl ${GLASS_SEGMENTED_BAR}`}>
+      {/* Layered Skeuomorphic Folder Drawer Tabs: 我接單 / 我發佈 / 已完成 */}
+      <div className={FOLDER_TAB_RAIL}>
         {(
           [
             {
@@ -387,15 +389,13 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[38px] px-2 rounded-xl text-xs whitespace-nowrap flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                active
-                  ? GLASS_SEGMENTED_PILL_ACTIVE
-                  : 'font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              className={`flex-1 min-h-[40px] px-3 py-2.5 rounded-t-2xl text-xs whitespace-nowrap flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer select-none ${
+                active ? FOLDER_TAB_ACTIVE : FOLDER_TAB_INACTIVE
               }`}
             >
               <span>{tab.label}</span>
               {tab.dot && (
-                <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.65)] shrink-0" />
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.85)] shrink-0" />
               )}
             </button>
           );
@@ -410,10 +410,10 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
           className={`relative overflow-hidden w-full min-h-[52px] px-4 py-3 hover:border-sky-300/80 dark:hover:border-sky-400/40 active:scale-[0.99] rounded-2xl flex items-center justify-between gap-3 transition-all cursor-pointer ${LIQUID_GLASS_CARD}`}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 flex items-center justify-center shrink-0">
-              <UserCheck className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${MISTY_ICE_BLUE_GLOW}`}>
+              <UserCheck className="w-4 h-4 text-sky-600 dark:text-sky-300" />
             </div>
-            <span className="text-xs font-semibold text-slate-900 dark:text-slate-50 truncate">
+            <span className="text-xs font-semibold text-slate-900 dark:text-neutral-50 truncate">
               {lang === 'zh'
                 ? '待確認的接單申請'
                 : 'Pending Applications'}

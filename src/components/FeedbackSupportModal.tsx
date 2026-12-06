@@ -1,6 +1,17 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
+import {
+  CHARCOAL_MODAL_HEADER,
+  GLASS_MODAL_BACKDROP,
+  GLASS_SEGMENTED_BAR,
+  GLASS_SEGMENTED_PILL_ACTIVE,
+  HIGH_CONTRAST_BUTTON,
+  ICE_BLUE_GLASS_BADGE,
+  IRIDESCENT_MODAL_FRAME,
+  LIQUID_GLASS_CARD,
+  MISTY_ICE_BLUE_GLOW,
+  SPRING_PHYSICS,
+} from '../utils/glass';
 import {
   Language,
   UserProfile,
@@ -329,19 +340,19 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl w-full max-w-lg h-[86vh] max-h-[680px] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD}`}
+        className={`relative rounded-3xl w-full max-w-lg h-[86vh] max-h-[680px] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
-        <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-white/10 text-white px-4 pt-[max(env(safe-area-inset-top),14px)] sm:pt-3.5 pb-3.5 flex items-center justify-between gap-2 shrink-0">
+        <div className={`px-4 pt-[max(env(safe-area-inset-top),14px)] sm:pt-3.5 pb-3.5 flex items-center justify-between gap-2 shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center shrink-0">
-              <Bot className="w-4 h-4 text-sky-400" />
+            <div className="w-8 h-8 rounded-xl bg-sky-400/18 border border-sky-300/45 dark:border-sky-300/30 flex items-center justify-center shrink-0">
+              <Bot className="w-4 h-4 text-sky-500 dark:text-sky-400" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold truncate">
+              <h3 className="text-sm font-bold truncate text-slate-900 dark:text-neutral-50">
                 {lang === 'zh' ? 'NCCU Loop 智慧客服中心' : 'NCCU Loop Support Center'}
               </h3>
-              <p className="text-[10px] text-slate-300 truncate">
+              <p className="text-[10px] text-slate-500 dark:text-neutral-400 truncate">
                 {lang === 'zh'
                   ? 'AI 即時解答 · 支援一鍵直通政大圈圈管理員'
                   : 'AI Instant Help · Direct Admin Handoff'}
@@ -354,7 +365,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
               <button
                 type="button"
                 onClick={() => openHandoff()}
-                className="px-2.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                className={`px-2.5 py-1.5 rounded-full font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${MISTY_ICE_BLUE_GLOW}`}
               >
                 <Headphones className="w-3.5 h-3.5 shrink-0" />
                 <span>{lang === 'zh' ? '轉接管理員' : 'Contact Admin'}</span>
@@ -363,7 +374,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+              className="p-1.5 rounded-full text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -371,40 +382,42 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
         </div>
 
         {/* Sub-navigation tabs (100% width) */}
-        <div className="px-3 py-2 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-700 grid grid-cols-2 gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setStage('chat')}
-            className={`min-h-[36px] px-2 py-1.5 rounded-xl font-bold text-[11px] whitespace-nowrap cursor-pointer transition-colors ${
-              stage === 'chat'
-                ? 'bg-slate-900 dark:bg-slate-50 text-white dark:text-slate-900'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700'
-            }`}
-          >
-            {lang === 'zh' ? '🤖 AI 智慧小幫手' : '🤖 AI Assistant'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setStage('history')}
-            className={`min-h-[36px] px-2 py-1.5 rounded-xl font-bold text-[11px] whitespace-nowrap cursor-pointer transition-colors flex items-center justify-center gap-1 ${
-              stage === 'history'
-                ? 'bg-slate-900 dark:bg-slate-50 text-white dark:text-slate-900'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700'
-            }`}
-          >
-            <span>{lang === 'zh' ? '我的案件' : 'My Tickets'}</span>
-            {myFeedbacks.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-sky-500 text-white text-[10px] font-mono">
-                {myFeedbacks.length}
-              </span>
-            )}
-          </button>
+        <div className="px-3 py-2 bg-white/35 dark:bg-white/[0.04] backdrop-blur-xl border-b border-white/60 dark:border-white/10 shrink-0">
+          <div className={`w-full grid grid-cols-2 gap-1 p-1 rounded-xl ${GLASS_SEGMENTED_BAR}`}>
+            <button
+              type="button"
+              onClick={() => setStage('chat')}
+              className={`min-h-[34px] px-2 py-1.5 rounded-lg font-bold text-[11px] whitespace-nowrap cursor-pointer transition-all ${
+                stage === 'chat'
+                  ? GLASS_SEGMENTED_PILL_ACTIVE
+                  : 'text-slate-600 dark:text-neutral-300'
+              }`}
+            >
+              {lang === 'zh' ? '🤖 AI 智慧小幫手' : '🤖 AI Assistant'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setStage('history')}
+              className={`min-h-[34px] px-2 py-1.5 rounded-lg font-bold text-[11px] whitespace-nowrap cursor-pointer transition-all flex items-center justify-center gap-1.5 ${
+                stage === 'history'
+                  ? GLASS_SEGMENTED_PILL_ACTIVE
+                  : 'text-slate-600 dark:text-neutral-300'
+              }`}
+            >
+              <span>{lang === 'zh' ? '我的案件' : 'My Tickets'}</span>
+              {myFeedbacks.length > 0 && (
+                <span className={`font-mono ${ICE_BLUE_GLASS_BADGE}`}>
+                  {myFeedbacks.length}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Stage 1: AI Chatbot */}
         {stage === 'chat' && (
           <>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/70 dark:bg-slate-900">
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-white/15 dark:bg-[#121316]/35">
               {messages.map((msg) => (
                 <div
                   key={msg.id}
@@ -415,8 +428,8 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                   <div
                     className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line shadow-2xs ${
                       msg.role === 'user'
-                        ? 'bg-slate-900 dark:bg-sky-500 text-white rounded-br-sm'
-                        : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-bl-sm'
+                        ? 'bg-sky-400/22 dark:bg-sky-400/20 text-slate-900 dark:text-sky-50 border border-sky-300/60 dark:border-sky-300/35 backdrop-blur-xl rounded-br-sm'
+                        : 'bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/12 backdrop-blur-xl text-slate-800 dark:text-neutral-100 rounded-bl-sm'
                     }`}
                   >
                     {msg.text}
@@ -425,7 +438,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                     <button
                       type="button"
                       onClick={() => openHandoff(msg.defaultCategory)}
-                      className="px-3 py-1.5 rounded-xl bg-sky-50/90 dark:bg-sky-500/20 hover:bg-sky-100 dark:hover:bg-sky-500/30 border border-sky-200/80 dark:border-sky-400/30 text-sky-700 dark:text-sky-300 font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                      className={`px-3 py-1.5 rounded-full font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer transition-colors ${MISTY_ICE_BLUE_GLOW}`}
                     >
                       <Headphones className="w-3.5 h-3.5 shrink-0" />
                       <span>{lang === 'zh' ? '轉接管理員' : 'Contact Admin'}</span>
@@ -436,7 +449,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
 
               {isAiLoading && (
                 <div className="flex items-start">
-                  <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-bl-sm px-3.5 py-2.5 text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                  <div className="bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/12 rounded-2xl rounded-bl-sm px-3.5 py-2.5 text-slate-500 dark:text-neutral-400 flex items-center gap-2">
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500" />
                     <span>{lang === 'zh' ? '智慧客服思考中...' : 'Thinking...'}</span>
                   </div>
@@ -472,7 +485,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                       key={faq.id}
                       type="button"
                       onClick={() => handleQuickFaq(faq)}
-                      className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-medium cursor-pointer transition-colors text-left"
+                      className="px-2.5 py-1.5 rounded-xl bg-white/60 dark:bg-white/[0.07] hover:bg-white/85 dark:hover:bg-white/15 border border-white/75 dark:border-white/12 text-slate-700 dark:text-neutral-200 text-[11px] font-medium cursor-pointer transition-colors text-left"
                     >
                       {lang === 'zh' ? faq.zh : faq.en}
                     </button>
@@ -484,7 +497,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
             </div>
 
             {/* Chat Input Footer */}
-            <div className="p-3 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 shrink-0">
+            <div className="p-3 bg-white/45 dark:bg-white/[0.04] backdrop-blur-xl border-t border-white/60 dark:border-white/10 shrink-0">
               <form onSubmit={handleSendChat} className="flex items-center gap-2">
                 <input
                   type="text"
@@ -495,12 +508,12 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                       ? '輸入你的疑問，或點擊上方快捷問題...'
                       : 'Ask a question...'
                   }
-                  className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-sky-400"
+                  className="flex-1 bg-white/70 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 rounded-full px-3.5 py-2 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
                 />
                 <button
                   type="submit"
                   disabled={!inputText.trim() || isAiLoading}
-                  className="px-3.5 py-2 bg-slate-900 dark:bg-sky-500 hover:bg-slate-800 dark:hover:bg-sky-400 disabled:opacity-40 text-white rounded-xl font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                  className={`px-3.5 py-2 disabled:opacity-40 rounded-full font-bold flex items-center gap-1 cursor-pointer shrink-0 ${HIGH_CONTRAST_BUTTON}`}
                 >
                   <Send className="w-3.5 h-3.5" />
                 </button>
@@ -511,18 +524,18 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
 
         {/* Stage 2: Direct Admin Handoff Form */}
         {stage === 'handoff' && (
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-white dark:bg-slate-800">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-white/15 dark:bg-[#121316]/35">
             <button
               type="button"
               aria-label={lang === 'zh' ? '返回 AI 客服對話' : 'Back to AI Assistant'}
               onClick={() => setStage('chat')}
-              className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center cursor-pointer"
+              className="w-9 h-9 rounded-full border border-white/75 dark:border-white/15 bg-white/60 dark:bg-white/[0.07] text-slate-600 dark:text-neutral-300 hover:bg-white/85 dark:hover:bg-white/15 flex items-center justify-center cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
 
             {ticketSubmitted ? (
-              <div className="p-6 rounded-2xl bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 text-center space-y-3">
+              <div className="p-6 rounded-2xl bg-sky-400/15 dark:bg-sky-400/15 border border-sky-300/45 dark:border-sky-300/30 text-center space-y-3">
                 <CheckCircle2 className="w-10 h-10 text-sky-500 dark:text-sky-400 mx-auto" />
                 <h4 className="text-sm font-bold text-sky-900 dark:text-sky-100">
                   {lang === 'zh'
@@ -538,14 +551,14 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setStage('history')}
-                    className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs cursor-pointer"
+                    className={`px-4 py-2 rounded-full font-bold text-xs cursor-pointer ${MISTY_ICE_BLUE_GLOW}`}
                   >
                     {lang === 'zh' ? '查看我的案件紀錄' : 'View My Tickets'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setTicketSubmitted(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs cursor-pointer"
+                    className="px-4 py-2 rounded-full border border-white/75 dark:border-white/15 bg-white/60 dark:bg-white/[0.07] text-slate-700 dark:text-neutral-200 font-semibold text-xs cursor-pointer"
                   >
                     {lang === 'zh' ? '再傳一則' : 'Send Another'}
                   </button>
@@ -553,14 +566,14 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
               </div>
             ) : (
               <form onSubmit={handleSubmitAdminTicket} className="space-y-4">
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                <div className="p-3 rounded-xl bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 text-[11px] text-slate-600 dark:text-neutral-300 leading-relaxed">
                   {lang === 'zh'
                     ? `送出帳號：${currentUser.nickname}（${currentUser.nccuEmail}）。訊息將寫入管理員案件佇列並即時處理。`
                     : `Submitting as ${currentUser.nickname} (${currentUser.nccuEmail}).`}
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1.5">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-200 mb-1.5">
                     {lang === 'zh' ? '問題與案件類型' : 'Inquiry Category'}
                   </label>
                   <WheelPicker
@@ -577,7 +590,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1.5">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-200 mb-1.5">
                     {lang === 'zh' ? '詳細說明內容 (必填)' : 'Message Details (Required)'}
                   </label>
                   <textarea
@@ -595,14 +608,14 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                           ? '請詳細描述您遇到的問題、重現步驟、訂單資訊或平台改善建議...'
                           : 'Describe the issue, suggestion, or appeal details...'
                     }
-                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-sky-400"
+                    className="w-full bg-white/65 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-3 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={!ticketContent.trim() || isSubmittingTicket}
-                  className="w-full py-2.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-sm"
+                  className={`w-full py-2.5 disabled:opacity-40 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${HIGH_CONTRAST_BUTTON}`}
                 >
                   {isSubmittingTicket ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -626,10 +639,10 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
 
         {/* History Stage: User's Submitted Feedbacks & Admin Replies */}
         {stage === 'history' && (
-          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/70 dark:bg-slate-900">
+          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-white/15 dark:bg-[#121316]/35">
             {myFeedbacks.length === 0 ? (
-              <div className="p-8 text-center space-y-2 text-slate-400">
-                <MessageSquareHeart className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600" />
+              <div className="p-8 text-center space-y-2 text-slate-400 dark:text-neutral-500">
+                <MessageSquareHeart className="w-8 h-8 mx-auto text-slate-300 dark:text-neutral-600" />
                 <p className="text-xs">
                   {lang === 'zh'
                     ? '尚無提交給管理員的意見回饋或申訴案件'
@@ -640,19 +653,19 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
               myFeedbacks.map((fb) => (
                 <div
                   key={fb.id}
-                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 space-y-2 shadow-2xs"
+                  className="bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 backdrop-blur-xl rounded-2xl p-3.5 space-y-2 shadow-2xs"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[10px]">
+                    <span className="px-2 py-0.5 rounded-md bg-white/70 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 font-bold text-[10px]">
                       {getCategoryLabel(fb.category, lang)}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-1 ${
                         fb.status === 'resolved'
-                          ? 'bg-sky-50/80 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-400/30'
+                          ? 'bg-sky-400/18 dark:bg-sky-400/20 text-sky-700 dark:text-sky-300 border border-sky-300/45 dark:border-sky-300/30'
                           : fb.status === 'in_progress'
                             ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                            : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                            : 'bg-white/65 dark:bg-white/[0.08] text-slate-600 dark:text-neutral-300'
                       }`}
                     >
                       <Clock className="w-2.5 h-2.5" />
@@ -671,11 +684,11 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                       </span>
                     </span>
                   </div>
-                  <p className="text-xs text-slate-800 dark:text-slate-100 whitespace-pre-line leading-relaxed">
+                  <p className="text-xs text-slate-800 dark:text-neutral-100 whitespace-pre-line leading-relaxed">
                     {fb.content}
                   </p>
                   {fb.adminReply && (
-                    <div className="p-2.5 rounded-xl bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 text-[11px] text-sky-900 dark:text-sky-200 space-y-0.5">
+                    <div className="p-2.5 rounded-xl bg-sky-400/15 dark:bg-sky-400/15 border border-sky-300/45 dark:border-sky-300/25 text-[11px] text-sky-900 dark:text-sky-200 space-y-0.5">
                       <span className="font-bold block">
                         {lang === 'zh' ? '🛡️ 管理員回覆：' : '🛡️ Admin Reply:'}
                       </span>

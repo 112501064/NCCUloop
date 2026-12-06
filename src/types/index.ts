@@ -120,6 +120,7 @@ export interface UserProfile {
   subscribedTags: string[];
   seenTips?: SeenTipsMap;
   autoCalendarSync?: boolean;
+  bookmarkedTaskIds?: string[];
   walletBalance: number;
   boundPaymentGateways: string[];
 }

@@ -3,7 +3,10 @@ import { motion } from 'motion/react';
 import {
   GLASS_MODAL_BACKDROP,
   HIGH_CONTRAST_BUTTON,
+  IRIDESCENT_MODAL_FRAME,
   LIQUID_GLASS_CARD,
+  MISTY_ICE_BLUE_GLOW,
+  SHIMMER_CAPSULE_BUTTON,
   SPRING_PHYSICS,
 } from '../utils/glass';
 import {
@@ -52,6 +55,7 @@ import {
   UserCheck,
   GraduationCap,
   RotateCcw,
+  Bookmark,
 } from 'lucide-react';
 
 interface TaskDetailModalProps {
@@ -63,6 +67,8 @@ interface TaskDetailModalProps {
   creatorRating?: RatingStats;
   nowMs?: number;
   isPausedByReview?: boolean;
+  isBookmarked?: boolean;
+  onToggleBookmark?: (postId: string) => void;
   existingOrder?: OrderItem | null;
   onApplyAcceptPost: (
     postId: string
@@ -85,6 +91,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   creatorRating,
   nowMs = Date.now(),
   isPausedByReview = false,
+  isBookmarked = false,
+  onToggleBookmark,
   existingOrder,
   onApplyAcceptPost,
   onOpenOrderChat,
@@ -186,14 +194,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[90vh] ${LIQUID_GLASS_CARD}`}
+        className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[90vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div
           className={`px-4 sm:px-5 pb-4 sm:pb-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-5 border-b flex items-center justify-between shrink-0 text-white backdrop-blur-md ${
             isEmergency
               ? 'bg-rose-950/90 border-rose-800/70'
-              : 'bg-slate-900/90 dark:bg-slate-950/90 border-white/10'
+              : 'bg-[#18191D]/90 dark:bg-[#141518]/92 border-white/12'
           }`}
         >
           <div className="flex items-center gap-2 flex-wrap">
@@ -201,14 +209,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               className={`font-mono text-[10px] px-2 py-0.5 rounded font-bold uppercase flex items-center gap-1 ${
                 isEmergency
                   ? 'bg-rose-500/30 text-rose-100 border border-rose-400/50'
-                  : 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
+                  : 'bg-sky-400/20 text-sky-200 border border-sky-300/35'
               }`}
             >
               {isEmergency && <Siren className="w-3 h-3" />}
               <span>{categoryBadgeLabel}</span>
             </span>
             {isSexRestricted && (
-              <span className="text-[10px] bg-slate-800 text-slate-100 border border-slate-600 px-2 py-0.5 rounded font-semibold flex items-center gap-1">
+              <span className="text-[10px] bg-white/10 text-neutral-100 border border-white/15 px-2 py-0.5 rounded font-semibold flex items-center gap-1">
                 <Lock className="w-2.5 h-2.5" />
                 <span>
                   {effSex === 'female'
@@ -222,7 +230,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               </span>
             )}
             {post.isCreatorAnonymous === true && !isSexRestricted && (
-              <span className="text-[10px] bg-slate-800 text-slate-200 border border-slate-700 px-2 py-0.5 rounded font-semibold">
+              <span className="text-[10px] bg-white/10 text-neutral-200 border border-white/15 px-2 py-0.5 rounded font-semibold">
                 {lang === 'zh' ? '🛡️ 匿名防護中' : '🛡️ Anonymous'}
               </span>
             )}
@@ -241,10 +249,32 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 <span>{t.reportDispute}</span>
               </button>
             )}
+            {onToggleBookmark && (
+              <button
+                type="button"
+                onClick={() => onToggleBookmark(post.id)}
+                aria-label={
+                  isBookmarked
+                    ? lang === 'zh'
+                      ? '取消收藏'
+                      : 'Remove bookmark'
+                    : lang === 'zh'
+                      ? '加入收藏'
+                      : 'Bookmark task'
+                }
+                className="p-1.5 rounded-full hover:bg-white/10 active:scale-125 transition-transform duration-150 cursor-pointer text-slate-300 hover:text-white"
+              >
+                <Bookmark
+                  className={`w-4 h-4 transition-colors ${
+                    isBookmarked ? 'fill-sky-400 text-sky-400' : 'text-slate-300'
+                  }`}
+                />
+              </button>
+            )}
             <button
               onClick={onClose}
               aria-label={lang === 'zh' ? '關閉' : 'Close'}
-              className="p-1 rounded-lg text-slate-300 hover:text-white cursor-pointer"
+              className="p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -268,7 +298,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     : resolvedCreatorName}
               </span>
               {!post.isCreatorAnonymous && creatorProfile?.majorGrade && (
-                <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium border border-slate-200 dark:border-slate-600">
+                <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/60 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 font-medium border border-white/75 dark:border-white/12">
                   {creatorProfile.majorGrade}
                 </span>
               )}
@@ -280,13 +310,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   ★ {creatorRating.avgRating.toFixed(1)} ({creatorRating.count})
                 </span>
               )}
-              <span className="text-slate-400 dark:text-slate-500">·</span>
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-slate-400 dark:text-neutral-500">·</span>
+              <span className="text-slate-500 dark:text-neutral-400">
                 {localizeTimeString(post.createdAt, lang)}
               </span>
             </div>
 
-            <span className="font-mono text-xs text-sky-600 dark:text-sky-300 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 px-2.5 py-1 rounded-lg font-bold shrink-0 tabular-nums">
+            <span className="font-mono text-xs text-sky-600 dark:text-sky-300 bg-sky-400/15 dark:bg-sky-400/20 border border-sky-300/45 dark:border-sky-300/30 px-2.5 py-1 rounded-lg font-bold shrink-0 tabular-nums">
               {post.rewardAmount === 0 ? t.free : `NT$ ${post.rewardAmount}`}
             </span>
           </div>
@@ -303,8 +333,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           )}
 
           {isSexRestricted && (
-            <div className="p-3 bg-stone-100 dark:bg-slate-900/70 border border-stone-300 dark:border-slate-700 rounded-xl flex items-center gap-2 text-slate-800 dark:text-slate-200 text-xs font-semibold">
-              <Lock className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" />
+            <div className="p-3 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl flex items-center gap-2 text-slate-800 dark:text-neutral-200 text-xs font-semibold">
+              <Lock className="w-4 h-4 text-slate-600 dark:text-neutral-400 shrink-0" />
               <span>{effSex === 'female' ? t.femaleLockNotice : t.maleLockNotice}</span>
             </div>
           )}
@@ -417,7 +447,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             {displayTags.map((tg, i) => (
               <span
                 key={i}
-                className="text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-md"
+                className="text-[11px] font-mono text-slate-500 dark:text-neutral-300 bg-white/60 dark:bg-white/[0.08] border border-white/75 dark:border-white/12 px-2 py-0.5 rounded-md"
               >
                 {tg}
               </span>
@@ -456,7 +486,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       onRepublishPost(post.id);
                       onClose();
                     }}
-                    className="px-3 py-2 bg-sky-500 hover:bg-sky-600 text-white font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className={`px-3 py-2 font-bold rounded-full text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap ${MISTY_ICE_BLUE_GLOW}`}
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>{lang === 'zh' ? '重新上架' : 'Republish'}</span>
@@ -468,7 +498,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     onClose();
                     onEditPost(post);
                   }}
-                  className="px-3 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  className={`px-3.5 py-2 font-bold rounded-full text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap ${HIGH_CONTRAST_BUTTON}`}
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   <span>{lang === 'zh' ? '編輯任務' : 'Edit Task'}</span>
@@ -479,7 +509,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     onClose();
                     onDeletePost(post);
                   }}
-                  className="px-3 py-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  className="px-3 py-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold rounded-full text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{lang === 'zh' ? '刪除任務' : 'Delete'}</span>
@@ -492,13 +522,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   onClose();
                   onOpenOrderChat(existingOrder);
                 }}
-                className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-sky-500 dark:hover:bg-sky-400 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer text-xs flex items-center gap-1.5 whitespace-nowrap"
+                className={`px-4 py-2.5 font-bold rounded-full transition-colors cursor-pointer text-xs flex items-center gap-1.5 whitespace-nowrap ${HIGH_CONTRAST_BUTTON}`}
               >
                 <MessageSquare className="w-3.5 h-3.5" />
                 <span>{lang === 'zh' ? '進入聊天室' : 'Open Chat'}</span>
               </button>
             ) : isBlockedBySex ? (
-              <span className="px-3 py-2 bg-stone-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 border border-stone-300 dark:border-slate-600 font-bold rounded-xl text-[11px] whitespace-nowrap">
+              <span className="px-3 py-2 bg-white/60 dark:bg-white/[0.08] text-slate-800 dark:text-neutral-200 border border-white/75 dark:border-white/12 font-bold rounded-xl text-[11px] whitespace-nowrap">
                 {effSex === 'female'
                   ? lang === 'zh'
                     ? '限定生理女接單'
@@ -512,13 +542,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 type="button"
                 disabled={isApplying}
                 onClick={handleClaim}
-                className={`px-5 py-2.5 disabled:opacity-50 font-bold rounded-full transition-all cursor-pointer text-xs flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-5 py-2.5 disabled:opacity-50 text-xs flex items-center gap-1.5 whitespace-nowrap ${
                   isEmergency
-                    ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs'
-                    : HIGH_CONTRAST_BUTTON
+                    ? 'bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-full shadow-xs'
+                    : SHIMMER_CAPSULE_BUTTON
                 }`}
               >
-                {isApplying && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {isApplying && <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />}
                 <span>
                   {isEmergency
                     ? lang === 'zh'
@@ -530,7 +560,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 </span>
               </button>
             ) : isExpired ? (
-              <span className="px-3 py-2 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold rounded-xl text-[11px] whitespace-nowrap">
+              <span className="px-3 py-2 bg-white/60 dark:bg-white/[0.08] text-slate-600 dark:text-neutral-300 font-bold rounded-xl text-[11px] whitespace-nowrap">
                 {lang === 'zh' ? '任務已過期' : 'Task Expired'}
               </span>
             ) : null}

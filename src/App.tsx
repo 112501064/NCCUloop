@@ -1,6 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, MotionConfig } from 'motion/react';
-import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from './utils/glass';
+import {
+  CHARCOAL_MODAL_HEADER,
+  GLASS_MODAL_BACKDROP,
+  HIGH_CONTRAST_BUTTON,
+  IRIDESCENT_MODAL_FRAME,
+  LIQUID_GLASS_CARD,
+  SPRING_PHYSICS,
+} from './utils/glass';
+import { PrimaryTaskCategory } from './utils/categories';
 import { onAuthStateChanged, signOut, User as FirebaseUser } from 'firebase/auth';
 import {
   doc,
@@ -88,6 +96,7 @@ import { OnboardingGate } from './components/OnboardingGate';
 import { FeatureOnboardingModal } from './components/FeatureOnboardingModal';
 import { PwaInstallGuideModal } from './components/PwaInstallGuideModal';
 import { ThreePermissionsOnboardingModal } from './components/DevicePermissionsCard';
+import { OnboardingTagsBubbleModal } from './components/OnboardingTagsBubbleModal';
 import { downloadOrderIcsFile } from './utils/calendar';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ContextualFeatureTip } from './components/ContextualFeatureTip';
@@ -945,6 +954,8 @@ export default function App() {
   const [showFeatureTour, setShowFeatureTour] = useState<boolean>(false);
   const [showPwaGuide, setShowPwaGuide] = useState<boolean>(false);
   const [showPermissionsOnboarding, setShowPermissionsOnboarding] = useState<boolean>(false);
+  const [showTagsBubbleOnboarding, setShowTagsBubbleOnboarding] = useState<boolean>(false);
+  const [activeFeedCategory, setActiveFeedCategory] = useState<'menu' | 'all' | PrimaryTaskCategory>('menu');
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     try {
       return typeof window !== 'undefined' && window.sessionStorage.getItem(SPLASH_SESSION_KEY) !== '1';
@@ -1001,7 +1012,7 @@ export default function App() {
     document.documentElement.classList.toggle('dark', resolvedDarkMode);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', resolvedDarkMode ? '#090D16' : '#F9FAFB');
+      metaTheme.setAttribute('content', resolvedDarkMode ? '#121316' : '#F8FAFC');
     }
   }, [resolvedDarkMode]);
 
@@ -1081,6 +1092,9 @@ export default function App() {
           typeof u.autoCalendarSync === 'boolean'
             ? u.autoCalendarSync
             : prev.autoCalendarSync,
+        bookmarkedTaskIds: Array.isArray(u.bookmarkedTaskIds)
+          ? u.bookmarkedTaskIds.map(String)
+          : prev.bookmarkedTaskIds || [],
         isVerifiedStudent: true,
       }));
 
@@ -1977,6 +1991,7 @@ export default function App() {
     setCurrentNavTab('tasks');
     setShowPwaGuide(false);
     setShowPermissionsOnboarding(false);
+    setShowTagsBubbleOnboarding(false);
     setShowFeatureTour(true);
     showToast(
       lang === 'zh'
@@ -2453,6 +2468,7 @@ export default function App() {
           canTutorSubjects: (profile.canTutorSubjects || []).slice(0, 30),
           subscribedTags: (profile.subscribedTags || []).slice(0, 30),
           boundPaymentGateways: (profile.boundPaymentGateways || ['cash_meetup']).slice(0, 20),
+          bookmarkedTaskIds: (profile.bookmarkedTaskIds || []).slice(0, 200),
           autoCalendarSync: Boolean(profile.autoCalendarSync),
           updatedAt: serverTimestamp(),
         });
@@ -2484,6 +2500,7 @@ export default function App() {
           canTutorSubjects: (profile.canTutorSubjects || []).slice(0, 30),
           subscribedTags: (profile.subscribedTags || []).slice(0, 30),
           boundPaymentGateways: (profile.boundPaymentGateways || ['cash_meetup']).slice(0, 20),
+          bookmarkedTaskIds: (profile.bookmarkedTaskIds || []).slice(0, 200),
           trustScore: 90,
           helpCount: 0,
           completedTasks: 0,
@@ -5486,6 +5503,59 @@ export default function App() {
     showToast(lang === 'zh' ? `已移除追蹤標籤 ${tag}` : `Unfollowed ${tag}`);
   };
 
+  // Task Bookmark Toggle (Synced across local state, localStorage, and Firestore users/{uid})
+  const handleToggleBookmark = (postId: string) => {
+    const existing = currentUser.bookmarkedTaskIds || [];
+    const exists = existing.includes(postId);
+    const nextBookmarked = exists
+      ? existing.filter((id) => id !== postId)
+      : [...existing, postId];
+
+    const nextUser: UserProfile = {
+      ...currentUser,
+      bookmarkedTaskIds: nextBookmarked,
+    };
+    setCurrentUser(nextUser);
+
+    if (isFirebaseVerified && firebaseUser) {
+      updateDoc(doc(db, 'users', firebaseUser.uid), {
+        bookmarkedTaskIds: nextBookmarked.slice(0, 200),
+        updatedAt: serverTimestamp(),
+      }).catch((error) => {
+        handleFirestoreError(error, OperationType.UPDATE, `users/${firebaseUser.uid}`);
+      });
+    }
+
+    showToast(
+      exists
+        ? lang === 'zh'
+          ? '已取消收藏任務'
+          : 'Removed from bookmarks'
+        : lang === 'zh'
+          ? '🔖 已加入我的收藏'
+          : '🔖 Added to bookmarks'
+    );
+  };
+
+  // Onboarding Bubble Tags completion
+  const handleCompleteTagsBubbleOnboarding = (selectedTags: string[]) => {
+    const mergedTags = Array.from(new Set([...(currentUser.subscribedTags || []), ...selectedTags])).slice(0, 30);
+    const nextUser: UserProfile = {
+      ...currentUser,
+      subscribedTags: mergedTags,
+    };
+    setCurrentUser(nextUser);
+    setShowTagsBubbleOnboarding(false);
+    void syncUserToFirestore(nextUser);
+    if (selectedTags.length > 0) {
+      showToast(
+        lang === 'zh'
+          ? `✨ 已追蹤 ${selectedTags.length} 個校園互助話題！`
+          : `✨ Following ${selectedTags.length} campus topics!`
+      );
+    }
+  };
+
   // Transcript verification success
   const handleTranscriptVerifiedSuccess = (_subjectCode: string, subjectName: string) => {
     const nextSubjects = currentUser.canTutorSubjects.includes(subjectName)
@@ -5582,9 +5652,12 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
       {authCheckLoading && !isOnboarded ? (
-        <div className="min-h-screen ambient-mesh-bg flex flex-col items-center justify-center p-6 text-slate-600 dark:text-slate-300 font-sans gap-3">
-          <Loader2 className="w-7 h-7 animate-spin text-sky-500 dark:text-sky-400" />
-          <p className="text-xs font-semibold">
+        <div className="min-h-screen ambient-mesh-bg flex flex-col items-center justify-center p-6 text-slate-600 dark:text-neutral-300 font-sans gap-3">
+          <div className="mesh-orb mesh-orb-1" aria-hidden="true" />
+          <div className="mesh-orb mesh-orb-2" aria-hidden="true" />
+          <div className="mesh-orb mesh-orb-3" aria-hidden="true" />
+          <Loader2 className="relative z-10 w-7 h-7 animate-spin text-sky-500 dark:text-sky-400" />
+          <p className="relative z-10 text-xs font-semibold">
             {lang === 'zh' ? '政大圈圈帳號驗證與同步中...' : 'Verifying NCCU Loop session...'}
           </p>
         </div>
@@ -5596,7 +5669,7 @@ export default function App() {
                 initial={{ opacity: 0, scale: 0.92, y: 8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 transition={SPRING_PHYSICS}
-                className={`pointer-events-auto relative max-w-sm w-auto rounded-2xl px-4 py-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.22)] flex items-center gap-2.5 text-xs font-semibold text-slate-900 dark:text-slate-50 ${LIQUID_GLASS_CARD}`}
+                className={`pointer-events-auto relative max-w-sm w-auto rounded-2xl px-4 py-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.22)] flex items-center gap-2.5 text-xs font-semibold text-slate-900 dark:text-neutral-50 ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
               >
                 <CheckCircle2 className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
                 <span className="leading-relaxed">{toastMessage}</span>
@@ -5695,7 +5768,34 @@ export default function App() {
         />
         </div>
       ) : (
-      <div className="min-h-screen ambient-mesh-bg flex flex-col font-sans text-slate-900 dark:text-slate-50 transition-colors">
+      <div className="min-h-screen ambient-mesh-bg flex flex-col font-sans text-slate-900 dark:text-neutral-50 transition-colors">
+        <div className="mesh-orb mesh-orb-1" aria-hidden="true" />
+        <div className="mesh-orb mesh-orb-2" aria-hidden="true" />
+        <div className="mesh-orb mesh-orb-3" aria-hidden="true" />
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none fixed inset-0 z-0 transition-colors duration-700 ${
+            currentNavTab !== 'tasks'
+              ? 'bg-transparent'
+              : activeFeedCategory === 'leftovers'
+                ? 'bg-teal-300/[0.13] dark:bg-teal-400/[0.10]'
+                : activeFeedCategory === 'emergency'
+                  ? 'bg-orange-400/[0.12] dark:bg-orange-500/[0.10]'
+                  : activeFeedCategory === 'lost_found'
+                    ? 'bg-amber-300/[0.13] dark:bg-amber-400/[0.10]'
+                    : activeFeedCategory === 'marketplace'
+                      ? 'bg-emerald-300/[0.13] dark:bg-emerald-400/[0.10]'
+                      : activeFeedCategory === 'traffic'
+                        ? 'bg-sky-300/[0.14] dark:bg-sky-400/[0.10]'
+                        : activeFeedCategory === 'group_buy'
+                          ? 'bg-pink-300/[0.13] dark:bg-pink-400/[0.10]'
+                          : activeFeedCategory === 'tutor'
+                            ? 'bg-violet-300/[0.14] dark:bg-violet-400/[0.10]'
+                            : activeFeedCategory === 'other'
+                              ? 'bg-zinc-300/[0.14] dark:bg-zinc-400/[0.08]'
+                              : 'bg-transparent'
+          }`}
+        />
         <OfflineIndicator lang={lang} />
 
         {/* Center-Screen Liquid Glass Floating Toast */}
@@ -5705,7 +5805,7 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.92, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
-              className={`pointer-events-auto relative max-w-sm w-auto rounded-2xl px-4 py-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.22)] flex items-center gap-2.5 text-xs font-semibold text-slate-900 dark:text-slate-50 ${LIQUID_GLASS_CARD}`}
+              className={`pointer-events-auto relative max-w-sm w-auto rounded-2xl px-4 py-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.22)] flex items-center gap-2.5 text-xs font-semibold text-slate-900 dark:text-neutral-50 ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
               <CheckCircle2 className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
               <span className="leading-relaxed">{toastMessage}</span>
@@ -5713,7 +5813,7 @@ export default function App() {
                 type="button"
                 onClick={() => setToastMessage(null)}
                 aria-label={lang === 'zh' ? '關閉提示' : 'Dismiss'}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer shrink-0"
+                className="p-1 rounded-lg text-slate-400 dark:text-neutral-400 hover:text-slate-700 dark:hover:text-neutral-200 cursor-pointer shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -5729,7 +5829,7 @@ export default function App() {
       />
 
       {/* Main App Content Viewport */}
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-4">
+      <main className="relative z-10 flex-1 max-w-4xl w-full mx-auto px-4 py-4">
         {currentNavTab === 'tasks' && (
           <FeedView
             posts={posts}
@@ -5737,6 +5837,9 @@ export default function App() {
             nowMs={nowTick}
             underReviewTaskIds={underReviewTaskIds}
             myActiveOrderTaskIds={myActiveOrderTaskIds}
+            bookmarkedTaskIds={currentUser.bookmarkedTaskIds || []}
+            onToggleBookmark={handleToggleBookmark}
+            onActiveCategoryChange={setActiveFeedCategory}
             onSelectPost={(post) => setSelectedDetailPostId(post.id)}
             onUpdateLocation={handleUpdateLocation}
             mode="tasks"
@@ -5751,6 +5854,8 @@ export default function App() {
             nowMs={nowTick}
             underReviewTaskIds={underReviewTaskIds}
             myActiveOrderTaskIds={myActiveOrderTaskIds}
+            bookmarkedTaskIds={currentUser.bookmarkedTaskIds || []}
+            onToggleBookmark={handleToggleBookmark}
             onSelectPost={(post) => setSelectedDetailPostId(post.id)}
             onUpdateLocation={handleUpdateLocation}
             mode="locations"
@@ -5838,6 +5943,8 @@ export default function App() {
             onToggleAutoCalendarSync={handleToggleAutoCalendarSync}
             onShowToast={showToast}
             onOpenTranscriptVerify={() => setIsTranscriptModalOpen(true)}
+            allPosts={posts}
+            onToggleBookmark={handleToggleBookmark}
             onLogout={handleLogout}
             nowMs={nowTick}
             lang={lang}
@@ -5892,6 +5999,8 @@ export default function App() {
           creatorRating={ratingStatsByUid[selectedDetailPost.creatorId]}
           nowMs={nowTick}
           isPausedByReview={underReviewTaskIds.has(selectedDetailPost.id)}
+          isBookmarked={(currentUser.bookmarkedTaskIds || []).includes(selectedDetailPost.id)}
+          onToggleBookmark={handleToggleBookmark}
           existingOrder={existingOrderForDetail}
           onApplyAcceptPost={async (id) => {
             const res = await handleApplyAcceptPost(id);
@@ -5940,11 +6049,11 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
-              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${LIQUID_GLASS_CARD}`}
+              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
-              <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between border-b border-white/10">
+              <div className={`${CHARCOAL_MODAL_HEADER} px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between`}>
                 <div className="flex items-center gap-2 min-w-0">
-                  <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
                   <h3 className="text-sm font-bold truncate">
                     {lang === 'zh' ? '發佈者互助檔案' : 'Creator Profile'}
                   </h3>
@@ -5953,23 +6062,23 @@ export default function App() {
                   type="button"
                   onClick={() => setViewingCreatorPost(null)}
                   aria-label={lang === 'zh' ? '關閉' : 'Close'}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                  className="p-1.5 rounded-lg text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <div className="flex-1 overflow-y-auto p-5 space-y-4">
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="p-4 rounded-2xl bg-white/55 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 backdrop-blur-md space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                    <h4 className="text-base font-bold text-slate-900 dark:text-neutral-50">
                       {isAnonMasked
                         ? lang === 'zh'
                           ? '匿名政大同學'
                           : 'Anonymous Member'
                         : profile?.nickname || viewingCreatorPost.creatorName}
                     </h4>
-                    <span className="px-2.5 py-1 rounded-lg bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 text-sky-700 dark:text-sky-300 font-mono font-bold tabular-nums">
+                    <span className="px-2.5 py-1 rounded-lg bg-sky-400/18 dark:bg-sky-400/18 border border-sky-300/55 dark:border-sky-300/35 text-sky-800 dark:text-sky-200 font-mono font-bold tabular-nums">
                       {lang === 'zh'
                         ? `信任指數 ${profile?.trustScore ?? viewingCreatorPost.creatorTrustScore}`
                         : `Trust ${profile?.trustScore ?? viewingCreatorPost.creatorTrustScore}`}
@@ -5977,7 +6086,7 @@ export default function App() {
                   </div>
 
                   {!isAnonMasked && (profile?.majorGrade || profile?.department) && (
-                    <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                    <div className="flex items-center gap-1.5 text-slate-600 dark:text-neutral-300">
                       <GraduationCap className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
                       <span>
                         {profile.majorGrade || `${profile.department} ${profile.year}`}
@@ -5986,22 +6095,22 @@ export default function App() {
                   )}
 
                   {!isAnonMasked && profile?.bio && (
-                    <p className="text-slate-600 dark:text-slate-300 leading-relaxed pt-1">
+                    <p className="text-slate-600 dark:text-neutral-300 leading-relaxed pt-1">
                       {profile.bio}
                     </p>
                   )}
 
                   <div className="grid grid-cols-2 gap-2 pt-2">
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                      <div className="text-[10px] text-slate-400 dark:text-slate-500">
+                    <div className="p-2.5 rounded-xl bg-white/65 dark:bg-white/[0.06] border border-white/75 dark:border-white/12">
+                      <div className="text-[10px] text-slate-400 dark:text-neutral-400">
                         {lang === 'zh' ? '累計互助次數' : 'Completed Helps'}
                       </div>
-                      <div className="text-sm font-mono font-bold text-slate-900 dark:text-slate-50 tabular-nums">
+                      <div className="text-sm font-mono font-bold text-slate-900 dark:text-neutral-50 tabular-nums">
                         {profile?.helpCount ?? 0}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                      <div className="text-[10px] text-slate-400 dark:text-slate-500">
+                    <div className="p-2.5 rounded-xl bg-white/65 dark:bg-white/[0.06] border border-white/75 dark:border-white/12">
+                      <div className="text-[10px] text-slate-400 dark:text-neutral-400">
                         {lang === 'zh' ? '平均評價星等' : 'Avg Rating'}
                       </div>
                       <div className="text-sm font-mono font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1 tabular-nums">
@@ -6022,14 +6131,14 @@ export default function App() {
                   profile?.canTutorSubjects &&
                   profile.canTutorSubjects.length > 0 && (
                     <div className="space-y-1.5">
-                      <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      <div className="text-[11px] font-bold text-slate-700 dark:text-neutral-200">
                         {lang === 'zh' ? '專長與已認證科目' : 'Skills & Verified Subjects'}
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {profile.canTutorSubjects.map((sub) => (
                           <span
                             key={sub}
-                            className="px-2 py-0.5 rounded-md bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 text-sky-700 dark:text-sky-300 text-[11px] font-semibold"
+                            className="px-2 py-0.5 rounded-md bg-sky-400/18 dark:bg-sky-400/18 border border-sky-300/55 dark:border-sky-300/35 text-sky-800 dark:text-sky-200 text-[11px] font-semibold"
                           >
                             {sub}
                           </span>
@@ -6039,11 +6148,11 @@ export default function App() {
                   )}
 
                 <div className="space-y-2">
-                  <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                  <div className="text-[11px] font-bold text-slate-700 dark:text-neutral-200">
                     {lang === 'zh' ? '近期互助評價' : 'Recent Peer Reviews'}
                   </div>
                   {creatorReviews.length === 0 ? (
-                    <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-center text-slate-400 dark:text-slate-500">
+                    <div className="p-4 rounded-xl bg-white/50 dark:bg-white/[0.05] border border-white/65 dark:border-white/10 text-center text-slate-400 dark:text-neutral-400">
                       {lang === 'zh' ? '目前尚未累積歷史評價' : 'No peer reviews yet'}
                     </div>
                   ) : (
@@ -6051,10 +6160,10 @@ export default function App() {
                       {creatorReviews.map((rev) => (
                         <div
                           key={rev.id}
-                          className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1"
+                          className="p-3 rounded-xl bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 space-y-1"
                         >
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-slate-800 dark:text-slate-100">
+                            <span className="font-bold text-slate-800 dark:text-neutral-100">
                               {rev.reviewerName}
                             </span>
                             <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
@@ -6062,7 +6171,7 @@ export default function App() {
                             </span>
                           </div>
                           {rev.comment && (
-                            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                            <p className="text-[11px] text-slate-600 dark:text-neutral-300">
                               {rev.comment}
                             </p>
                           )}
@@ -6073,11 +6182,11 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
+              <div className="p-4 border-t border-white/50 dark:border-white/10 bg-white/35 dark:bg-[#18191D]/75 backdrop-blur-md">
                 <button
                   type="button"
                   onClick={() => setViewingCreatorPost(null)}
-                  className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold cursor-pointer"
+                  className={`w-full py-2.5 rounded-full font-bold cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
                 >
                   {lang === 'zh' ? '關閉' : 'Close'}
                 </button>
@@ -6183,46 +6292,46 @@ export default function App() {
       {/* In-App Task Delete Confirmation Dialog */}
       {pendingDeletePost && (
         <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}>
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${LIQUID_GLASS_CARD}`}
-          >
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={SPRING_PHYSICS}
+              className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-500/15 dark:bg-rose-500/18 border border-rose-300/60 dark:border-rose-400/35 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
+                    {lang === 'zh' ? '確認刪除此任務？' : 'Delete This Task?'}
+                  </h3>
+                  <p className="text-slate-600 dark:text-neutral-300 leading-relaxed">
+                    {lang === 'zh'
+                      ? `確定要刪除「${pendingDeletePost.title}」嗎？刪除後將從大廳下架且無法復原。`
+                      : `Delete "${pendingDeletePost.title}"? This action removes it from the campus feed permanently.`}
+                  </p>
+                </div>
               </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
-                  {lang === 'zh' ? '確認刪除此任務？' : 'Delete This Task?'}
-                </h3>
-                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {lang === 'zh'
-                    ? `確定要刪除「${pendingDeletePost.title}」嗎？刪除後將從大廳下架且無法復原。`
-                    : `Delete "${pendingDeletePost.title}"? This action removes it from the campus feed permanently.`}
-                </p>
-              </div>
-            </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setPendingDeletePost(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-semibold cursor-pointer"
-              >
-                {lang === 'zh' ? '取消' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleConfirmDeletePost()}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{lang === 'zh' ? '確認刪除' : 'Delete'}</span>
-              </button>
-            </div>
-          </motion.div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingDeletePost(null)}
+                  className="px-4 py-2 rounded-full bg-white/55 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 text-slate-700 dark:text-neutral-200 hover:bg-white/80 dark:hover:bg-white/[0.14] font-semibold cursor-pointer"
+                >
+                  {lang === 'zh' ? '取消' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmDeletePost()}
+                  className="px-4 py-2 rounded-full bg-rose-600/90 hover:bg-rose-600 text-white font-bold flex items-center gap-1 cursor-pointer shadow-sm"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{lang === 'zh' ? '確認刪除' : 'Delete'}</span>
+                </button>
+              </div>
+            </motion.div>
         </div>
       )}
 
@@ -6291,7 +6400,19 @@ export default function App() {
             setShowPwaGuide(true);
           }}
           onShowToast={showToast}
-          onComplete={() => setShowPermissionsOnboarding(false)}
+          onComplete={() => {
+            setShowPermissionsOnboarding(false);
+            setShowTagsBubbleOnboarding(true);
+          }}
+          lang={lang}
+        />
+      )}
+
+      {/* Stage 4: Liquid Glass Bubble Topic Selector (Post-Onboarding Tags) */}
+      {!showFeatureTour && !showPwaGuide && !showPermissionsOnboarding && showTagsBubbleOnboarding && (
+        <OnboardingTagsBubbleModal
+          initialSelectedTags={currentUser.subscribedTags}
+          onComplete={handleCompleteTagsBubbleOnboarding}
           lang={lang}
         />
       )}
@@ -6300,6 +6421,7 @@ export default function App() {
       {!showFeatureTour &&
         !showPwaGuide &&
         !showPermissionsOnboarding &&
+        !showTagsBubbleOnboarding &&
         !isNotificationsModalOpen &&
         currentNavTab !== 'admin' &&
         !isFeedbackModalOpen &&

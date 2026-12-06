@@ -6,7 +6,12 @@ import {
   findNearestLandmark,
   formatDistance,
 } from '../utils/lbs';
-import { getCategoryLabel } from '../utils/categories';
+import {
+  EIGHT_TASK_CATEGORIES,
+  getCategoryLabel,
+  normalizeToPrimaryCategory,
+  PrimaryTaskCategory,
+} from '../utils/categories';
 import { formatRemainingMinutes, getLiveRemainingMinutes } from '../utils/formatters';
 import {
   useAutoTranslateLocation,
@@ -16,9 +21,13 @@ import { I18N } from '../data/i18n';
 import { ArrowRight, Clock, Loader2, MapPin, Navigation, Users, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  FOLDER_TAB_ACTIVE,
+  FOLDER_TAB_INACTIVE,
+  FOLDER_TAB_RAIL,
   GLASS_SEGMENTED_BAR,
   GLASS_SEGMENTED_PILL_ACTIVE,
   LIQUID_GLASS_CARD,
+  MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
   TACTILE_SPRING,
 } from '../utils/glass';
@@ -192,10 +201,10 @@ const MapPreviewCard: React.FC<{
           whileTap={{ scale: 0.95 }}
           transition={TACTILE_SPRING}
           onClick={() => onSelectPost(post)}
-          className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+          className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 ${
             isEmergency
-              ? 'bg-rose-600 hover:bg-rose-700'
-              : 'bg-sky-500 hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400'
+              ? 'bg-rose-600 hover:bg-rose-700 text-white'
+              : MISTY_ICE_BLUE_GLOW
           }`}
         >
           <span>{lang === 'zh' ? '查看詳情' : 'View Details'}</span>
@@ -269,13 +278,13 @@ const DistanceSortedTaskCard: React.FC<{
               className={`px-2 py-0.5 rounded-lg font-bold font-mono ${
                 isEmergency
                   ? 'bg-rose-50 text-rose-800 border border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-200 dark:border-rose-800/80'
-                  : 'bg-slate-100 text-slate-700 border border-slate-200/80 dark:bg-slate-700 dark:text-slate-100 dark:border-slate-600'
+                  : 'bg-white/60 text-slate-700 border border-white/75 dark:bg-white/[0.08] dark:text-neutral-100 dark:border-white/12'
               }`}
             >
               {getCategoryLabel(post.category, lang)}
             </span>
 
-            <span className="inline-flex items-center gap-1 font-mono font-bold text-sky-600 dark:text-sky-300 bg-sky-50/90 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 px-2 py-0.5 rounded-lg tabular-nums">
+            <span className={`inline-flex items-center gap-1 font-mono font-bold px-2 py-0.5 rounded-lg tabular-nums ${MISTY_ICE_BLUE_GLOW}`}>
               <Navigation className="w-2.5 h-2.5" />
               <span>{formatDistance(distanceMeters)}</span>
             </span>
@@ -287,36 +296,36 @@ const DistanceSortedTaskCard: React.FC<{
             )}
           </div>
 
-          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50 line-clamp-1 leading-snug">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50 line-clamp-1 leading-snug">
             {displayTitle}
           </h3>
         </div>
 
         <div className="shrink-0 text-right">
           {post.rewardAmount === 0 ? (
-            <span className="font-bold text-sky-600 dark:text-sky-300 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 px-2 py-0.5 rounded-lg text-[11px] whitespace-nowrap">
+            <span className={`font-bold px-2 py-0.5 rounded-lg text-[11px] whitespace-nowrap ${MISTY_ICE_BLUE_GLOW}`}>
               {t.free}
             </span>
           ) : (
-            <span className="font-mono font-extrabold text-slate-900 dark:text-slate-50 text-xs sm:text-sm tabular-nums whitespace-nowrap">
+            <span className="font-mono font-extrabold text-slate-900 dark:text-neutral-50 text-xs sm:text-sm tabular-nums whitespace-nowrap">
               NT$ {post.rewardAmount}
             </span>
           )}
         </div>
       </div>
 
-      <div className="pt-2 border-t border-slate-100 dark:border-slate-700/80 flex items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300 font-mono min-w-0 flex-wrap">
+      <div className="pt-2 border-t border-black/5 dark:border-white/10 flex items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-2 text-slate-600 dark:text-neutral-300 font-mono min-w-0 flex-wrap">
           <span className="inline-flex items-center gap-1 min-w-0">
             <MapPin className="w-3 h-3 text-sky-500 dark:text-sky-400 shrink-0" />
             <span className="truncate max-w-[120px]">{displayLocation}</span>
           </span>
-          <span className="text-slate-300 dark:text-slate-600">·</span>
+          <span className="text-slate-300 dark:text-neutral-600">·</span>
           <span className="inline-flex items-center gap-1 tabular-nums">
             <Clock className="w-3 h-3 text-slate-400 shrink-0" />
             <span>{displayTime}</span>
           </span>
-          <span className="text-slate-300 dark:text-slate-600">·</span>
+          <span className="text-slate-300 dark:text-neutral-600">·</span>
           <span className="inline-flex items-center gap-1 tabular-nums font-semibold">
             <Users className="w-3 h-3 text-slate-400 shrink-0" />
             <span>
@@ -331,7 +340,7 @@ const DistanceSortedTaskCard: React.FC<{
             e.stopPropagation();
             onOpenDetail();
           }}
-          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-500 hover:text-white dark:bg-slate-700 dark:hover:bg-sky-500 text-slate-700 dark:text-slate-100 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+          className="px-2.5 py-1 rounded-lg bg-white/60 hover:bg-sky-400/25 dark:bg-white/[0.08] dark:hover:bg-sky-400/20 text-slate-700 dark:text-neutral-100 border border-white/75 dark:border-white/12 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
         >
           <span>{lang === 'zh' ? '詳情' : 'Details'}</span>
           <ArrowRight className="w-3 h-3" />
@@ -355,6 +364,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   onUpdateLocationRef.current = onUpdateLocation;
 
   const [zoneFilter, setZoneFilter] = useState<MapZoneFilter>('all');
+  const [mapCategoryFilter, setMapCategoryFilter] = useState<'all' | PrimaryTaskCategory>('all');
   const [focusedPostId, setFocusedPostId] = useState<string | null>(null);
   const [userGpsCoords, setUserGpsCoords] = useState<Coordinates | null>(null);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'granted' | 'denied'>(
@@ -376,8 +386,18 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   });
 
   const visiblePosts = useMemo(
-    () => posts.filter((p) => matchesMapZone(p, zoneFilter)),
-    [posts, zoneFilter]
+    () =>
+      posts.filter((p) => {
+        if (!matchesMapZone(p, zoneFilter)) return false;
+        if (
+          mapCategoryFilter !== 'all' &&
+          normalizeToPrimaryCategory(p.category) !== mapCategoryFilter
+        ) {
+          return false;
+        }
+        return true;
+      }),
+    [posts, zoneFilter, mapCategoryFilter]
   );
 
   const activeReferenceCoords = userGpsCoords || currentUser.currentCoordinates;
@@ -572,7 +592,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
       {/* Fixed-Height Native Google Maps Embed Container */}
       <div
         ref={mapWrapperRef}
-        className="relative w-full h-[52vh] min-h-[300px] max-h-[540px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-2xs"
+        className="relative w-full h-[52vh] min-h-[300px] max-h-[540px] rounded-2xl overflow-hidden border border-white/70 dark:border-white/15 bg-white/30 dark:bg-[#18191D] shadow-2xs"
       >
         <iframe
           key={mapEmbedUrl}
@@ -638,10 +658,10 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
         </AnimatePresence>
       </div>
 
-      {/* Distance-Sorted Task List Below Map (Nearest -> Farthest) */}
+      {/* Distance-Sorted Task List Below Map (Nearest -> Farthest) with Category Folder Tabs */}
       <div className="space-y-2.5 pt-1">
         <div className="flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-neutral-100">
             <Navigation className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
             <span>
               {lang === 'zh'
@@ -649,7 +669,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
                 : 'Nearby Tasks (Closest First)'}
             </span>
           </div>
-          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate max-w-[160px]">
+          <span className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 truncate max-w-[160px]">
             {userGpsCoords
               ? lang === 'zh'
                 ? `GPS · 近${refNearest.landmark.name}`
@@ -660,11 +680,50 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           </span>
         </div>
 
+        {/* Layered Skeuomorphic Folder Drawer Tabs by Category */}
+        <div className={FOLDER_TAB_RAIL}>
+          <button
+            type="button"
+            onClick={() => {
+              setMapCategoryFilter('all');
+              setFocusedPostId(null);
+            }}
+            className={`px-3 py-2 rounded-t-2xl text-[11px] whitespace-nowrap transition-all duration-200 cursor-pointer select-none ${
+              mapCategoryFilter === 'all' ? FOLDER_TAB_ACTIVE : FOLDER_TAB_INACTIVE
+            }`}
+          >
+            {lang === 'zh' ? '全部' : 'All'}
+          </button>
+          {EIGHT_TASK_CATEGORIES.map((cat) => {
+            const isActive = mapCategoryFilter === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setMapCategoryFilter(cat.id);
+                  setFocusedPostId(null);
+                }}
+                className={`px-3 py-2 rounded-t-2xl text-[11px] whitespace-nowrap inline-flex items-center gap-1.5 transition-all duration-200 cursor-pointer select-none ${
+                  isActive ? FOLDER_TAB_ACTIVE : FOLDER_TAB_INACTIVE
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: cat.macaronDotColor }}
+                />
+                <span>{lang === 'zh' ? cat.labelZh : cat.labelEn}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {sortedPosts.length === 0 ? (
-          <div className={`relative overflow-hidden rounded-2xl p-6 text-center text-xs text-slate-500 dark:text-slate-400 ${LIQUID_GLASS_CARD}`}>
+          <div className={`relative overflow-hidden rounded-2xl p-6 text-center text-xs text-slate-500 dark:text-neutral-400 ${LIQUID_GLASS_CARD}`}>
             {lang === 'zh'
-              ? '此區域目前暫無開放中的任務'
-              : 'No live tasks in this campus zone right now.'}
+              ? '此分類或區域目前暫無開放中的任務'
+              : 'No live tasks for this category or zone right now.'}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

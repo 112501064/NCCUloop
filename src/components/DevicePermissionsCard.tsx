@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'motion/react';
 import {
+  FROSTED_GLOW_CAPSULE_CARD,
   GLASS_MODAL_BACKDROP,
   HIGH_CONTRAST_BUTTON,
   LIQUID_GLASS_CARD,
@@ -386,35 +387,43 @@ export const ThreePermissionsOnboardingModal: React.FC<
         initial={{ opacity: 0, scale: 0.94, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-md w-full overflow-hidden p-5 space-y-4 ${LIQUID_GLASS_CARD}`}
+        className={`relative max-w-md w-full p-6 sm:p-7 space-y-4 bg-white/55 dark:bg-[#18191D]/75 ${FROSTED_GLOW_CAPSULE_CARD}`}
       >
-        <div className="space-y-1 text-center pt-1">
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
+        {/* Localized Bottom Ambient Glow */}
+        <div
+          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none transition-all duration-700 blur-[65px] bg-sky-400/30 dark:bg-sky-400/20"
+          aria-hidden="true"
+        />
+
+        <div className="relative z-10 space-y-1 text-center pt-1">
+          <h2 className="text-base font-bold text-slate-900 dark:text-neutral-50">
             {lang === 'zh' ? '🔐 開啟即時校園互助體驗' : '🔐 Enable Smart Campus Permissions'}
           </h2>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+          <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
             {lang === 'zh'
               ? '依需求開啟定位、即時通知與行事曆自動同步，之後也能隨時在個人頁面調整。'
               : 'Toggle location, push notifications, and calendar sync anytime here or in Profile.'}
           </p>
         </div>
 
-        <DevicePermissionsCard
-          currentUser={currentUser}
-          onUpdateLocation={onUpdateLocation}
-          onToggleAutoCalendarSync={onToggleAutoCalendarSync}
-          onOpenPwaGuide={onOpenPwaGuide}
-          onShowToast={onShowToast}
-          lang={lang}
-          compact
-        />
+        <div className="relative z-10">
+          <DevicePermissionsCard
+            currentUser={currentUser}
+            onUpdateLocation={onUpdateLocation}
+            onToggleAutoCalendarSync={onToggleAutoCalendarSync}
+            onOpenPwaGuide={onOpenPwaGuide}
+            onShowToast={onShowToast}
+            lang={lang}
+            compact
+          />
+        </div>
 
         <button
           type="button"
           onClick={onComplete}
-          className={`w-full py-3 rounded-full text-xs font-bold cursor-pointer transition-all active:scale-[0.98] ${HIGH_CONTRAST_BUTTON}`}
+          className={`relative z-10 w-full py-3.5 px-5 rounded-full text-xs font-bold cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
         >
-          {lang === 'zh' ? '開始使用 LOOP NCCU' : 'Start Using LOOP NCCU'}
+          {lang === 'zh' ? '下一步：選擇感興趣的話題' : 'Next: Pick Your Topics'}
         </button>
       </motion.div>
     </div>
