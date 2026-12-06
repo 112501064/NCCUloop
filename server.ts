@@ -714,6 +714,62 @@ ${textForGemini}`;
     }
   });
 
+  app.post('/api/tasks/moderate', async (req, res) => {
+    try {
+      const apiKey = getGeminiApiKey();
+      if (!apiKey) {
+        res.json({ flagged: false });
+        return;
+      }
+      const { title, description, category, sexRestriction } = req.body || {};
+      const ai = createGeminiClient(apiKey);
+
+      const prompt = `You are a strict campus trust & safety moderator for NCCU Loop (a university student mutual aid platform).
+Analyze the following task draft for severe policy violations:
+- Title: ${title || ''}
+- Description: ${description || ''}
+- Category: ${category || ''}
+- Sex Restriction: ${sexRestriction || 'none'}
+
+Check specifically for:
+1. Violence, threats, weapons, or illegal transactions (e.g. proxy exams, paper writing services, tobacco, alcohol, drugs).
+2. Pornography, sexual harassment, or content violating campus moral standards.
+3. Obvious scams, malicious advertising spam, or personal attacks.
+4. Violations of dorm/restroom sex restriction rules (e.g. male posting in female dorm only task).
+
+Return JSON with:
+{
+  "flagged": boolean,
+  "reasonZh": string,
+  "reasonEn": string
+}
+If safe, set flagged to false.`;
+
+      const response = await generateWithTimeoutAndFallback(ai, {
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              flagged: { type: Type.BOOLEAN },
+              reasonZh: { type: Type.STRING },
+              reasonEn: { type: Type.STRING },
+            },
+            required: ['flagged', 'reasonZh', 'reasonEn'],
+          },
+        },
+      }, 10000);
+
+      const text = response.text || '{"flagged":false,"reasonZh":"","reasonEn":""}';
+      const parsed = JSON.parse(text);
+      res.json(parsed);
+    } catch (error) {
+      console.error('Task moderation API error:', error);
+      res.json({ flagged: false });
+    }
+  });
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
