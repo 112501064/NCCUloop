@@ -269,69 +269,68 @@ export const FeedView: React.FC<FeedViewProps> = ({
           </div>
         </button>
 
-        {/* 2x4 Equal-Fill 8 Category Cards with Embedded Ambient Macaron Glow Dots */}
-        <div className="grid grid-cols-2 gap-2.5">
+        {/* True Circular Macaron Liquid Glass Bubbles (2 cols mobile, 4 cols sm+) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 px-1 pt-1">
           {EIGHT_TASK_CATEGORIES.map((cat) => {
             const totalCount = categoryStats.total[cat.id];
             const unreadCount = categoryStats.unread[cat.id];
             const isEmergency = cat.id === 'emergency';
 
             return (
-              <button
+              <div
                 key={cat.id}
-                type="button"
-                onClick={() => handleOpenCategory(cat.id)}
-                className={`relative overflow-hidden active:scale-[0.98] rounded-2xl p-4 text-left transition-all cursor-pointer flex flex-col justify-between min-h-[118px] ${LIQUID_GLASS_CARD} ${
-                  isEmergency
-                    ? 'hover:border-rose-300/80 dark:hover:border-rose-400/40'
-                    : 'hover:border-sky-300/80 dark:hover:border-sky-400/40'
-                }`}
+                className="relative w-full max-w-[144px] mx-auto aspect-square"
               >
-                {/* Soft Embedded Macaron Ambient Halo */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -top-6 -right-6 w-24 h-24 rounded-full blur-2xl opacity-45 dark:opacity-25"
-                  style={{ background: cat.macaronGlowColor }}
-                />
+                <button
+                  type="button"
+                  onClick={() => handleOpenCategory(cat.id)}
+                  className={`relative w-full h-full rounded-full overflow-hidden active:scale-[0.95] transition-all cursor-pointer flex flex-col items-center justify-center gap-2 p-3 text-center ${LIQUID_GLASS_CARD} ${
+                    isEmergency
+                      ? 'hover:border-rose-300/80 dark:hover:border-rose-400/40'
+                      : 'hover:border-sky-300/80 dark:hover:border-sky-400/40'
+                  }`}
+                >
+                  {/* Soft Radial Macaron Halo */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-full opacity-40 dark:opacity-22"
+                    style={{
+                      background: `radial-gradient(circle at 35% 30%, ${cat.macaronGlowColor} 0%, transparent 72%)`,
+                    }}
+                  />
 
-                <div className="relative z-10 flex items-start justify-between gap-2">
                   <div
-                    className={`w-11 h-11 rounded-2xl border backdrop-blur-md flex items-center justify-center shrink-0 ${
+                    className={`relative z-10 w-11 h-11 rounded-full border backdrop-blur-md flex items-center justify-center shrink-0 ${
                       isEmergency
-                        ? 'bg-rose-50/75 border-rose-200/75 dark:bg-rose-500/15 dark:border-rose-400/25'
-                        : 'bg-white/55 border-white/75 dark:bg-white/[0.06] dark:border-white/12'
+                        ? 'bg-rose-50/85 border-rose-200/80 dark:bg-rose-500/18 dark:border-rose-400/30'
+                        : 'bg-white/70 border-white/85 dark:bg-white/[0.08] dark:border-white/15'
                     }`}
                   >
                     {getCategoryLineIcon(cat.id)}
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
-                    {unreadCount > 0 && (
-                      <span
-                        className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.85)] shrink-0"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="text-xs font-medium text-slate-400 dark:text-neutral-500 tabular-nums">
-                      {totalCount}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="relative z-10 mt-3 flex items-center justify-between gap-2">
-                  <div className="text-sm font-bold text-slate-900 dark:text-neutral-50 truncate">
+                  <span className="relative z-10 text-xs font-bold text-slate-900 dark:text-neutral-50 leading-tight truncate max-w-[110px]">
                     {lang === 'zh' ? cat.labelZh : cat.labelEn}
-                  </div>
-                  <span
-                    aria-hidden="true"
-                    className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/60 dark:border-white/25"
-                    style={{
-                      backgroundColor: cat.macaronDotColor,
-                      boxShadow: `0 0 10px ${cat.macaronGlowColor}`,
-                    }}
-                  />
+                  </span>
+                </button>
+
+                {/* Floating Matching-Color Translucent Mini Circular Badge */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1 right-1 z-20 min-w-[28px] h-7 px-1.5 rounded-full backdrop-blur-xl border border-white/85 dark:border-white/25 shadow-sm flex items-center justify-center gap-1"
+                  style={{
+                    backgroundColor: cat.macaronGlowColor,
+                    boxShadow: `0 4px 12px ${cat.macaronGlowColor}`,
+                  }}
+                >
+                  {unreadCount > 0 && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shadow-[0_0_6px_rgba(14,165,233,0.95)] shrink-0" />
+                  )}
+                  <span className="text-[11px] font-mono font-extrabold text-slate-900 dark:text-slate-950 tabular-nums leading-none">
+                    {totalCount}
+                  </span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -606,19 +605,17 @@ export const FeedView: React.FC<FeedViewProps> = ({
         <div className="space-y-5">
           {timelineGroups.map((group) => (
             <div key={group.dateKey} className="flex items-start gap-3">
-              {/* Sticky Oversized Date Rail */}
-              <div className="sticky top-[68px] z-10 w-14 shrink-0 text-center pt-1 select-none">
-                <div className={`rounded-2xl py-2 px-1 ${LIQUID_GLASS_CARD}`}>
-                  <div className="text-[10px] font-bold tracking-wide text-sky-600 dark:text-sky-300">
-                    {group.monthLabel}
-                  </div>
-                  <div className="text-2xl font-extrabold font-mono leading-tight text-slate-900 dark:text-neutral-50 tabular-nums">
-                    {group.dayNum}
-                  </div>
-                  <div className="text-[10px] font-semibold text-slate-500 dark:text-neutral-400">
-                    {group.weekdayLabel}
-                  </div>
-                </div>
+              {/* Borderless Sticky Oversized Date Rail */}
+              <div className="sticky top-[68px] z-10 w-14 sm:w-16 self-start shrink-0 flex flex-col items-center justify-center py-2 text-center select-none">
+                <span className="text-[10px] font-bold tracking-wide text-sky-600 dark:text-sky-300">
+                  {group.monthLabel}
+                </span>
+                <span className="text-2xl font-extrabold font-mono leading-tight text-slate-900 dark:text-neutral-50 tabular-nums">
+                  {group.dayNum}
+                </span>
+                <span className="text-[10px] font-semibold text-slate-500 dark:text-neutral-400">
+                  {group.weekdayLabel}
+                </span>
               </div>
 
               {/* Right Chronological Task Cards */}

@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import {
+  BRIGHT_MODAL_CARD,
   CHARCOAL_MODAL_HEADER,
   GLASS_MODAL_BACKDROP,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  LIQUID_GLASS_CARD,
   SPRING_PHYSICS,
 } from './utils/glass';
 import { PrimaryTaskCategory } from './utils/categories';
@@ -116,6 +116,7 @@ const STORAGE_KEYS = {
   ONBOARDED: 'nccu_loop_onboarded_v1',
   USER: 'nccu_loop_user_v1',
   POSTS: 'nccu_loop_posts_v1',
+  DELETED_POSTS: 'nccu_loop_deleted_posts_v1',
   ORDERS: 'nccu_loop_orders_v1',
   ORDER_MSGS: 'nccu_loop_order_msgs_v1',
   REVIEWS: 'nccu_loop_reviews_v1',
@@ -541,9 +542,12 @@ export default function App() {
   );
   const isAdminUser = isAdminEmail(firebaseUser?.email || currentUser.nccuEmail);
 
-  // Local fallback state (Dev Demo Mode)
+  // Local fallback & restored campus state
   const [localPosts, setLocalPosts] = useState<PostItem[]>(() =>
     readStorage<PostItem[]>(STORAGE_KEYS.POSTS, INITIAL_POSTS)
+  );
+  const [deletedPostIds, setDeletedPostIds] = useState<string[]>(() =>
+    readStorage<string[]>(STORAGE_KEYS.DELETED_POSTS, [])
   );
   const [localOrders, setLocalOrders] = useState<OrderItem[]>(() =>
     readStorage<OrderItem[]>(STORAGE_KEYS.ORDERS, [])
@@ -589,42 +593,98 @@ export default function App() {
   const [reviewsReady, setReviewsReady] = useState<boolean>(false);
   const [reportsReady, setReportsReady] = useState<boolean>(false);
 
-  const posts = isFirebaseVerified ? firestorePosts : localPosts;
-  const orders = isFirebaseVerified ? firestoreOrders : localOrders;
-  const receivedReviews = useMemo(
-    () =>
-      isFirebaseVerified
-        ? firestoreReceivedReviews
-        : localReviews.filter((r) => r.revieweeUid === currentUser.id),
-    [isFirebaseVerified, firestoreReceivedReviews, localReviews, currentUser.id]
+  const firestoreTaskIdSet = useMemo(
+    () => new Set(firestorePosts.map((p) => p.id)),
+    [firestorePosts]
   );
-  const givenReviews = useMemo(
-    () =>
-      isFirebaseVerified
-        ? firestoreGivenReviews
-        : localReviews.filter((r) => r.reviewerUid === currentUser.id),
-    [isFirebaseVerified, firestoreGivenReviews, localReviews, currentUser.id]
-  );
-  const reportsAgainstMe = useMemo(
-    () =>
-      isFirebaseVerified
-        ? firestoreReportsAgainstMe
-        : localReports.filter(
-            (r) => r.reportedUserId === currentUser.id && r.status === 'confirmed_violation'
-          ),
-    [isFirebaseVerified, firestoreReportsAgainstMe, localReports, currentUser.id]
-  );
-  const mySubmittedReports = useMemo(
-    () =>
-      isFirebaseVerified
-        ? firestoreMySubmittedReports
-        : localReports.filter((r) => r.reporterId === currentUser.id),
-    [isFirebaseVerified, firestoreMySubmittedReports, localReports, currentUser.id]
-  );
-  const adminReports = useMemo(
-    () => (isFirebaseVerified ? firestoreAdminReports : localReports),
-    [isFirebaseVerified, firestoreAdminReports, localReports]
-  );
+
+  const posts = useMemo(() => {
+    const deletedSet = new Set(deletedPostIds);
+    const merged = new Map<string, PostItem>();
+    INITIAL_POSTS.forEach((p) => {
+      if (!deletedSet.has(p.id)) merged.set(p.id, p);
+    });
+    localPosts.forEach((p) => {
+      if (!deletedSet.has(p.id)) merged.set(p.id, p);
+    });
+    if (isFirebaseVerified) {
+      firestorePosts.forEach((p) => {
+        if (!deletedSet.has(p.id)) merged.set(p.id, p);
+      });
+    }
+    return Array.from(merged.values()).sort(
+      (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
+    );
+  }, [INITIAL_POSTS, localPosts, firestorePosts, deletedPostIds, isFirebaseVerified]);
+
+  const orders = useMemo(() => {
+    const merged = new Map<string, OrderItem>();
+    localOrders.forEach((o) => {
+      merged.set(o.id, o);
+    });
+    if (isFirebaseVerified) {
+      firestoreOrders.forEach((o) => {
+        merged.set(o.id, o);
+      });
+    }
+    return Array.from(merged.values()).sort(
+      (a, b) => (b.updatedAtMs ?? b.createdAtMs ?? 0) - (a.updatedAtMs ?? a.createdAtMs ?? 0)
+    );
+  }, [localOrders, firestoreOrders, isFirebaseVerified]);
+
+  const receivedReviews = useMemo(() => {
+    const merged = new Map<string, ReviewItem>();
+    localReviews
+      .filter((r) => r.revieweeUid === currentUser.id)
+      .forEach((r) => merged.set(r.id, r));
+    if (isFirebaseVerified) {
+      firestoreReceivedReviews.forEach((r) => merged.set(r.id, r));
+    }
+    return Array.from(merged.values()).sort(
+      (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
+    );
+  }, [isFirebaseVerified, firestoreReceivedReviews, localReviews, currentUser.id]);
+
+  const givenReviews = useMemo(() => {
+    const merged = new Map<string, ReviewItem>();
+    localReviews
+      .filter((r) => r.reviewerUid === currentUser.id)
+      .forEach((r) => merged.set(r.id, r));
+    if (isFirebaseVerified) {
+      firestoreGivenReviews.forEach((r) => merged.set(r.id, r));
+    }
+    return Array.from(merged.values());
+  }, [isFirebaseVerified, firestoreGivenReviews, localReviews, currentUser.id]);
+  const reportsAgainstMe = useMemo(() => {
+    const merged = new Map<string, ReportItem>();
+    localReports
+      .filter((r) => r.reportedUserId === currentUser.id && r.status === 'confirmed_violation')
+      .forEach((r) => merged.set(r.id, r));
+    if (isFirebaseVerified) {
+      firestoreReportsAgainstMe.forEach((r) => merged.set(r.id, r));
+    }
+    return Array.from(merged.values());
+  }, [isFirebaseVerified, firestoreReportsAgainstMe, localReports, currentUser.id]);
+  const mySubmittedReports = useMemo(() => {
+    const merged = new Map<string, ReportItem>();
+    localReports
+      .filter((r) => r.reporterId === currentUser.id)
+      .forEach((r) => merged.set(r.id, r));
+    if (isFirebaseVerified) {
+      firestoreMySubmittedReports.forEach((r) => merged.set(r.id, r));
+    }
+    return Array.from(merged.values());
+  }, [isFirebaseVerified, firestoreMySubmittedReports, localReports, currentUser.id]);
+  const adminReports = useMemo(() => {
+    const merged = new Map<string, ReportItem>();
+    localReports.forEach((r) => merged.set(r.id, r));
+    if (isFirebaseVerified) {
+      firestoreAdminReports.forEach((r) => merged.set(r.id, r));
+    }
+    return Array.from(merged.values()).sort(
+      (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
+    );
+  }, [isFirebaseVerified, firestoreAdminReports, localReports]);
   const myFeedbacks = useMemo(
     () =>
       (isFirebaseVerified
@@ -640,14 +700,18 @@ export default function App() {
       ),
     [isFirebaseVerified, firestoreAdminFeedbacks, localFeedbacks]
   );
-  const rawNotifications = useMemo(
-    () =>
-      (isFirebaseVerified
-        ? firestoreNotifications
-        : localNotifications.filter((n) => n.recipientUid === currentUser.id)
-      ).sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)),
-    [isFirebaseVerified, firestoreNotifications, localNotifications, currentUser.id]
-  );
+  const rawNotifications = useMemo(() => {
+    const merged = new Map<string, NotificationItem>();
+    localNotifications
+      .filter((n) => n.recipientUid === currentUser.id)
+      .forEach((n) => merged.set(n.id, n));
+    if (isFirebaseVerified) {
+      firestoreNotifications.forEach((n) => merged.set(n.id, n));
+    }
+    return Array.from(merged.values()).sort(
+      (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
+    );
+  }, [isFirebaseVerified, firestoreNotifications, localNotifications, currentUser.id]);
 
   const seenDerivedNotifIds = useMemo(
     () => new Set(seenNotifsByUid[currentUser.id] || []),
@@ -1582,28 +1646,29 @@ export default function App() {
   }, [isFirebaseVerified, firebaseUser, visiblePeerUidsKey]);
 
   const publicProfilesByUid = useMemo<Record<string, PublicProfileItem>>(() => {
-    const map: Record<string, PublicProfileItem> = isFirebaseVerified
-      ? { ...firestorePublicProfiles }
-      : {};
-    if (!isFirebaseVerified) {
-      DEMO_USERS.forEach((u) => {
-        map[u.id] = {
-          uid: u.id,
-          nickname: u.nickname || u.name,
-          biologicalSex: u.biologicalSex,
-          department: u.department,
-          year: u.year,
-          majorGrade: u.majorGrade,
-          doubleMajors: u.doubleMajors,
-          minors: u.minors,
-          programs: u.programs,
-          dormLocation: u.dormLocation,
-          zone: u.zone,
-          bio: u.bio,
-          canTutorSubjects: u.canTutorSubjects,
-          trustScore: u.trustScore,
-          helpCount: u.helpCount,
-        };
+    const map: Record<string, PublicProfileItem> = {};
+    DEMO_USERS.forEach((u) => {
+      map[u.id] = {
+        uid: u.id,
+        nickname: u.nickname || u.name,
+        biologicalSex: u.biologicalSex,
+        department: u.department,
+        year: u.year,
+        majorGrade: u.majorGrade,
+        doubleMajors: u.doubleMajors,
+        minors: u.minors,
+        programs: u.programs,
+        dormLocation: u.dormLocation,
+        zone: u.zone,
+        bio: u.bio,
+        canTutorSubjects: u.canTutorSubjects,
+        trustScore: u.trustScore,
+        helpCount: u.helpCount,
+      };
+    });
+    if (isFirebaseVerified) {
+      Object.entries(firestorePublicProfiles).forEach(([uid, profile]) => {
+        map[uid] = profile;
       });
     }
     map[currentUser.id] = {
@@ -1838,6 +1903,14 @@ export default function App() {
       // ignore
     }
   }, [localPosts]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.DELETED_POSTS, JSON.stringify(deletedPostIds));
+    } catch {
+      // ignore
+    }
+  }, [deletedPostIds]);
 
   useEffect(() => {
     try {
@@ -2697,11 +2770,29 @@ export default function App() {
     );
   };
 
+  const upsertLocalPost = (postId: string, updater: (p: PostItem) => PostItem) => {
+    setLocalPosts((prev) => {
+      const idx = prev.findIndex((p) => p.id === postId);
+      if (idx >= 0) {
+        return prev.map((p) => (p.id === postId ? updater(p) : p));
+      }
+      const base =
+        INITIAL_POSTS.find((p) => p.id === postId) ||
+        firestorePosts.find((p) => p.id === postId);
+      if (!base) return prev;
+      return [updater(base), ...prev];
+    });
+  };
+
+  const isFirestoreOrder = (order: OrderItem): boolean =>
+    isFirebaseVerified && Boolean(firebaseUser) && !order.id.startsWith('order_');
+
   // Edit existing task
   const handleUpdatePost = async (postId: string, updates: Partial<PostItem>) => {
     const existingPost = posts.find((p) => p.id === postId);
     if (!existingPost) return;
     const hasActive = hasActiveOrdersForPost(postId);
+    const useRemoteTask = isFirebaseVerified && Boolean(firebaseUser) && firestoreTaskIdSet.has(postId);
 
     if (hasActive) {
       const cleanDesc = (updates.description || existingPost.description).trim().slice(0, 2000);
@@ -2723,7 +2814,7 @@ export default function App() {
             : existingPost.status
         : existingPost.status;
 
-      if (isFirebaseVerified && firebaseUser) {
+      if (useRemoteTask) {
         try {
           const lockPatch: Record<string, unknown> = {
             description: cleanDesc,
@@ -2741,23 +2832,17 @@ export default function App() {
           return;
         }
       } else {
-        setLocalPosts((prev) =>
-          prev.map((p) =>
-            p.id === postId
-              ? {
-                  ...p,
-                  description: cleanDesc,
-                  ...(hasQuotaUpdate
-                    ? {
-                        remainingQuota: nextRemaining,
-                        totalQuota: nextTotal,
-                        status: nextStatus,
-                      }
-                    : {}),
-                }
-              : p
-          )
-        );
+        upsertLocalPost(postId, (p) => ({
+          ...p,
+          description: cleanDesc,
+          ...(hasQuotaUpdate
+            ? {
+                remainingQuota: nextRemaining,
+                totalQuota: nextTotal,
+                status: nextStatus,
+              }
+            : {}),
+        }));
       }
       showToast(
         lang === 'zh' ? '✅ 已更新補充說明與名額設定！' : '✅ Updated description and quota!'
@@ -2828,7 +2913,7 @@ export default function App() {
     const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
     const myReal = (currentUser.realName || myNick).slice(0, 64);
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (useRemoteTask) {
       const patch: Record<string, unknown> = {
         title,
         description,
@@ -2874,37 +2959,31 @@ export default function App() {
         return;
       }
     } else {
-      setLocalPosts((prev) =>
-        prev.map((p) =>
-          p.id === postId
-            ? {
-                ...p,
-                ...updates,
-                title,
-                description,
-                mutualDirection: effectiveMutualDirection,
-                locationName: location,
-                locationNameEn: localizeLocationName(location, 'en'),
-                locationCoordinates: resolvedCoords,
-                rewardAmount: price,
-                escrowDeposit: price,
-                paymentMethod,
-                paymentDirection,
-                remainingQuota: nextRemaining,
-                totalQuota: nextTotal,
-                isFemaleDormOnly: isFemaleDormTask,
-                sexRestriction,
-                isCreatorAnonymous: isAnonymous,
-                creatorRealName: isSexRestricted || !isAnonymous ? myReal : p.creatorRealName,
-                status: nextStatus,
-                remainingMinutes: mins,
-                expireAtMs,
-                timeRemainingText: formatRemainingMinutes(mins, lang),
-                expiresAt: formatRemainingMinutes(mins, lang),
-              }
-            : p
-        )
-      );
+      upsertLocalPost(postId, (p) => ({
+        ...p,
+        ...updates,
+        title,
+        description,
+        mutualDirection: effectiveMutualDirection,
+        locationName: location,
+        locationNameEn: localizeLocationName(location, 'en'),
+        locationCoordinates: resolvedCoords,
+        rewardAmount: price,
+        escrowDeposit: price,
+        paymentMethod,
+        paymentDirection,
+        remainingQuota: nextRemaining,
+        totalQuota: nextTotal,
+        isFemaleDormOnly: isFemaleDormTask,
+        sexRestriction,
+        isCreatorAnonymous: isAnonymous,
+        creatorRealName: isSexRestricted || !isAnonymous ? myReal : p.creatorRealName,
+        status: nextStatus,
+        remainingMinutes: mins,
+        expireAtMs,
+        timeRemainingText: formatRemainingMinutes(mins, lang),
+        expiresAt: formatRemainingMinutes(mins, lang),
+      }));
     }
 
     showToast(lang === 'zh' ? '✅ 任務內容已更新！' : '✅ Task updated!');
@@ -2937,16 +3016,17 @@ export default function App() {
       return;
     }
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirebaseVerified && firebaseUser && firestoreTaskIdSet.has(target.id)) {
       try {
         await deleteDoc(doc(db, 'tasks', target.id));
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `tasks/${target.id}`);
         return;
       }
-    } else {
-      setLocalPosts((prev) => prev.filter((p) => p.id !== target.id));
     }
+
+    setLocalPosts((prev) => prev.filter((p) => p.id !== target.id));
+    setDeletedPostIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
 
     if (selectedDetailPostId === target.id) {
       setSelectedDetailPostId(null);
@@ -3033,141 +3113,140 @@ export default function App() {
       post.payerRole
     );
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirebaseVerified && firebaseUser && firestoreTaskIdSet.has(post.id)) {
       try {
         // #22 Pending Approval Quota Rule: verify task is open & has remaining spots WITHOUT deducting yet
         const taskSnap = await getDoc(doc(db, 'tasks', post.id));
-        if (!taskSnap.exists()) {
-          throw new Error('TASK_NOT_FOUND');
+        if (taskSnap.exists()) {
+          const td = taskSnap.data();
+          if (td.status !== 'open') {
+            throw new Error('TASK_NOT_OPEN');
+          }
+          const liveRemaining =
+            typeof td.remainingQuantity === 'number'
+              ? td.remainingQuantity
+              : typeof td.quantity === 'number'
+                ? td.quantity
+                : 1;
+          if (liveRemaining <= 0) {
+            throw new Error('SOLD_OUT');
+          }
+
+          const isNonAnonTask = !post.isCreatorAnonymous;
+          const initialRevealed = isSexRestricted || isNonAnonTask;
+          const initialNoticeText = isSexRestricted
+            ? '［接單通知］我已實名申請接單，請雙方確認資料後點擊確認接單！'
+            : isNonAnonTask
+              ? '［接單通知］我已申請接單，請發布者點擊我的個人檔案與評價審核確認！'
+              : '［接單通知］我已申請接單，請先於聊天室解除匿名並檢視資料後確認接單！';
+
+          const initialNoticeAtMs = Date.now();
+
+          // Create independent child Order in `pending_approval`
+          const orderPayload: Record<string, unknown> = {
+            taskId: post.id,
+            taskCategory: post.category,
+            taskTitle: post.title.slice(0, 160),
+            taskLocation: post.locationName.slice(0, 100),
+            taskPrice: post.rewardAmount,
+            paymentMethod,
+            paymentDirection,
+            isFemaleDormOnly: isFemaleDormTask,
+            sexRestriction: effSex,
+            creatorUid: post.creatorId,
+            creatorName: post.creatorName.slice(0, 64),
+            creatorAnonymous: !initialRevealed,
+            accepterUid: firebaseUser.uid,
+            accepterName: myNick,
+            accepterAnonymous: !initialRevealed,
+            status: 'pending_approval',
+            creatorPaidConfirmed: false,
+            accepterPaidConfirmed: false,
+            creatorDoneConfirmed: false,
+            accepterDoneConfirmed: false,
+            revealCreator: initialRevealed,
+            revealAccepter: initialRevealed,
+            lastMessageText: initialNoticeText.slice(0, 200),
+            lastMessageSenderUid: firebaseUser.uid,
+            lastMessageAtMs: initialNoticeAtMs,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+
+          if (initialRevealed) {
+            orderPayload.creatorRealName = (post.creatorRealName || post.creatorName).slice(0, 64);
+            orderPayload.accepterRealName = myReal;
+          }
+          if (post.titleEn) orderPayload.taskTitleEn = post.titleEn.slice(0, 160);
+          if (post.locationNameEn) orderPayload.taskLocationEn = post.locationNameEn.slice(0, 100);
+          if (post.paymentNote) orderPayload.paymentNote = post.paymentNote.slice(0, 200);
+          if (paymentDirection !== 'free') {
+            orderPayload.payerRole = paymentDirection === 'creator_pays' ? 'creator' : 'fulfiller';
+          }
+          if (post.expireAtMs) orderPayload.taskExpireAt = post.expireAtMs;
+
+          const orderRef = await addDoc(collection(db, 'orders'), orderPayload);
+
+          // Initial claim message
+          await addDoc(collection(db, 'orders', orderRef.id, 'messages'), {
+            text: initialNoticeText,
+            senderUid: firebaseUser.uid,
+            senderName: myNick,
+            createdAt: serverTimestamp(),
+          });
+
+          const createdOrder: OrderItem = {
+            id: orderRef.id,
+            taskId: post.id,
+            taskCategory: post.category,
+            taskTitle: post.title,
+            taskTitleEn: post.titleEn,
+            taskLocation: post.locationName,
+            taskLocationEn: post.locationNameEn,
+            taskPrice: post.rewardAmount,
+            paymentMethod,
+            paymentDirection,
+            paymentNote: post.paymentNote,
+            payerRole:
+              paymentDirection === 'creator_pays'
+                ? 'creator'
+                : paymentDirection === 'accepter_pays'
+                  ? 'fulfiller'
+                  : undefined,
+            taskExpireAt: post.expireAtMs,
+            isFemaleDormOnly: isFemaleDormTask,
+            sexRestriction: effSex,
+            creatorUid: post.creatorId,
+            creatorName: post.creatorName,
+            creatorRealName: initialRevealed ? post.creatorRealName || post.creatorName : undefined,
+            creatorAnonymous: !initialRevealed,
+            accepterUid: firebaseUser.uid,
+            accepterName: myNick,
+            accepterRealName: initialRevealed ? myReal : undefined,
+            accepterAnonymous: !initialRevealed,
+            status: 'pending_approval',
+            creatorPaidConfirmed: false,
+            accepterPaidConfirmed: false,
+            creatorDoneConfirmed: false,
+            accepterDoneConfirmed: false,
+            revealCreator: initialRevealed,
+            revealAccepter: initialRevealed,
+            lastMessageText: initialNoticeText.slice(0, 200),
+            lastMessageSenderUid: firebaseUser.uid,
+            lastMessageAtMs: initialNoticeAtMs,
+            createdAtMs: initialNoticeAtMs,
+            updatedAtMs: initialNoticeAtMs,
+          };
+
+          return {
+            success: true,
+            message:
+              lang === 'zh'
+                ? '✅ 已送出接單申請並建立 1-on-1 聊天室！'
+                : '✅ Application sent & 1-on-1 chat opened!',
+            order: createdOrder,
+          };
         }
-        const td = taskSnap.data();
-        if (td.status !== 'open') {
-          throw new Error('TASK_NOT_OPEN');
-        }
-        const liveRemaining =
-          typeof td.remainingQuantity === 'number'
-            ? td.remainingQuantity
-            : typeof td.quantity === 'number'
-              ? td.quantity
-              : 1;
-        if (liveRemaining <= 0) {
-          throw new Error('SOLD_OUT');
-        }
-
-        const isNonAnonTask = !post.isCreatorAnonymous;
-        const initialRevealed = isSexRestricted || isNonAnonTask;
-        const initialNoticeText = isSexRestricted
-          ? '［接單通知］我已實名申請接單，請雙方確認資料後點擊確認接單！'
-          : isNonAnonTask
-            ? '［接單通知］我已申請接單，請發布者點擊我的個人檔案與評價審核確認！'
-            : '［接單通知］我已申請接單，請先於聊天室解除匿名並檢視資料後確認接單！';
-
-        const initialNoticeAtMs = Date.now();
-
-        // Create independent child Order in `pending_approval`
-        const orderPayload: Record<string, unknown> = {
-          taskId: post.id,
-          taskCategory: post.category,
-          taskTitle: post.title.slice(0, 160),
-          taskLocation: post.locationName.slice(0, 100),
-          taskPrice: post.rewardAmount,
-          paymentMethod,
-          paymentDirection,
-          isFemaleDormOnly: isFemaleDormTask,
-          sexRestriction: effSex,
-          creatorUid: post.creatorId,
-          creatorName: post.creatorName.slice(0, 64),
-          creatorAnonymous: !initialRevealed,
-          accepterUid: firebaseUser.uid,
-          accepterName: myNick,
-          accepterAnonymous: !initialRevealed,
-          status: 'pending_approval',
-          creatorPaidConfirmed: false,
-          accepterPaidConfirmed: false,
-          creatorDoneConfirmed: false,
-          accepterDoneConfirmed: false,
-          revealCreator: initialRevealed,
-          revealAccepter: initialRevealed,
-          lastMessageText: initialNoticeText.slice(0, 200),
-          lastMessageSenderUid: firebaseUser.uid,
-          lastMessageAtMs: initialNoticeAtMs,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-
-        if (initialRevealed) {
-          orderPayload.creatorRealName = (post.creatorRealName || post.creatorName).slice(0, 64);
-          orderPayload.accepterRealName = myReal;
-        }
-        if (post.titleEn) orderPayload.taskTitleEn = post.titleEn.slice(0, 160);
-        if (post.locationNameEn) orderPayload.taskLocationEn = post.locationNameEn.slice(0, 100);
-        if (post.paymentNote) orderPayload.paymentNote = post.paymentNote.slice(0, 200);
-        if (paymentDirection !== 'free') {
-          orderPayload.payerRole = paymentDirection === 'creator_pays' ? 'creator' : 'fulfiller';
-        }
-        if (post.expireAtMs) orderPayload.taskExpireAt = post.expireAtMs;
-
-        const orderRef = await addDoc(collection(db, 'orders'), orderPayload);
-
-        // Initial claim message
-        await addDoc(collection(db, 'orders', orderRef.id, 'messages'), {
-          text: initialNoticeText,
-          senderUid: firebaseUser.uid,
-          senderName: myNick,
-          createdAt: serverTimestamp(),
-        });
-
-        const createdOrder: OrderItem = {
-          id: orderRef.id,
-          taskId: post.id,
-          taskCategory: post.category,
-          taskTitle: post.title,
-          taskTitleEn: post.titleEn,
-          taskLocation: post.locationName,
-          taskLocationEn: post.locationNameEn,
-          taskPrice: post.rewardAmount,
-          paymentMethod,
-          paymentDirection,
-          paymentNote: post.paymentNote,
-          payerRole:
-            paymentDirection === 'creator_pays'
-              ? 'creator'
-              : paymentDirection === 'accepter_pays'
-                ? 'fulfiller'
-                : undefined,
-          taskExpireAt: post.expireAtMs,
-          isFemaleDormOnly: isFemaleDormTask,
-          sexRestriction: effSex,
-          creatorUid: post.creatorId,
-          creatorName: post.creatorName,
-          creatorRealName: initialRevealed ? post.creatorRealName || post.creatorName : undefined,
-          creatorAnonymous: !initialRevealed,
-          accepterUid: firebaseUser.uid,
-          accepterName: myNick,
-          accepterRealName: initialRevealed ? myReal : undefined,
-          accepterAnonymous: !initialRevealed,
-          status: 'pending_approval',
-          creatorPaidConfirmed: false,
-          accepterPaidConfirmed: false,
-          creatorDoneConfirmed: false,
-          accepterDoneConfirmed: false,
-          revealCreator: initialRevealed,
-          revealAccepter: initialRevealed,
-          lastMessageText: initialNoticeText.slice(0, 200),
-          lastMessageSenderUid: firebaseUser.uid,
-          lastMessageAtMs: initialNoticeAtMs,
-          createdAtMs: initialNoticeAtMs,
-          updatedAtMs: initialNoticeAtMs,
-        };
-
-        return {
-          success: true,
-          message:
-            lang === 'zh'
-              ? '✅ 已送出接單申請並建立 1-on-1 聊天室！'
-              : '✅ Application sent & 1-on-1 chat opened!',
-          order: createdOrder,
-        };
       } catch (error) {
         const msg = error instanceof Error ? error.message : '';
         if (msg === 'SOLD_OUT' || msg === 'TASK_NOT_OPEN') {
@@ -3272,7 +3351,7 @@ export default function App() {
     const wasApprovedSpotDeducted = order.status === 'in_progress';
     const nowMs = Date.now();
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirestoreOrder(order) && firebaseUser) {
       try {
         await addDoc(collection(db, 'orders', order.id, 'messages'), {
           text: declineText,
@@ -3290,27 +3369,39 @@ export default function App() {
         });
 
         if (wasApprovedSpotDeducted) {
-          await runTransaction(db, async (tx) => {
-            const taskRef = doc(db, 'tasks', order.taskId);
-            const taskSnap = await tx.get(taskRef);
-            if (!taskSnap.exists()) return;
-            const d = taskSnap.data();
-            if (d.status === 'completed' || d.status === 'cancelled') return;
-            const maxQuota = typeof d.totalQuota === 'number' ? d.totalQuota : 999;
-            const curQty =
-              typeof d.remainingQuantity === 'number'
-                ? d.remainingQuantity
-                : typeof d.quantity === 'number'
-                  ? d.quantity
-                  : 0;
-            const nextQty = Math.min(maxQuota, curQty + 1);
-            tx.update(taskRef, {
-              quantity: nextQty,
-              remainingQuantity: nextQty,
-              status: d.status === 'closed' ? 'open' : d.status,
-              updatedAt: serverTimestamp(),
+          if (firestoreTaskIdSet.has(order.taskId)) {
+            await runTransaction(db, async (tx) => {
+              const taskRef = doc(db, 'tasks', order.taskId);
+              const taskSnap = await tx.get(taskRef);
+              if (!taskSnap.exists()) return;
+              const d = taskSnap.data();
+              if (d.status === 'completed' || d.status === 'cancelled') return;
+              const maxQuota = typeof d.totalQuota === 'number' ? d.totalQuota : 999;
+              const curQty =
+                typeof d.remainingQuantity === 'number'
+                  ? d.remainingQuantity
+                  : typeof d.quantity === 'number'
+                    ? d.quantity
+                    : 0;
+              const nextQty = Math.min(maxQuota, curQty + 1);
+              tx.update(taskRef, {
+                quantity: nextQty,
+                remainingQuantity: nextQty,
+                status: d.status === 'closed' ? 'open' : d.status,
+                updatedAt: serverTimestamp(),
+              });
             });
-          });
+          } else {
+            upsertLocalPost(order.taskId, (p) => {
+              const maxQ = p.totalQuota ?? 1;
+              const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
+              return {
+                ...p,
+                remainingQuota: nextQ,
+                status: p.status === 'closed' ? 'open' : p.status,
+              };
+            });
+          }
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
@@ -3320,18 +3411,15 @@ export default function App() {
       handleLocalSendMessage(order.id, declineText);
       handleLocalUpdateOrder(order.id, { status: 'cancelled' });
       if (wasApprovedSpotDeducted) {
-        setLocalPosts((prev) =>
-          prev.map((p) => {
-            if (p.id !== order.taskId) return p;
-            const maxQ = p.totalQuota ?? 1;
-            const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
-            return {
-              ...p,
-              remainingQuota: nextQ,
-              status: p.status === 'closed' ? 'open' : p.status,
-            };
-          })
-        );
+        upsertLocalPost(order.taskId, (p) => {
+          const maxQ = p.totalQuota ?? 1;
+          const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
+          return {
+            ...p,
+            remainingQuota: nextQ,
+            status: p.status === 'closed' ? 'open' : p.status,
+          };
+        });
       }
     }
 
@@ -3356,7 +3444,7 @@ export default function App() {
     const approveText = '［系統通知］發布者已正式確認由您接單，訂單成立進行中！';
     const nowMs = Date.now();
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirestoreOrder(order) && firebaseUser && firestoreTaskIdSet.has(order.taskId)) {
       try {
         await runTransaction(db, async (tx) => {
           const taskRef = doc(db, 'tasks', order.taskId);
@@ -3417,7 +3505,7 @@ export default function App() {
         return;
       }
     } else {
-      const targetPost = localPosts.find((p) => p.id === order.taskId);
+      const targetPost = posts.find((p) => p.id === order.taskId);
       if (targetPost && ((targetPost.remainingQuota ?? 1) <= 0 || targetPost.status !== 'open')) {
         showToast(
           lang === 'zh'
@@ -3426,17 +3514,14 @@ export default function App() {
         );
         return;
       }
-      setLocalPosts((prev) =>
-        prev.map((p) => {
-          if (p.id !== order.taskId) return p;
-          const nextQ = Math.max(0, (p.remainingQuota ?? 1) - 1);
-          return {
-            ...p,
-            remainingQuota: nextQ,
-            status: nextQ === 0 ? 'closed' : p.status,
-          };
-        })
-      );
+      upsertLocalPost(order.taskId, (p) => {
+        const nextQ = Math.max(0, (p.remainingQuota ?? 1) - 1);
+        return {
+          ...p,
+          remainingQuota: nextQ,
+          status: nextQ === 0 ? 'closed' : p.status,
+        };
+      });
       handleLocalUpdateOrder(order.id, { status: 'in_progress' });
       handleLocalSendMessage(order.id, approveText);
     }
@@ -3492,7 +3577,7 @@ export default function App() {
       : '［系統通知］接單者已撤回接單申請。';
     const nowMs = Date.now();
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirestoreOrder(order) && firebaseUser) {
       try {
         await addDoc(collection(db, 'orders', order.id, 'messages'), {
           text: cancelText,
@@ -3547,7 +3632,7 @@ export default function App() {
     const reqText = '🤝 我已提出「協商取消訂單」申請，需對方點擊同意後才解除並釋出名額（雙方不扣分）。';
     const nowMs = Date.now();
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirestoreOrder(order) && firebaseUser) {
       try {
         await addDoc(collection(db, 'orders', order.id, 'messages'), {
           text: reqText,
@@ -3605,7 +3690,7 @@ export default function App() {
     if (accept) {
       const agreedText =
         '🤝 雙方已達成協商取消共識，訂單已解除且雙方皆不扣信任指數，任務名額已釋出回大廳。';
-      if (isFirebaseVerified && firebaseUser) {
+      if (isFirestoreOrder(order) && firebaseUser) {
         try {
           await addDoc(collection(db, 'orders', order.id, 'messages'), {
             text: agreedText,
@@ -3622,27 +3707,39 @@ export default function App() {
             lastMessageAtMs: nowMs,
             updatedAt: serverTimestamp(),
           });
-          await runTransaction(db, async (tx) => {
-            const taskRef = doc(db, 'tasks', order.taskId);
-            const taskSnap = await tx.get(taskRef);
-            if (!taskSnap.exists()) return;
-            const d = taskSnap.data();
-            if (d.status === 'completed' || d.status === 'cancelled') return;
-            const maxQuota = typeof d.totalQuota === 'number' ? d.totalQuota : 999;
-            const curQty =
-              typeof d.remainingQuantity === 'number'
-                ? d.remainingQuantity
-                : typeof d.quantity === 'number'
-                  ? d.quantity
-                  : 0;
-            const nextQty = Math.min(maxQuota, curQty + 1);
-            tx.update(taskRef, {
-              quantity: nextQty,
-              remainingQuantity: nextQty,
-              status: d.status === 'closed' ? 'open' : d.status,
-              updatedAt: serverTimestamp(),
+          if (firestoreTaskIdSet.has(order.taskId)) {
+            await runTransaction(db, async (tx) => {
+              const taskRef = doc(db, 'tasks', order.taskId);
+              const taskSnap = await tx.get(taskRef);
+              if (!taskSnap.exists()) return;
+              const d = taskSnap.data();
+              if (d.status === 'completed' || d.status === 'cancelled') return;
+              const maxQuota = typeof d.totalQuota === 'number' ? d.totalQuota : 999;
+              const curQty =
+                typeof d.remainingQuantity === 'number'
+                  ? d.remainingQuantity
+                  : typeof d.quantity === 'number'
+                    ? d.quantity
+                    : 0;
+              const nextQty = Math.min(maxQuota, curQty + 1);
+              tx.update(taskRef, {
+                quantity: nextQty,
+                remainingQuantity: nextQty,
+                status: d.status === 'closed' ? 'open' : d.status,
+                updatedAt: serverTimestamp(),
+              });
             });
-          });
+          } else {
+            upsertLocalPost(order.taskId, (p) => {
+              const maxQ = p.totalQuota ?? 1;
+              const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
+              return {
+                ...p,
+                remainingQuota: nextQ,
+                status: p.status === 'closed' ? 'open' : p.status,
+              };
+            });
+          }
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
           return;
@@ -3654,18 +3751,15 @@ export default function App() {
           cancelRequestedByUid: undefined,
           cancelRequestedAtMs: undefined,
         });
-        setLocalPosts((prev) =>
-          prev.map((p) => {
-            if (p.id !== order.taskId) return p;
-            const maxQ = p.totalQuota ?? 1;
-            const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
-            return {
-              ...p,
-              remainingQuota: nextQ,
-              status: p.status === 'closed' ? 'open' : p.status,
-            };
-          })
-        );
+        upsertLocalPost(order.taskId, (p) => {
+          const maxQ = p.totalQuota ?? 1;
+          const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
+          return {
+            ...p,
+            remainingQuota: nextQ,
+            status: p.status === 'closed' ? 'open' : p.status,
+          };
+        });
       }
       showToast(
         lang === 'zh'
@@ -3679,7 +3773,7 @@ export default function App() {
       ? '↩️ 已撤回協商取消申請，任務繼續進行。'
       : '📌 對方未同意協商取消，任務將繼續進行（若有糾紛可使用舉報機制）。';
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirestoreOrder(order) && firebaseUser) {
       try {
         await addDoc(collection(db, 'orders', order.id, 'messages'), {
           text: declineText,
@@ -3723,7 +3817,7 @@ export default function App() {
     const noticeText = '✅ 已選擇「繼續任務」，無責取消選項已鎖定關閉，祝合作順利！';
     const nowMs = Date.now();
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirestoreOrder(order) && firebaseUser) {
       try {
         await addDoc(collection(db, 'orders', order.id, 'messages'), {
           text: noticeText,
@@ -3776,7 +3870,7 @@ export default function App() {
           accepterRealName: myReal,
         };
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirestoreOrder(order) && firebaseUser) {
       try {
         await updateDoc(doc(db, 'orders', order.id), {
           ...patch,
@@ -3868,7 +3962,7 @@ export default function App() {
     const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
     const reviewId = `${order.id}_${currentUser.id}`;
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirestoreOrder(order) && firebaseUser) {
       const payload: Record<string, unknown> = {
         orderId: order.id,
         taskId: order.taskId,
@@ -4005,8 +4099,12 @@ export default function App() {
         : order.creatorName
       : post?.creatorName;
     const frozenAtMs = Date.now();
+    const useRemoteReport =
+      isFirebaseVerified &&
+      Boolean(firebaseUser) &&
+      (!order || !order.id.startsWith('order_'));
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (useRemoteReport && firebaseUser) {
       try {
         const reportPayload: Record<string, unknown> = {
           taskId,
@@ -4167,7 +4265,9 @@ export default function App() {
       ? (requestedSexMatch[1] as BiologicalSex)
       : null;
 
-    if (isFirebaseVerified && firebaseUser) {
+    const useRemoteReport =
+      isFirebaseVerified && Boolean(firebaseUser) && !report.id.startsWith('rep_');
+    if (useRemoteReport && firebaseUser) {
       try {
         await updateDoc(doc(db, 'reports', report.id), {
           status: decision,
@@ -4911,7 +5011,7 @@ export default function App() {
       '🤝 訂單已透過「無責取消」結束（雙方皆不扣信任指數），任務名額已自動釋出回大廳。';
     const nowMs = Date.now();
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirestoreOrder(order) && firebaseUser) {
       try {
         // Post message BEFORE marking order cancelled (firestore.rules locks messages once cancelled)
         await addDoc(collection(db, 'orders', order.id, 'messages'), {
@@ -4931,27 +5031,39 @@ export default function App() {
           updatedAt: serverTimestamp(),
         });
 
-        await runTransaction(db, async (tx) => {
-          const taskRef = doc(db, 'tasks', order.taskId);
-          const taskSnap = await tx.get(taskRef);
-          if (!taskSnap.exists()) return;
-          const d = taskSnap.data();
-          if (d.status === 'completed' || d.status === 'cancelled') return;
-          const maxQuota = typeof d.totalQuota === 'number' ? d.totalQuota : 20;
-          const curQty =
-            typeof d.remainingQuantity === 'number'
-              ? d.remainingQuantity
-              : typeof d.quantity === 'number'
-                ? d.quantity
-                : 0;
-          const nextQty = Math.min(maxQuota, curQty + 1);
-          tx.update(taskRef, {
-            quantity: nextQty,
-            remainingQuantity: nextQty,
-            status: d.status === 'closed' ? 'open' : d.status,
-            updatedAt: serverTimestamp(),
+        if (firestoreTaskIdSet.has(order.taskId)) {
+          await runTransaction(db, async (tx) => {
+            const taskRef = doc(db, 'tasks', order.taskId);
+            const taskSnap = await tx.get(taskRef);
+            if (!taskSnap.exists()) return;
+            const d = taskSnap.data();
+            if (d.status === 'completed' || d.status === 'cancelled') return;
+            const maxQuota = typeof d.totalQuota === 'number' ? d.totalQuota : 20;
+            const curQty =
+              typeof d.remainingQuantity === 'number'
+                ? d.remainingQuantity
+                : typeof d.quantity === 'number'
+                  ? d.quantity
+                  : 0;
+            const nextQty = Math.min(maxQuota, curQty + 1);
+            tx.update(taskRef, {
+              quantity: nextQty,
+              remainingQuantity: nextQty,
+              status: d.status === 'closed' ? 'open' : d.status,
+              updatedAt: serverTimestamp(),
+            });
           });
-        });
+        } else {
+          upsertLocalPost(order.taskId, (p) => {
+            const maxQ = p.totalQuota ?? 1;
+            const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
+            return {
+              ...p,
+              remainingQuota: nextQ,
+              status: p.status === 'closed' ? 'open' : p.status,
+            };
+          });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
         return;
@@ -4963,18 +5075,15 @@ export default function App() {
         canNoFaultCancel: false,
         noFaultCancelledByUid: currentUser.id,
       });
-      setLocalPosts((prev) =>
-        prev.map((p) => {
-          if (p.id !== order.taskId) return p;
-          const maxQ = p.totalQuota ?? 1;
-          const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
-          return {
-            ...p,
-            remainingQuota: nextQ,
-            status: p.status === 'closed' ? 'open' : p.status,
-          };
-        })
-      );
+      upsertLocalPost(order.taskId, (p) => {
+        const maxQ = p.totalQuota ?? 1;
+        const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
+        return {
+          ...p,
+          remainingQuota: nextQ,
+          status: p.status === 'closed' ? 'open' : p.status,
+        };
+      });
     }
 
     showToast(
@@ -5037,7 +5146,7 @@ export default function App() {
 
     const noticeText = `［條件調整］發布者已更新任務條件：${changes.join('、')}。`;
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirestoreOrder(order) && firebaseUser) {
       try {
         const orderPatch: Record<string, unknown> = {
           taskPrice: clampedPrice,
@@ -5060,28 +5169,30 @@ export default function App() {
           createdAt: serverTimestamp(),
         });
 
-        const taskRef = doc(db, 'tasks', order.taskId);
-        const taskSnap = await getDoc(taskRef);
-        if (taskSnap.exists()) {
-          const td = taskSnap.data();
-          if (td.creatorUid === firebaseUser.uid && td.status !== 'completed' && td.status !== 'cancelled') {
-            const taskPatch: Record<string, unknown> = {
-              price: clampedPrice,
-              paymentMethod: nextMethod,
-              paymentDirection: nextDirection,
-              updatedAt: serverTimestamp(),
-            };
-            if (nextDirection !== 'free') {
-              taskPatch.payerRole = nextDirection === 'creator_pays' ? 'creator' : 'fulfiller';
+        if (firestoreTaskIdSet.has(order.taskId)) {
+          const taskRef = doc(db, 'tasks', order.taskId);
+          const taskSnap = await getDoc(taskRef);
+          if (taskSnap.exists()) {
+            const td = taskSnap.data();
+            if (td.creatorUid === firebaseUser.uid && td.status !== 'completed' && td.status !== 'cancelled') {
+              const taskPatch: Record<string, unknown> = {
+                price: clampedPrice,
+                paymentMethod: nextMethod,
+                paymentDirection: nextDirection,
+                updatedAt: serverTimestamp(),
+              };
+              if (nextDirection !== 'free') {
+                taskPatch.payerRole = nextDirection === 'creator_pays' ? 'creator' : 'fulfiller';
+              }
+              if (hasTimeExt && nextExpireAt) {
+                taskPatch.expireAt = nextExpireAt;
+                taskPatch.remainingMinutes = Math.max(
+                  1,
+                  Math.min(10080, Math.round((nextExpireAt - nowMs) / 60000))
+                );
+              }
+              await updateDoc(taskRef, taskPatch);
             }
-            if (hasTimeExt && nextExpireAt) {
-              taskPatch.expireAt = nextExpireAt;
-              taskPatch.remainingMinutes = Math.max(
-                1,
-                Math.min(10080, Math.round((nextExpireAt - nowMs) / 60000))
-              );
-            }
-            await updateDoc(taskRef, taskPatch);
           }
         }
       } catch (error) {
@@ -5096,36 +5207,33 @@ export default function App() {
         ...(nextExpireAt ? { taskExpireAt: nextExpireAt } : {}),
       });
       handleLocalSendMessage(order.id, noticeText);
-      setLocalPosts((prev) =>
-        prev.map((p) => {
-          if (p.id !== order.taskId) return p;
-          const extendedRemainingMins =
-            hasTimeExt && nextExpireAt
-              ? Math.max(1, Math.min(10080, Math.round((nextExpireAt - nowMs) / 60000)))
-              : undefined;
-          return {
-            ...p,
-            rewardAmount: clampedPrice,
-            escrowDeposit: clampedPrice,
-            paymentMethod: nextMethod,
-            paymentDirection: nextDirection,
-            payerRole:
-              nextDirection === 'free'
-                ? undefined
-                : nextDirection === 'creator_pays'
-                  ? 'creator'
-                  : 'fulfiller',
-            ...(extendedRemainingMins !== undefined && nextExpireAt
-              ? {
-                  expireAtMs: nextExpireAt,
-                  remainingMinutes: extendedRemainingMins,
-                  timeRemainingText: formatRemainingMinutes(extendedRemainingMins, lang),
-                  expiresAt: formatRemainingMinutes(extendedRemainingMins, lang),
-                }
-              : {}),
-          };
-        })
-      );
+      upsertLocalPost(order.taskId, (p) => {
+        const extendedRemainingMins =
+          hasTimeExt && nextExpireAt
+            ? Math.max(1, Math.min(10080, Math.round((nextExpireAt - nowMs) / 60000)))
+            : undefined;
+        return {
+          ...p,
+          rewardAmount: clampedPrice,
+          escrowDeposit: clampedPrice,
+          paymentMethod: nextMethod,
+          paymentDirection: nextDirection,
+          payerRole:
+            nextDirection === 'free'
+              ? undefined
+              : nextDirection === 'creator_pays'
+                ? 'creator'
+                : 'fulfiller',
+          ...(extendedRemainingMins !== undefined && nextExpireAt
+            ? {
+                expireAtMs: nextExpireAt,
+                remainingMinutes: extendedRemainingMins,
+                timeRemainingText: formatRemainingMinutes(extendedRemainingMins, lang),
+                expiresAt: formatRemainingMinutes(extendedRemainingMins, lang),
+              }
+            : {}),
+        };
+      });
     }
 
     showToast(
@@ -5219,7 +5327,7 @@ export default function App() {
         ? 'cash_meetup'
         : normalizeFirestorePaymentMethod(post.paymentMethod);
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirebaseVerified && firebaseUser && firestoreTaskIdSet.has(postId)) {
       try {
         await updateDoc(doc(db, 'tasks', postId), {
           price: nextReward,
@@ -5230,19 +5338,13 @@ export default function App() {
         handleFirestoreError(error, OperationType.UPDATE, `tasks/${postId}`);
       }
     } else {
-      setLocalPosts((prev) =>
-        prev.map((p) =>
-          p.id === postId
-            ? {
-                ...p,
-                rewardAmount: nextReward,
-                escrowDeposit: nextReward,
-                paymentMethod: nextMethod,
-                payerRole: p.payerRole || 'fulfiller',
-              }
-            : p
-        )
-      );
+      upsertLocalPost(postId, (p) => ({
+        ...p,
+        rewardAmount: nextReward,
+        escrowDeposit: nextReward,
+        paymentMethod: nextMethod,
+        payerRole: p.payerRole || 'fulfiller',
+      }));
     }
 
     showToast(
@@ -5267,7 +5369,7 @@ export default function App() {
       post.status !== 'cancelled';
     const nextStatus: PostStatus = shouldReopen ? 'open' : post.status;
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirebaseVerified && firebaseUser && firestoreTaskIdSet.has(postId)) {
       try {
         await updateDoc(doc(db, 'tasks', postId), {
           status: nextStatus,
@@ -5279,20 +5381,14 @@ export default function App() {
         handleFirestoreError(error, OperationType.UPDATE, `tasks/${postId}`);
       }
     } else {
-      setLocalPosts((prev) =>
-        prev.map((p) =>
-          p.id === postId
-            ? {
-                ...p,
-                status: nextStatus,
-                remainingMinutes: nextMins,
-                expireAtMs: nextExpireAt,
-                timeRemainingText: formatRemainingMinutes(nextMins, lang),
-                expiresAt: formatRemainingMinutes(nextMins, lang),
-              }
-            : p
-        )
-      );
+      upsertLocalPost(postId, (p) => ({
+        ...p,
+        status: nextStatus,
+        remainingMinutes: nextMins,
+        expireAtMs: nextExpireAt,
+        timeRemainingText: formatRemainingMinutes(nextMins, lang),
+        expiresAt: formatRemainingMinutes(nextMins, lang),
+      }));
     }
 
     showToast(
@@ -5306,7 +5402,7 @@ export default function App() {
   const handleRepublishPost = async (postId: string) => {
     const nextExpireAt = Date.now() + 120 * 60000;
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirebaseVerified && firebaseUser && firestoreTaskIdSet.has(postId)) {
       try {
         await updateDoc(doc(db, 'tasks', postId), {
           status: 'open',
@@ -5318,21 +5414,15 @@ export default function App() {
         handleFirestoreError(error, OperationType.UPDATE, `tasks/${postId}`);
       }
     } else {
-      setLocalPosts((prev) =>
-        prev.map((p) =>
-          p.id === postId
-            ? {
-                ...p,
-                status: 'open',
-                remainingMinutes: 120,
-                expireAtMs: nextExpireAt,
-                timeRemainingText: formatRemainingMinutes(120, lang),
-                expiresAt: formatRemainingMinutes(120, lang),
-                createdAt: '剛剛重新上架',
-              }
-            : p
-        )
-      );
+      upsertLocalPost(postId, (p) => ({
+        ...p,
+        status: 'open',
+        remainingMinutes: 120,
+        expireAtMs: nextExpireAt,
+        timeRemainingText: formatRemainingMinutes(120, lang),
+        expiresAt: formatRemainingMinutes(120, lang),
+        createdAt: '剛剛重新上架',
+      }));
     }
 
     showToast(
@@ -5358,7 +5448,7 @@ export default function App() {
           ? 'open'
           : post.status;
 
-    if (isFirebaseVerified && firebaseUser) {
+    if (isFirebaseVerified && firebaseUser && firestoreTaskIdSet.has(postId)) {
       try {
         await updateDoc(doc(db, 'tasks', postId), {
           quantity: nextRemaining,
@@ -5372,18 +5462,12 @@ export default function App() {
         return;
       }
     } else {
-      setLocalPosts((prev) =>
-        prev.map((p) =>
-          p.id === postId
-            ? {
-                ...p,
-                remainingQuota: nextRemaining,
-                totalQuota: nextTotal,
-                status: nextStatus,
-              }
-            : p
-        )
-      );
+      upsertLocalPost(postId, (p) => ({
+        ...p,
+        remainingQuota: nextRemaining,
+        totalQuota: nextTotal,
+        status: nextStatus,
+      }));
     }
 
     if (nextRemaining === 0) {
@@ -5669,7 +5753,7 @@ export default function App() {
                 initial={{ opacity: 0, scale: 0.92, y: 8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 transition={SPRING_PHYSICS}
-                className={`pointer-events-auto relative max-w-sm w-auto rounded-2xl px-4 py-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.22)] flex items-center gap-2.5 text-xs font-semibold text-slate-900 dark:text-neutral-50 ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+                className={`pointer-events-auto relative max-w-sm w-auto rounded-2xl px-4 py-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.14)] flex items-center gap-2.5 text-xs font-semibold text-slate-900 dark:text-neutral-50 ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
               >
                 <CheckCircle2 className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
                 <span className="leading-relaxed">{toastMessage}</span>
@@ -5805,7 +5889,7 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.92, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
-              className={`pointer-events-auto relative max-w-sm w-auto rounded-2xl px-4 py-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.22)] flex items-center gap-2.5 text-xs font-semibold text-slate-900 dark:text-neutral-50 ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+              className={`pointer-events-auto relative max-w-sm w-auto rounded-2xl px-4 py-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.14)] flex items-center gap-2.5 text-xs font-semibold text-slate-900 dark:text-neutral-50 ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
               <CheckCircle2 className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
               <span className="leading-relaxed">{toastMessage}</span>
@@ -6049,7 +6133,7 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
-              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
               <div className={`${CHARCOAL_MODAL_HEADER} px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between`}>
                 <div className="flex items-center gap-2 min-w-0">
@@ -6296,7 +6380,7 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
-              className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+              className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-rose-500/15 dark:bg-rose-500/18 border border-rose-300/60 dark:border-rose-400/35 flex items-center justify-center shrink-0">

@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import {
+  BRIGHT_MODAL_CARD,
   CHARCOAL_MODAL_HEADER,
   GLASS_MODAL_BACKDROP,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  LIQUID_GLASS_CARD,
   MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
@@ -382,7 +382,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[88vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[88vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
@@ -415,8 +415,8 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
               <Lock className="w-7 h-7 text-amber-700 dark:text-amber-400 mx-auto" />
               <h4 className="font-bold text-amber-950 dark:text-amber-200 text-xs">
                 {lang === 'zh'
-                  ? '🛡️ 案件審查中，暫時無法檢視對方資料'
-                  : '🛡️ Under Review — Peer Profile Locked'}
+                  ? '案件審查中，暫時無法檢視對方資料'
+                  : 'Under Review — Peer Profile Locked'}
               </h4>
               <p className="text-[11px] text-amber-900 dark:text-amber-300 leading-relaxed">
                 {lang === 'zh'
@@ -623,7 +623,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                   ) : (
                     <XCircle className="w-3.5 h-3.5" />
                   )}
-                  <span>{lang === 'zh' ? '❌ 婉拒申請' : '❌ Decline'}</span>
+                  <span>{lang === 'zh' ? '婉拒申請' : 'Decline'}</span>
                 </button>
 
                 <button
@@ -637,7 +637,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                   ) : (
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   )}
-                  <span>{lang === 'zh' ? '✅ 確認由他接單' : '✅ Confirm Applicant'}</span>
+                  <span>{lang === 'zh' ? '確認由他接單' : 'Confirm Applicant'}</span>
                 </button>
               </div>
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  BRIGHT_MODAL_CARD,
   CHARCOAL_MODAL_HEADER,
   FOLDER_TAB_RAIL,
   FOLDER_TAB_ACTIVE,
@@ -9,7 +10,6 @@ import {
   HIGH_CONTRAST_BUTTON,
   ICE_BLUE_GLASS_BADGE,
   IRIDESCENT_MODAL_FRAME,
-  LIQUID_GLASS_CARD,
   MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
@@ -34,10 +34,10 @@ interface NotificationsModalProps {
 
 type MinimalTab = 'all' | 'tasks' | 'system';
 
-function formatCompactTime(ms: number | undefined): string {
+function formatCompactTime(ms: number | undefined, lang: Language): string {
   if (!ms) return '';
   const diffSec = Math.floor(Math.max(0, Date.now() - ms) / 1000);
-  if (diffSec < 60) return '剛剛';
+  if (diffSec < 60) return lang === 'zh' ? '剛剛' : 'Now';
   const diffMin = Math.floor(diffSec / 60);
   if (diffMin < 60) return `${diffMin}m`;
   const diffHr = Math.floor(diffMin / 60);
@@ -46,6 +46,36 @@ function formatCompactTime(ms: number | undefined): string {
   if (diffDay < 7) return `${diffDay}d`;
   const d = new Date(ms);
   return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function getConciseNotifCategory(notif: NotificationItem, lang: Language): string {
+  const combined = `${notif.title} ${notif.message}`;
+  if (notif.type === 'violation_confirmed' || notif.type === 'malicious_report_warning' || combined.includes('違規') || combined.includes('審查')) {
+    return lang === 'zh' ? '安全審查' : 'Safety Review';
+  }
+  if (combined.includes('結案') || combined.includes('已完成')) {
+    return lang === 'zh' ? '結案通知' : 'Completed';
+  }
+  if (combined.includes('評價')) {
+    return lang === 'zh' ? '評價通知' : 'Review';
+  }
+  if (combined.includes('信任') || combined.includes('扣分') || notif.subCategory === 'credit_score') {
+    return lang === 'zh' ? '信用變動' : 'Trust Update';
+  }
+  if (combined.includes('客服') || combined.includes('回覆') || combined.includes('管理員')) {
+    return lang === 'zh' ? '客服回覆' : 'Support Reply';
+  }
+  if (combined.includes('申請') || notif.subCategory === 'applications') {
+    return lang === 'zh' ? '申請進度' : 'Application';
+  }
+  if (notif.orderId || combined.includes('接單') || combined.includes('任務')) {
+    return lang === 'zh' ? '接單通知' : 'Order Update';
+  }
+  return lang === 'zh' ? '系統通知' : 'System';
+}
+
+function stripLeadingSymbol(text: string): string {
+  return text.replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s]+/u, '').trim();
 }
 
 export const NotificationsModal: React.FC<NotificationsModalProps> = ({
@@ -64,7 +94,6 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  // Filter notifications based on Folder Tab
   const filteredNotifs = notifications.filter((n) => {
     if (activeTab === 'all') return true;
     const isTaskDynamic =
@@ -92,7 +121,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-3.5 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
@@ -114,7 +143,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                 onClick={() => void onMarkAllAsRead()}
                 title={lang === 'zh' ? '全部標為已讀' : 'Mark all as read'}
                 aria-label={lang === 'zh' ? '全部標為已讀' : 'Mark all as read'}
-                className="w-8 h-8 rounded-full bg-white/55 dark:bg-white/[0.08] hover:bg-sky-400/20 text-sky-600 dark:text-sky-300 border border-white/60 dark:border-white/12 flex items-center justify-center cursor-pointer transition-colors"
+                className="w-8 h-8 rounded-full bg-white/65 dark:bg-white/[0.08] hover:bg-sky-400/20 text-sky-600 dark:text-sky-300 border border-white/75 dark:border-white/12 flex items-center justify-center cursor-pointer transition-colors"
               >
                 <CheckCheck className="w-4 h-4" />
               </button>
@@ -130,8 +159,8 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           </div>
         </div>
 
-        {/* Skeuomorphic Folder Drawer Tabs */}
-        <div className="px-3 pt-2 bg-white/25 dark:bg-white/[0.03] backdrop-blur-xl shrink-0">
+        {/* Folder Tabs */}
+        <div className="px-3 pt-2 bg-white/35 dark:bg-white/[0.03] backdrop-blur-xl shrink-0">
           <div className={FOLDER_TAB_RAIL}>
             {tabOptions.map((tab) => {
               const active = activeTab === tab.id;
@@ -154,8 +183,8 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           </div>
         </div>
 
-        {/* Minimalist 1-Line Clean Notification Rows (ZERO left-side icons) */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-white/15 dark:bg-[#121316]/35">
+        {/* Ultra-Clean 2-Line Pure Text-Only Notification Rows (ZERO left-side icons) */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-white/25 dark:bg-[#121316]/35">
           {filteredNotifs.length === 0 ? (
             <div className="py-14 text-center space-y-2 text-slate-400 dark:text-neutral-500">
               <Bell className="w-7 h-7 mx-auto text-slate-300 dark:text-neutral-600 opacity-60" />
@@ -166,17 +195,20 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           ) : (
             filteredNotifs.map((notif) => {
               const isExpanded = expandedId === notif.id;
+              const categoryLabel = getConciseNotifCategory(notif, lang);
+              const summaryLine =
+                stripLeadingSymbol(notif.title) ||
+                stripLeadingSymbol(notif.message.split('\n')[0] || '');
 
               return (
                 <div
                   key={notif.id}
                   className={`rounded-2xl border transition-all overflow-hidden backdrop-blur-xl ${
                     !notif.read
-                      ? 'bg-white/65 dark:bg-white/[0.11] border-sky-300/65 dark:border-sky-300/35 shadow-[0_4px_16px_rgba(56,189,248,0.1)]'
-                      : 'bg-white/40 dark:bg-white/[0.05] border-white/60 dark:border-white/10'
+                      ? 'bg-white/78 dark:bg-white/[0.11] border-sky-300/70 dark:border-sky-300/35 shadow-[0_4px_16px_rgba(56,189,248,0.1)]'
+                      : 'bg-white/52 dark:bg-white/[0.05] border-white/75 dark:border-white/10'
                   }`}
                 >
-                  {/* Clean 1-Line Row: Title Only on Left | Time + 6px Glowing Unread Dot on Right */}
                   <button
                     type="button"
                     onClick={() => {
@@ -185,23 +217,33 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                         void onMarkAsRead(notif.id);
                       }
                     }}
-                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-white/40 dark:hover:bg-white/[0.06] transition-colors"
+                    className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-white/55 dark:hover:bg-white/[0.06] transition-colors"
                   >
-                    <span
-                      className={`text-xs truncate min-w-0 flex-1 ${
-                        !notif.read
-                          ? 'font-bold text-slate-900 dark:text-neutral-50'
-                          : 'font-medium text-slate-600 dark:text-neutral-300'
-                      }`}
-                    >
-                      {notif.title}
-                    </span>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div
+                        className={`text-[11px] leading-tight truncate ${
+                          !notif.read
+                            ? 'font-bold text-sky-700 dark:text-sky-300'
+                            : 'font-semibold text-slate-500 dark:text-neutral-400'
+                        }`}
+                      >
+                        {categoryLabel}
+                      </div>
+                      <div
+                        className={`text-xs leading-snug truncate ${
+                          !notif.read
+                            ? 'font-bold text-slate-900 dark:text-neutral-50'
+                            : 'font-medium text-slate-600 dark:text-neutral-300'
+                        }`}
+                      >
+                        {summaryLine}
+                      </div>
+                    </div>
 
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-[10px] font-mono text-slate-400 dark:text-neutral-400 tabular-nums">
-                        {formatCompactTime(notif.createdAtMs)}
+                        {formatCompactTime(notif.createdAtMs, lang)}
                       </span>
-                      {/* 6px Glowing Ice-Blue Unread Dot */}
                       {!notif.read && (
                         <span
                           className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.85)] shrink-0"
@@ -216,7 +258,6 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                     </div>
                   </button>
 
-                  {/* Smooth Expandable Content */}
                   <AnimatePresence>
                     {isExpanded && (
                       <motion.div
@@ -224,7 +265,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                         animate={{ opacity: 1, height: 'auto' }}
                         exit={{ opacity: 0, height: 0 }}
                         transition={{ duration: 0.2 }}
-                        className="px-4 pb-3.5 pt-1.5 border-t border-white/50 dark:border-white/10 space-y-2.5"
+                        className="px-4 pb-3.5 pt-2 border-t border-white/60 dark:border-white/10 space-y-2.5"
                       >
                         <p className="text-[11px] text-slate-600 dark:text-neutral-300 leading-relaxed whitespace-pre-line">
                           {notif.message}
@@ -255,7 +296,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-3 bg-white/35 dark:bg-white/[0.04] backdrop-blur-xl border-t border-white/55 dark:border-white/10 shrink-0">
+        <div className="p-3 bg-white/45 dark:bg-white/[0.04] backdrop-blur-xl border-t border-white/65 dark:border-white/10 shrink-0">
           <button
             type="button"
             onClick={onClose}

@@ -1,12 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import { motion } from 'motion/react';
 import {
+  BRIGHT_MODAL_CARD,
   CHARCOAL_MODAL_HEADER,
   GLASS_MODAL_BACKDROP,
   GLASS_SEGMENTED_BAR,
   GLASS_SEGMENTED_PILL_ACTIVE,
   IRIDESCENT_MODAL_FRAME,
-  LIQUID_GLASS_CARD,
   MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
@@ -263,7 +263,7 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[88vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[88vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
@@ -338,15 +338,15 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
 
                 return (
                   <div key={dayKey} className="flex gap-3 sm:gap-4 items-start relative">
-                    {/* Sticky Date Rail */}
-                    <div className="w-14 sm:w-16 sticky top-2 shrink-0 flex flex-col items-center justify-center p-2 rounded-2xl bg-white/55 dark:bg-[#18191D]/80 border border-white/75 dark:border-white/12 backdrop-blur-xl shadow-2xs">
+                    {/* Borderless Sticky Date Rail */}
+                    <div className="w-14 sm:w-16 sticky top-2 shrink-0 flex flex-col items-center justify-center py-1 text-center select-none">
                       <span className="text-xl sm:text-2xl font-extrabold font-mono text-slate-900 dark:text-neutral-50 tabular-nums leading-none">
                         {dayNum}
                       </span>
-                      <span className="text-[10px] font-bold text-slate-400 dark:text-neutral-400 mt-1 uppercase">
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 mt-1 uppercase">
                         {weekdayStr}
                       </span>
-                      <span className="text-[9px] font-mono text-slate-400/80 dark:text-neutral-500 tabular-nums">
+                      <span className="text-[9px] font-mono text-slate-400 dark:text-neutral-500 tabular-nums">
                         {monthNum}月
                       </span>
                       {isToday && (

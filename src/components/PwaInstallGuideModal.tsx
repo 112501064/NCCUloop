@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  BRIGHT_MODAL_CARD,
   GLASS_SEGMENTED_BAR,
   GLASS_SEGMENTED_PILL_ACTIVE,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  LIQUID_GLASS_CARD,
   MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
@@ -49,7 +49,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative w-full max-w-md rounded-3xl p-6 sm:p-7 space-y-5 overflow-hidden ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative w-full max-w-md rounded-3xl p-6 sm:p-7 space-y-5 overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         <div className="flex items-center justify-between">
           <NccuLoopLogo size="sm" />

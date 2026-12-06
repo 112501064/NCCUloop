@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  BRIGHT_MODAL_CARD,
   CHARCOAL_MODAL_HEADER,
   GLASS_MODAL_BACKDROP,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  LIQUID_GLASS_CARD,
   SPRING_PHYSICS,
 } from '../utils/glass';
 import { UserProfile } from '../types';
@@ -60,7 +60,7 @@ export const TranscriptVerifyModal: React.FC<TranscriptVerifyModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className={`px-6 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between ${CHARCOAL_MODAL_HEADER}`}>

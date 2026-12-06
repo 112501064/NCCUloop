@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import {
+  BRIGHT_MODAL_CARD,
   CHARCOAL_MODAL_HEADER,
   GLASS_MODAL_BACKDROP,
   GLASS_SEGMENTED_BAR,
   GLASS_SEGMENTED_PILL_ACTIVE,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  LIQUID_GLASS_CARD,
   MISTY_ICE_BLUE_GLOW,
   SHIMMER_CAPSULE_BUTTON,
   SPRING_PHYSICS,
@@ -693,7 +693,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-3xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className={`px-6 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
@@ -739,8 +739,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   <Link2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                   <span>
                     {lang === 'zh'
-                      ? '🔗 貼上 FB 交流版 / Dcard 連結或內文'
-                      : '🔗 Auto-Fill from FB / Dcard Link or Text'}
+                      ? '貼上 FB 交流版 / Dcard 連結或內文'
+                      : 'Auto-Fill from FB / Dcard Link or Text'}
                   </span>
                 </span>
                 <span className="text-[11px] text-sky-600 dark:text-sky-400">
@@ -938,7 +938,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 className="px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-500/20 border border-sky-200 dark:border-sky-400/40 text-sky-700 dark:text-sky-300 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <Compass className="w-3.5 h-3.5 text-sky-500" />
-                <span>{lang === 'zh' ? '📍 地圖拖動圖釘' : '📍 Draggable Pin'}</span>
+                <span>{lang === 'zh' ? '地圖拖動圖釘' : 'Draggable Pin'}</span>
               </button>
             </div>
 
@@ -1085,12 +1085,12 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             >
               {isModerating ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-white" />
-                  <span>{lang === 'zh' ? '🔍 AI 安全審核中...' : '🔍 AI Safety Check...'}</span>
+                  <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-sky-50" />
+                  <span>{lang === 'zh' ? 'AI 安全審核中...' : 'AI Safety Check...'}</span>
                 </>
               ) : isSubmitting ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-white" />
+                  <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-sky-50" />
                   <span>{lang === 'zh' ? '發布中...' : 'Publishing...'}</span>
                 </>
               ) : (
@@ -1113,7 +1113,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
         {/* AI Safety Moderation Breathing Luminous Orb Overlay */}
         {isModerating && (
-          <div className="fixed inset-0 z-[70] flex flex-col items-center justify-center p-6 bg-[#0B0C0E]/75 backdrop-blur-md">
+          <div className="fixed inset-0 z-[70] flex flex-col items-center justify-center p-6 bg-white/78 dark:bg-[#0B0C0E]/78 backdrop-blur-xl">
             <div className="relative flex flex-col items-center text-center space-y-4 max-w-xs animate-in fade-in duration-200">
               <div className="relative w-28 h-28 flex items-center justify-center">
                 {/* Breathing glowing orb */}
@@ -1123,10 +1123,10 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 </div>
               </div>
               <div className="space-y-1">
-                <h4 className="text-base font-bold text-white tracking-tight">
+                <h4 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
                   {lang === 'zh' ? 'LOOP AI 智慧安全審核中' : 'LOOP AI Safety Verification'}
                 </h4>
-                <p className="text-xs text-sky-200/80 leading-relaxed">
+                <p className="text-xs text-sky-700 dark:text-sky-200/80 leading-relaxed">
                   {lang === 'zh'
                     ? '正在即時驗證違禁詞彙、個資合規性與互助友善守則...'
                     : 'Verifying community guidelines, safety rules, and privacy compliance...'}
@@ -1144,13 +1144,13 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             <div className={`px-5 py-4 flex items-center justify-between ${CHARCOAL_MODAL_HEADER}`}>
               <div className="flex items-center gap-2">
                 <Compass className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
-                  {lang === 'zh' ? '📍 Google Map 拖動圖釘精準定位' : 'Draggable Pin Meeting Location'}
+                  {lang === 'zh' ? 'Google Map 拖動圖釘精準定位' : 'Draggable Pin Meeting Location'}
                 </h3>
               </div>
               <button
@@ -1177,9 +1177,9 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   className="w-full h-full border-0"
                   loading="lazy"
                 />
-                <div className="absolute inset-x-4 bottom-4 p-2.5 rounded-xl bg-[#18191D]/85 backdrop-blur-md text-white text-[11px] font-mono flex items-center justify-between">
+                <div className="absolute inset-x-4 bottom-4 p-2.5 rounded-xl bg-white/88 dark:bg-[#18191D]/88 backdrop-blur-xl border border-white/85 dark:border-white/15 text-slate-900 dark:text-white text-[11px] font-mono flex items-center justify-between shadow-sm">
                   <span>Lat: {meetingCoordinates.lat.toFixed(4)}, Lng: {meetingCoordinates.lng.toFixed(4)}</span>
-                  <span className="text-sky-400 font-bold">{lang === 'zh' ? '🎯 已鎖定圖釘座標' : 'Pin Locked'}</span>
+                  <span className="text-sky-600 dark:text-sky-400 font-bold">{lang === 'zh' ? '已鎖定圖釘座標' : 'Pin Locked'}</span>
                 </div>
               </div>
 

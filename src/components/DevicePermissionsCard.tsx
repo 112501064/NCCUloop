@@ -261,7 +261,7 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
-                {lang === 'zh' ? '📍 位置定位' : '📍 Location'}
+                {lang === 'zh' ? '位置定位' : 'Location'}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 {geoStatus === 'denied'
@@ -290,7 +290,7 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
-                {lang === 'zh' ? '🔔 即時通知' : '🔔 Notifications'}
+                {lang === 'zh' ? '即時通知' : 'Notifications'}
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -335,7 +335,7 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
-                {lang === 'zh' ? '📅 本機行事曆' : '📅 Local Calendar'}
+                {lang === 'zh' ? '本機行事曆' : 'Local Calendar'}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 {lang === 'zh' ? '自動同步面交行程' : 'Auto-sync meetups'}
@@ -387,17 +387,17 @@ export const ThreePermissionsOnboardingModal: React.FC<
         initial={{ opacity: 0, scale: 0.94, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative max-w-md w-full p-6 sm:p-7 space-y-4 bg-white/55 dark:bg-[#18191D]/75 ${FROSTED_GLOW_CAPSULE_CARD}`}
+        className={`relative max-w-md w-full p-6 sm:p-7 space-y-4 bg-white/86 dark:bg-[#16181D]/88 ${FROSTED_GLOW_CAPSULE_CARD}`}
       >
         {/* Localized Bottom Ambient Glow */}
         <div
-          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none transition-all duration-700 blur-[65px] bg-sky-400/30 dark:bg-sky-400/20"
+          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none transition-all duration-700 blur-[65px] bg-sky-400/28 dark:bg-sky-400/20"
           aria-hidden="true"
         />
 
         <div className="relative z-10 space-y-1 text-center pt-1">
           <h2 className="text-base font-bold text-slate-900 dark:text-neutral-50">
-            {lang === 'zh' ? '🔐 開啟即時校園互助體驗' : '🔐 Enable Smart Campus Permissions'}
+            {lang === 'zh' ? '開啟即時校園互助體驗' : 'Enable Smart Campus Permissions'}
           </h2>
           <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
             {lang === 'zh'

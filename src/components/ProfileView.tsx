@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion } from 'motion/react';
 import {
+  BRIGHT_MODAL_CARD,
   CHARCOAL_MODAL_HEADER,
   FOLDER_TAB_ACTIVE,
   FOLDER_TAB_INACTIVE,
@@ -376,50 +377,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const displayTutorSkills = useAutoTranslateArray(currentUser.canTutorSubjects, lang);
   const displayFollowedTags = useAutoTranslateArray(currentUser.subscribedTags, lang);
 
-  // #27: Calculate total accumulated mutual-aid income & cumulative sparkline curve points
-  const { totalEarnedIncome, incomeSparklinePath, incomeAreaPath } = useMemo(() => {
-    const paidOrders = orders
-      .filter((o) => {
-        if (o.status !== 'completed' || !o.taskPrice || o.taskPrice <= 0) return false;
-        return (
-          (o.paymentDirection === 'creator_pays' && o.accepterUid === currentUser.id) ||
-          (o.paymentDirection === 'accepter_pays' && o.creatorUid === currentUser.id)
-        );
-      })
-      .sort((a, b) => (a.updatedAtMs ?? a.createdAtMs ?? 0) - (b.updatedAtMs ?? b.createdAtMs ?? 0));
-
-    let running = 0;
-    const series: number[] = [0];
-    paidOrders.forEach((o) => {
-      running += o.taskPrice || 0;
-      series.push(running);
-    });
-
-    // Ensure graceful 7-point gentle ambient curve even before first paid order
-    const values =
-      series.length >= 2
-        ? series
-        : [0, 0.08, 0.05, 0.14, 0.11, 0.22, 0.28];
-
-    const w = 132;
-    const h = 36;
-    const maxVal = Math.max(...values, 1);
-    const coords = values.map((v, idx) => {
-      const x = (idx / Math.max(values.length - 1, 1)) * w;
-      const y = h - 4 - (v / maxVal) * (h - 10);
-      return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
-    });
-
-    const linePath = coords
-      .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
-      .join(' ');
-    const areaPath = `${linePath} L ${w} ${h} L 0 ${h} Z`;
-
-    return {
-      totalEarnedIncome: running,
-      incomeSparklinePath: linePath,
-      incomeAreaPath: areaPath,
-    };
+  // #27: Calculate total accumulated mutual-aid income
+  const totalEarnedIncome = useMemo(() => {
+    return orders.reduce((sum, o) => {
+      if (o.status !== 'completed' || !o.taskPrice || o.taskPrice <= 0) return sum;
+      const isPayee =
+        (o.paymentDirection === 'creator_pays' && o.accepterUid === currentUser.id) ||
+        (o.paymentDirection === 'accepter_pays' && o.creatorUid === currentUser.id);
+      return isPayee ? sum + o.taskPrice : sum;
+    }, 0);
   }, [orders, currentUser.id]);
 
   const handleToggleCalendarSync = (enabled: boolean) => {
@@ -663,7 +629,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               { id: 'posted' as const, label: lang === 'zh' ? '我發佈的' : 'Posted' },
               { id: 'accepted' as const, label: lang === 'zh' ? '我接單的' : 'Claimed' },
               { id: 'completed' as const, label: lang === 'zh' ? '已完成' : 'Completed' },
-              { id: 'bookmarked' as const, label: lang === 'zh' ? '🔖 已收藏' : '🔖 Saved' },
+              { id: 'bookmarked' as const, label: lang === 'zh' ? '已收藏' : 'Saved' },
             ] as const
           ).map((tab) => {
             const isActive = myTasksTopTab === tab.id;
@@ -787,7 +753,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     {canAdjustQuota && (
                       <div className="px-3.5 py-2 rounded-xl bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 flex items-center justify-between gap-2">
                         <span className="text-[11px] font-semibold text-slate-600 dark:text-neutral-300 flex items-center gap-1.5 truncate">
-                          <span>{lang === 'zh' ? '✏️ 調整剩餘數量' : '✏️ Adjust Quota'}</span>
+                          <span>{lang === 'zh' ? '調整剩餘數量' : 'Adjust Quota'}</span>
                           <span className="font-mono text-[10px] text-slate-400 dark:text-neutral-500 tabular-nums">
                             ({currentRem}/{currentTotal})
                           </span>
@@ -903,7 +869,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       lang={lang}
                     />
                     {isClosedOrExpired && (
-                      <div className="absolute top-3.5 left-3.5 z-10 px-2 py-0.5 rounded-full bg-[#18191D]/85 backdrop-blur-md text-[10px] font-bold text-neutral-300 border border-white/20 shadow-xs pointer-events-none">
+                      <div className="absolute top-3.5 left-3.5 z-10 px-2 py-0.5 rounded-full bg-white/85 dark:bg-[#18191D]/85 backdrop-blur-md text-[10px] font-bold text-slate-700 dark:text-neutral-300 border border-white/85 dark:border-white/20 shadow-xs pointer-events-none">
                         {lang === 'zh' ? '已結案 / 已過期' : 'Closed / Expired'}
                       </div>
                     )}
@@ -1593,7 +1559,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
               onSubmit={handleSubmitSexChange}
-              className={`relative rounded-3xl max-w-sm w-full px-5 pb-5 pt-[max(env(safe-area-inset-top),20px)] sm:pt-5 space-y-4 overflow-hidden ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+              className={`relative rounded-3xl max-w-sm w-full px-5 pb-5 pt-[max(env(safe-area-inset-top),20px)] sm:pt-5 space-y-4 overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50 flex items-center gap-1.5">
@@ -1743,7 +1709,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <Shield className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
               <div className="min-w-0">
                 <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
-                  {lang === 'zh' ? '🔐 裝置權限設定' : '🔐 Device Permissions'}
+                  {lang === 'zh' ? '裝置權限設定' : 'Device Permissions'}
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                   {lang === 'zh'
@@ -1802,13 +1768,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="min-w-0">
                   <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
                     {lang === 'zh'
-                      ? '🎓 開啟新手體驗模式（重置教學提示）'
-                      : '🎓 Replay Onboarding & Contextual Tips'}
+                      ? '開啟新手體驗模式（重置教學提示）'
+                      : 'Replay Onboarding & Contextual Tips'}
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                     {lang === 'zh'
-                      ? '重新顯示 3 頁核心導覽並重置各頁面首次教學卡'
-                      : 'Replay the 3-step feature tour & reset page tips'}
+                      ? '重新顯示 4 頁核心導覽並重置各頁面首次教學卡'
+                      : 'Replay the 4-step feature tour & reset page tips'}
                   </p>
                 </div>
               </div>
@@ -1840,7 +1806,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
               onClick={(e) => e.stopPropagation()}
-              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col p-4 space-y-4 ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col p-4 space-y-4 ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
               <div className="flex items-center justify-between pt-[max(env(safe-area-inset-top),4px)] sm:pt-0">
                 <div className="flex items-center gap-2">
@@ -2002,52 +1968,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </div>
 
-        {/* #27: Accumulated Mutual-Aid Income Card with Animated SVG Sparkline (Sparkline ONLY here!) */}
-        <div className="relative overflow-hidden px-4 py-3 rounded-2xl bg-white/30 dark:bg-white/[0.06] backdrop-blur-2xl border border-sky-300/50 dark:border-sky-300/25 shadow-[0_8px_24px_rgba(56,189,248,0.12)] flex items-center justify-between gap-3">
-          <div className="min-w-0 space-y-0.5 z-10">
-            <div className="flex items-center gap-1.5 text-sky-900 dark:text-sky-200 font-semibold text-[11px]">
-              <Wallet className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-              <span>{lang === 'zh' ? '累計互助收益' : 'Earned Income'}</span>
+        {/* #27: Pure Luminous Liquid Glass Accumulated Mutual-Aid Income Card */}
+        <div className="relative overflow-hidden px-4 py-3.5 rounded-2xl bg-gradient-to-br from-white/75 via-sky-50/45 to-white/60 dark:from-white/[0.08] dark:via-sky-500/[0.06] dark:to-white/[0.04] backdrop-blur-2xl border border-white/90 dark:border-sky-300/25 shadow-[0_8px_24px_rgba(56,189,248,0.12),inset_0_1px_0_rgba(255,255,255,0.95)] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-sky-900 dark:text-sky-200 font-semibold text-xs">
+            <div className="w-8 h-8 rounded-xl bg-sky-400/18 dark:bg-sky-400/20 border border-sky-300/50 dark:border-sky-300/30 flex items-center justify-center shrink-0">
+              <Wallet className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0" />
             </div>
-            <div className="font-mono text-base font-extrabold text-sky-700 dark:text-sky-300 tabular-nums">
-              NT$ {totalEarnedIncome.toLocaleString()}
-            </div>
+            <span>{lang === 'zh' ? '累計互助收益' : 'Earned Income'}</span>
           </div>
-
-          <svg
-            viewBox="0 0 132 36"
-            className="w-[120px] sm:w-[132px] h-9 shrink-0 overflow-visible"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id="incomeSparkAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.34" />
-                <stop offset="100%" stopColor="#2DD4BF" stopOpacity="0.0" />
-              </linearGradient>
-              <linearGradient id="incomeSparkLineGrad" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#38BDF8" />
-                <stop offset="100%" stopColor="#2DD4BF" />
-              </linearGradient>
-            </defs>
-            <motion.path
-              d={incomeAreaPath}
-              fill="url(#incomeSparkAreaGrad)"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.7, delay: 0.15 }}
-            />
-            <motion.path
-              d={incomeSparklinePath}
-              fill="none"
-              stroke="url(#incomeSparkLineGrad)"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 1.0, ease: 'easeOut' }}
-            />
-          </svg>
+          <div className="font-mono text-2xl font-extrabold text-sky-700 dark:text-sky-300 tabular-nums tracking-tight">
+            NT$ {totalEarnedIncome.toLocaleString()}
+          </div>
         </div>
       </div>
 
@@ -2074,7 +2005,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
-                {lang === 'zh' ? '📋 我的任務管理' : '📋 My Tasks'}
+                {lang === 'zh' ? '我的任務管理' : 'My Tasks'}
               </div>
               <div className="text-[11px] text-slate-400 dark:text-neutral-400 truncate mt-0.5">
                 {lang === 'zh'
@@ -2099,7 +2030,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
-                  {lang === 'zh' ? '📅 我的任務行事曆' : '📅 My Task Calendar'}
+                  {lang === 'zh' ? '我的任務行事曆' : 'My Task Calendar'}
                 </div>
                 <div className="text-[11px] text-slate-400 dark:text-neutral-400 truncate mt-0.5">
                   {lang === 'zh'
@@ -2123,7 +2054,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
-                {lang === 'zh' ? '✏️ 編輯個人資料' : '✏️ Edit Profile'}
+                {lang === 'zh' ? '編輯個人資料' : 'Edit Profile'}
               </div>
               <div className="text-[11px] text-slate-400 dark:text-neutral-400 truncate mt-0.5">
                 {lang === 'zh'
@@ -2147,7 +2078,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
-                  {lang === 'zh' ? '💬 意見回饋與聯繫管理員' : '💬 Feedback & Support'}
+                  {lang === 'zh' ? '意見回饋與聯繫管理員' : 'Feedback & Support'}
                 </div>
                 <div className="text-[11px] text-slate-400 dark:text-neutral-400 truncate mt-0.5">
                   {lang === 'zh'
@@ -2171,7 +2102,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
-                {lang === 'zh' ? '⚙️ 系統與顯示設定' : '⚙️ System & Settings'}
+                {lang === 'zh' ? '系統與顯示設定' : 'System & Settings'}
               </div>
               <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate mt-0.5">
                 {lang === 'zh'
@@ -2194,7 +2125,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between ${CHARCOAL_MODAL_HEADER}`}>
@@ -2318,7 +2249,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between ${CHARCOAL_MODAL_HEADER}`}>

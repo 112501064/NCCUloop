@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  FROSTED_GLOW_CAPSULE_CARD,
+  BRIGHT_MODAL_CARD,
   GLASS_MODAL_BACKDROP,
   HIGH_CONTRAST_BUTTON,
-  MISTY_ICE_BLUE_GLOW,
+  IRIDESCENT_MODAL_FRAME,
   SPRING_PHYSICS,
   TACTILE_SPRING,
 } from '../utils/glass';
@@ -26,18 +26,18 @@ interface PresetBubbleTag {
 }
 
 const PRESET_BUBBLE_TAGS: PresetBubbleTag[] = [
-  { id: '#教材二手', zh: '#教材二手', en: '#Textbooks', sizeClass: 'px-4 py-2.5 text-xs', offsetClass: 'translate-y-0' },
-  { id: '#共乘下山', zh: '#共乘下山', en: '#Carpool', sizeClass: 'px-5 py-3 text-sm', offsetClass: '-translate-y-1' },
-  { id: '#麥側取餐', zh: '#麥側取餐', en: '#FoodPickup', sizeClass: 'px-4 py-2.5 text-xs', offsetClass: 'translate-y-1' },
-  { id: '#英文家教', zh: '#英文家教', en: '#Tutoring', sizeClass: 'px-4.5 py-2.5 text-xs', offsetClass: '-translate-y-0.5' },
-  { id: '#揪團運動', zh: '#揪團運動', en: '#Sports', sizeClass: 'px-4 py-2.5 text-xs', offsetClass: 'translate-y-1' },
-  { id: '#失物協尋', zh: '#失物協尋', en: '#LostFound', sizeClass: 'px-5 py-3 text-sm', offsetClass: 'translate-y-0' },
-  { id: '#宿舍代收', zh: '#宿舍代收', en: '#DormParcel', sizeClass: 'px-4 py-2.5 text-xs', offsetClass: '-translate-y-1' },
-  { id: '#筆記共筆', zh: '#筆記共筆', en: '#StudyNotes', sizeClass: 'px-4 py-2.5 text-xs', offsetClass: 'translate-y-0.5' },
-  { id: '#宵夜剩食', zh: '#宵夜剩食', en: '#Leftovers', sizeClass: 'px-4.5 py-2.5 text-xs', offsetClass: 'translate-y-0' },
-  { id: '#問卷互助', zh: '#問卷互助', en: '#Surveys', sizeClass: 'px-4 py-2.5 text-xs', offsetClass: '-translate-y-0.5' },
-  { id: '#借用工具', zh: '#借用工具', en: '#ToolShare', sizeClass: 'px-4 py-2.5 text-xs', offsetClass: 'translate-y-1' },
-  { id: '#考前伴讀', zh: '#考前伴讀', en: '#ExamStudy', sizeClass: 'px-4.5 py-2.5 text-xs', offsetClass: 'translate-y-0' },
+  { id: '#教材二手', zh: '教材二手', en: 'Textbooks', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: 'translate-y-0' },
+  { id: '#共乘下山', zh: '共乘下山', en: 'Carpool', sizeClass: 'w-24 h-24 text-xs', offsetClass: '-translate-y-1.5' },
+  { id: '#麥側取餐', zh: '麥側取餐', en: 'FoodPickup', sizeClass: 'w-[86px] h-[86px] text-[11px]', offsetClass: 'translate-y-1.5' },
+  { id: '#英文家教', zh: '英文家教', en: 'Tutoring', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: '-translate-y-1' },
+  { id: '#揪團運動', zh: '揪團運動', en: 'Sports', sizeClass: 'w-[88px] h-[88px] text-[11px]', offsetClass: 'translate-y-1' },
+  { id: '#失物協尋', zh: '失物協尋', en: 'LostFound', sizeClass: 'w-24 h-24 text-xs', offsetClass: '-translate-y-0.5' },
+  { id: '#宿舍代收', zh: '宿舍代收', en: 'DormParcel', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: '-translate-y-1.5' },
+  { id: '#筆記共筆', zh: '筆記共筆', en: 'StudyNotes', sizeClass: 'w-[86px] h-[86px] text-[11px]', offsetClass: 'translate-y-1' },
+  { id: '#宵夜剩食', zh: '宵夜剩食', en: 'Leftovers', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: 'translate-y-0' },
+  { id: '#問卷互助', zh: '問卷互助', en: 'Surveys', sizeClass: 'w-[88px] h-[88px] text-[11px]', offsetClass: '-translate-y-1' },
+  { id: '#借用工具', zh: '借用工具', en: 'ToolShare', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: 'translate-y-1' },
+  { id: '#考前伴讀', zh: '考前伴讀', en: 'ExamStudy', sizeClass: 'w-24 h-24 text-xs', offsetClass: 'translate-y-0' },
 ];
 
 export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps> = ({
@@ -61,16 +61,16 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
         initial={{ opacity: 0, scale: 0.94, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative max-w-md w-full p-6 sm:p-7 space-y-5 bg-white/75 dark:bg-[#18191D]/85 ${FROSTED_GLOW_CAPSULE_CARD}`}
+        className={`relative max-w-md w-full rounded-[42px] p-6 sm:p-7 space-y-5 overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Localized Bottom Ambient Glow */}
         <div
-          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none blur-[65px] bg-sky-400/30 dark:bg-sky-400/20"
+          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none blur-[65px] bg-sky-400/28 dark:bg-sky-400/20"
           aria-hidden="true"
         />
 
         <div className="relative z-10 space-y-1.5 text-center pt-1">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/55 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 text-[11px] font-bold text-sky-700 dark:text-sky-300 mb-1">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/75 dark:bg-white/[0.08] border border-white/85 dark:border-white/15 text-[11px] font-bold text-sky-700 dark:text-sky-300 mb-1 shadow-2xs">
             <Sparkles className="w-3.5 h-3.5" />
             <span>{lang === 'zh' ? '個性化校園泡泡圈' : 'Campus Bubble Interests'}</span>
           </div>
@@ -79,15 +79,15 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
           </h2>
           <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
             {lang === 'zh'
-              ? '點選玻璃氣泡即可追蹤感興趣的任務動態（也可隨時在個人資料修改）'
-              : 'Tap liquid glass bubbles to follow topics (editable anytime in Profile)'}
+              ? '點選圓形玻璃氣泡即可追蹤感興趣的任務動態（可隨時修改）'
+              : 'Tap circular glass bubbles to follow topics (editable anytime in Profile)'}
           </p>
         </div>
 
-        {/* Organic Staggered Liquid Glass Bubble Picker */}
+        {/* Organic Staggered True-Circle Glass Bubble Cluster */}
         <motion.div
           layout
-          className="relative z-10 flex flex-wrap items-center justify-center gap-2.5 py-2"
+          className="relative z-10 flex flex-wrap items-center justify-center gap-3 py-2.5"
         >
           {PRESET_BUBBLE_TAGS.map((tag) => {
             const isSelected = selected.includes(tag.id);
@@ -96,18 +96,24 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
                 key={tag.id}
                 layout
                 type="button"
-                whileTap={{ scale: 0.94 }}
+                whileTap={{ scale: 0.93 }}
                 animate={{ scale: isSelected ? 1.07 : 1 }}
                 transition={TACTILE_SPRING}
                 onClick={() => toggleTag(tag.id)}
-                className={`rounded-full font-semibold cursor-pointer select-none inline-flex items-center gap-1.5 transition-colors ${tag.sizeClass} ${tag.offsetClass} ${
+                className={`relative aspect-square rounded-full flex flex-col items-center justify-center gap-1 p-2 text-center font-semibold cursor-pointer select-none transition-colors ${tag.sizeClass} ${tag.offsetClass} ${
                   isSelected
-                    ? `${MISTY_ICE_BLUE_GLOW} shadow-[0_0_22px_rgba(56,189,248,0.42)] ring-1 ring-sky-300/60 dark:ring-sky-300/40 font-bold`
-                    : 'bg-white/45 dark:bg-white/[0.06] hover:bg-white/70 dark:hover:bg-white/[0.12] border border-white/75 dark:border-white/14 text-slate-700 dark:text-neutral-200 backdrop-blur-xl shadow-2xs'
+                    ? 'bg-gradient-to-br from-sky-300/75 via-indigo-200/70 to-fuchsia-200/65 dark:from-sky-400/35 dark:via-indigo-400/25 dark:to-purple-400/30 border border-white/95 dark:border-sky-300/50 text-slate-900 dark:text-sky-50 shadow-[0_8px_24px_rgba(56,189,248,0.38),inset_0_1px_1px_rgba(255,255,255,0.95)] ring-1 ring-sky-300/65 dark:ring-sky-300/40 font-bold backdrop-blur-2xl'
+                    : 'bg-white/62 dark:bg-white/[0.07] hover:bg-white/85 dark:hover:bg-white/[0.13] border border-white/85 dark:border-white/14 text-slate-700 dark:text-neutral-200 backdrop-blur-xl shadow-[0_4px_14px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)]'
                 }`}
               >
-                {isSelected && <Check className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300 shrink-0" />}
-                <span>{lang === 'zh' ? tag.zh : tag.en}</span>
+                {isSelected && (
+                  <span className="w-4 h-4 rounded-full bg-white/85 dark:bg-sky-300/25 flex items-center justify-center shrink-0 shadow-2xs">
+                    <Check className="w-2.5 h-2.5 text-sky-600 dark:text-sky-200" strokeWidth={3} />
+                  </span>
+                )}
+                <span className="leading-tight px-1 break-words">
+                  {lang === 'zh' ? tag.zh : tag.en}
+                </span>
               </motion.button>
             );
           })}

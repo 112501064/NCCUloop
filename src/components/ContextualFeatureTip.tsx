@@ -2,10 +2,10 @@ import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Language, TipKey } from '../types';
 import {
+  BRIGHT_MODAL_CARD,
   GLASS_MODAL_BACKDROP,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  LIQUID_GLASS_CARD,
   SPRING_PHYSICS,
   TACTILE_SPRING,
 } from '../utils/glass';
@@ -59,8 +59,8 @@ const TIP_CONTENT: Record<TipKey, TipCopy> = {
     bullets: [
       {
         icon: '🎡',
-        zh: '滑動上方輪盤，快速切換 7 大任務分類',
-        en: 'Spin the wheel above to switch 7 task categories',
+        zh: '滑動上方輪盤，快速切換 8 大任務分類',
+        en: 'Spin the wheel above to switch 8 task categories',
       },
       {
         icon: '📦',
@@ -164,7 +164,7 @@ export const ContextualFeatureTip: React.FC<ContextualFeatureTipProps> = ({
             exit={{ opacity: 0, scale: 0.94, y: 10 }}
             transition={SPRING_PHYSICS}
             onClick={(e) => e.stopPropagation()}
-            className={`relative w-full max-w-xs sm:max-w-sm text-slate-900 dark:text-neutral-50 rounded-3xl p-5 space-y-4 overflow-visible ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative w-full max-w-xs sm:max-w-sm text-slate-900 dark:text-neutral-50 rounded-3xl p-5 space-y-4 overflow-visible ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             {copy.pointerClass && <span aria-hidden="true" className={copy.pointerClass} />}
 

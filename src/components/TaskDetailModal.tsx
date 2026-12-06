@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  BRIGHT_MODAL_CARD,
   GLASS_MODAL_BACKDROP,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  LIQUID_GLASS_CARD,
   MISTY_ICE_BLUE_GLOW,
   SHIMMER_CAPSULE_BUTTON,
   SPRING_PHYSICS,
@@ -23,6 +23,7 @@ import {
   formatDistance,
   isFemaleDormLocationName,
   isMaleDormLocationName,
+  resolveLandmarkCoordinates,
 } from '../utils/lbs';
 import {
   formatPaymentMethodLabel,
@@ -118,9 +119,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   if (!isOpen) return null;
   const t = I18N[lang];
 
+  const targetCoordinates = resolveLandmarkCoordinates(post.locationName, post.locationCoordinates);
   const distanceMeters = calculateHaversineDistanceMeters(
     currentUser.currentCoordinates,
-    post.locationCoordinates
+    targetCoordinates
   );
   const formattedDist = formatDistance(distanceMeters);
 
@@ -194,29 +196,29 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[90vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[90vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div
-          className={`px-4 sm:px-5 pb-4 sm:pb-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-5 border-b flex items-center justify-between shrink-0 text-white backdrop-blur-md ${
+          className={`px-4 sm:px-5 pb-4 sm:pb-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-5 border-b flex items-center justify-between shrink-0 backdrop-blur-xl ${
             isEmergency
-              ? 'bg-rose-950/90 border-rose-800/70'
-              : 'bg-[#18191D]/90 dark:bg-[#141518]/92 border-white/12'
+              ? 'bg-rose-50/90 dark:bg-rose-950/85 border-rose-200/80 dark:border-rose-800/70 text-rose-950 dark:text-rose-50'
+              : 'bg-white/82 dark:bg-[#141519]/92 border-white/65 dark:border-white/12 text-slate-900 dark:text-neutral-50'
           }`}
         >
           <div className="flex items-center gap-2 flex-wrap">
             <span
               className={`font-mono text-[10px] px-2 py-0.5 rounded font-bold uppercase flex items-center gap-1 ${
                 isEmergency
-                  ? 'bg-rose-500/30 text-rose-100 border border-rose-400/50'
-                  : 'bg-sky-400/20 text-sky-200 border border-sky-300/35'
+                  ? 'bg-rose-500/15 dark:bg-rose-500/30 text-rose-700 dark:text-rose-100 border border-rose-300/70 dark:border-rose-400/50'
+                  : 'bg-sky-400/18 dark:bg-sky-400/20 text-sky-700 dark:text-sky-200 border border-sky-300/50 dark:border-sky-300/35'
               }`}
             >
               {isEmergency && <Siren className="w-3 h-3" />}
               <span>{categoryBadgeLabel}</span>
             </span>
             {isSexRestricted && (
-              <span className="text-[10px] bg-white/10 text-neutral-100 border border-white/15 px-2 py-0.5 rounded font-semibold flex items-center gap-1">
+              <span className="text-[10px] bg-white/75 dark:bg-white/10 text-slate-700 dark:text-neutral-100 border border-white/85 dark:border-white/15 px-2 py-0.5 rounded font-semibold flex items-center gap-1">
                 <Lock className="w-2.5 h-2.5" />
                 <span>
                   {effSex === 'female'
@@ -230,8 +232,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               </span>
             )}
             {post.isCreatorAnonymous === true && !isSexRestricted && (
-              <span className="text-[10px] bg-white/10 text-neutral-200 border border-white/15 px-2 py-0.5 rounded font-semibold">
-                {lang === 'zh' ? '🛡️ 匿名防護中' : '🛡️ Anonymous'}
+              <span className="text-[10px] bg-white/75 dark:bg-white/10 text-slate-700 dark:text-neutral-200 border border-white/85 dark:border-white/15 px-2 py-0.5 rounded font-semibold">
+                {lang === 'zh' ? '匿名防護中' : 'Anonymous'}
               </span>
             )}
           </div>
@@ -243,9 +245,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   onClose();
                   onReportPost(post);
                 }}
-                className="px-2.5 py-1 bg-rose-900/60 hover:bg-rose-900 text-rose-200 border border-rose-500/40 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 bg-rose-50/90 hover:bg-rose-100 dark:bg-rose-900/60 dark:hover:bg-rose-900 text-rose-700 dark:text-rose-200 border border-rose-200/80 dark:border-rose-500/40 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer"
               >
-                <Flag className="w-3 h-3 text-rose-300" />
+                <Flag className="w-3 h-3 text-rose-600 dark:text-rose-300" />
                 <span>{t.reportDispute}</span>
               </button>
             )}
@@ -262,11 +264,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       ? '加入收藏'
                       : 'Bookmark task'
                 }
-                className="p-1.5 rounded-full hover:bg-white/10 active:scale-125 transition-transform duration-150 cursor-pointer text-slate-300 hover:text-white"
+                className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 active:scale-125 transition-transform duration-150 cursor-pointer text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
               >
                 <Bookmark
                   className={`w-4 h-4 transition-colors ${
-                    isBookmarked ? 'fill-sky-400 text-sky-400' : 'text-slate-300'
+                    isBookmarked ? 'fill-sky-500 text-sky-500 dark:fill-sky-400 dark:text-sky-400' : 'text-slate-500 dark:text-slate-300'
                   }`}
                 />
               </button>
@@ -274,7 +276,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <button
               onClick={onClose}
               aria-label={lang === 'zh' ? '關閉' : 'Close'}
-              className="p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+              className="p-1.5 rounded-full text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -548,7 +550,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     : SHIMMER_CAPSULE_BUTTON
                 }`}
               >
-                {isApplying && <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />}
+                {isApplying && (
+                  <Loader2
+                    className={`w-3.5 h-3.5 animate-spin ${
+                      isEmergency ? 'text-white' : 'text-slate-900 dark:text-sky-50'
+                    }`}
+                  />
+                )}
                 <span>
                   {isEmergency
                     ? lang === 'zh'

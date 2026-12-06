@@ -10,6 +10,7 @@ import {
   formatDistance,
   isFemaleDormLocationName,
   isMaleDormLocationName,
+  resolveLandmarkCoordinates,
 } from '../utils/lbs';
 import { formatRemainingMinutes, getLiveRemainingMinutes } from '../utils/formatters';
 import { getCategoryLabel } from '../utils/categories';
@@ -48,7 +49,7 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
 
   const distanceMeters = calculateHaversineDistanceMeters(
     currentUser.currentCoordinates,
-    post.locationCoordinates
+    post.locationCoordinates ?? resolveLandmarkCoordinates(post.locationName)
   );
   const formattedDist = formatDistance(distanceMeters);
   const displayLocation = useAutoTranslateLocation(

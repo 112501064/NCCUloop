@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import {
+  BRIGHT_MODAL_CARD,
   CHARCOAL_MODAL_HEADER,
   FOLDER_TAB_RAIL,
   FOLDER_TAB_ACTIVE,
@@ -223,7 +224,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
     }
 
     const orderId = selectedReport.orderId;
-    if (!useFirestoreRealtime || !auth.currentUser) {
+    if (!useFirestoreRealtime || !auth.currentUser || orderId.startsWith('order_')) {
       setLoadedMessages(localOrderMessagesMap[orderId] || []);
       return;
     }
@@ -826,7 +827,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl w-full max-w-2xl h-[88vh] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-3xl w-full max-w-2xl h-[88vh] flex flex-col overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
           <div className="flex items-center gap-2">

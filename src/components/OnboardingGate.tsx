@@ -317,7 +317,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
 
       {/* Center Card Gate */}
       <main className="relative z-10 w-full max-w-md my-auto py-4">
-        <div className={`p-6 sm:p-8 space-y-5 bg-white/45 dark:bg-[#18191D]/75 ${FROSTED_GLOW_CAPSULE_CARD}`}>
+        <div className={`p-6 sm:p-8 space-y-5 bg-white/84 dark:bg-[#16181D]/88 ${FROSTED_GLOW_CAPSULE_CARD}`}>
           {/* Localized Bottom Cyan Glow */}
           <div
             className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none transition-all duration-700 blur-[65px] bg-sky-400/35 dark:bg-sky-500/25"
@@ -380,7 +380,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                   className={`w-full py-3.5 px-5 text-xs ${SHIMMER_CAPSULE_BUTTON} disabled:opacity-60 flex items-center justify-center gap-2.5`}
                 >
                   {isSigningIn ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-sky-50" />
                   ) : (
                     <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                       <path

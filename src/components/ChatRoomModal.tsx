@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  BRIGHT_MODAL_CARD,
   CHARCOAL_MODAL_HEADER,
   GLASS_MODAL_BACKDROP,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  LIQUID_GLASS_CARD,
   MISTY_ICE_BLUE_GLOW,
   SHIMMER_CAPSULE_BUTTON,
   SPRING_PHYSICS,
@@ -239,8 +239,8 @@ const ChatMessageBubble: React.FC<{
         transition={TACTILE_SPRING}
         className={`px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed max-w-[82%] select-text space-y-1.5 ${
           isMe
-            ? 'bg-sky-400/22 dark:bg-sky-400/20 text-slate-900 dark:text-sky-50 border border-sky-300/60 dark:border-sky-300/35 backdrop-blur-xl rounded-br-sm shadow-[0_6px_18px_rgba(56,189,248,0.16)]'
-            : 'bg-gradient-to-b from-white/75 via-white/55 to-white/40 dark:from-white/[0.12] dark:via-white/[0.07] dark:to-white/[0.04] backdrop-blur-xl text-slate-800 dark:text-neutral-100 border border-t-white/90 border-l-white/85 border-b-white/35 border-r-white/35 dark:border-white/15 shadow-2xs rounded-bl-sm'
+            ? 'bg-sky-400/28 dark:bg-sky-400/22 text-slate-900 dark:text-sky-50 border border-sky-300/75 dark:border-sky-300/35 backdrop-blur-xl rounded-br-sm shadow-[0_6px_18px_rgba(56,189,248,0.18)]'
+            : 'bg-gradient-to-b from-white/88 via-white/78 to-white/68 dark:from-white/[0.12] dark:via-white/[0.08] dark:to-white/[0.05] backdrop-blur-xl text-slate-900 dark:text-neutral-100 border border-white/95 dark:border-white/15 shadow-[0_4px_14px_rgba(15,23,42,0.06)] rounded-bl-sm'
         }`}
       >
         {msg.imageUrl && (
@@ -342,9 +342,12 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       ? order.revealCreator === true
       : order.revealAccepter === true;
 
+  const isLocalDemoOrder = order.id.startsWith('order_');
+  const canSyncOrderFirestore = useFirestoreRealtime && Boolean(auth.currentUser) && !isLocalDemoOrder;
+
   // Real-time messages listener
   useEffect(() => {
-    if (!isOpen || !useFirestoreRealtime || !auth.currentUser) {
+    if (!isOpen || !canSyncOrderFirestore) {
       return;
     }
 
@@ -377,9 +380,9 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     );
 
     return () => unsubscribe();
-  }, [isOpen, order.id, useFirestoreRealtime]);
+  }, [isOpen, order.id, canSyncOrderFirestore]);
 
-  const messages = useFirestoreRealtime ? firestoreMessages : localMessages;
+  const messages = canSyncOrderFirestore ? firestoreMessages : localMessages;
 
   useEffect(() => {
     if (isOpen) {
@@ -410,7 +413,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     setAdjustPriceInput(String(order.taskPrice ?? 0));
     setAdjustExtendMinutes(0);
 
-    if (linkedTask || !useFirestoreRealtime || !auth.currentUser || !order.taskId) {
+    if (linkedTask || !canSyncOrderFirestore || !order.taskId || order.taskId.startsWith('post_')) {
       return;
     }
     let cancelled = false;
@@ -465,7 +468,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   }, [
     isOpen,
     linkedTask,
-    useFirestoreRealtime,
+    canSyncOrderFirestore,
     order.taskId,
     order.creatorUid,
     order.creatorName,
@@ -609,7 +612,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
   // Helper to update ONLY this Order document
   const updateOrderFields = async (patch: Partial<OrderItem>) => {
-    if (!useFirestoreRealtime || !auth.currentUser) {
+    if (!canSyncOrderFirestore) {
       onLocalUpdateOrder?.(order.id, patch);
       return;
     }
@@ -637,7 +640,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     const nowMs = Date.now();
     onMarkOrderRead?.(order.id, nowMs);
 
-    if (!useFirestoreRealtime || !auth.currentUser) {
+    if (!canSyncOrderFirestore) {
       onLocalSendMessage?.(order.id, trimmed, imageUrl);
       if (!skipOrderPreviewSync && order.status !== 'completed') {
         onLocalUpdateOrder?.(order.id, {
@@ -799,7 +802,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         ? '［收款確認］確認已收到款項！'
         : '[Payment] Confirmed payment received!';
 
-    if (!useFirestoreRealtime || !auth.currentUser) {
+    if (!canSyncOrderFirestore) {
       onLocalUpdateOrder?.(order.id, {
         ...(isCreator ? { creatorPaidConfirmed: true } : { accepterPaidConfirmed: true }),
         canNoFaultCancel: false,
@@ -1339,10 +1342,10 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative sm:rounded-3xl w-full max-w-lg h-full sm:h-[90vh] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative sm:rounded-3xl w-full max-w-lg h-full sm:h-[90vh] flex flex-col overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Minimalist Top Bar: Icon-only Back | Center Peer Nickname | Right ••• */}
-        <header className="min-h-14 pt-[max(env(safe-area-inset-top),8px)] sm:pt-0 sm:h-14 px-2 sm:px-3 pb-1.5 sm:pb-0 bg-white/55 dark:bg-[#18191D]/80 backdrop-blur-xl border-b border-white/65 dark:border-white/12 grid grid-cols-[1fr_auto_1fr] items-center shrink-0">
+        <header className="min-h-14 pt-[max(env(safe-area-inset-top),8px)] sm:pt-0 sm:h-14 px-2 sm:px-3 pb-1.5 sm:pb-0 bg-white/82 dark:bg-[#16181D]/90 backdrop-blur-xl border-b border-white/85 dark:border-white/12 grid grid-cols-[1fr_auto_1fr] items-center shrink-0">
           <div className="flex items-center justify-start">
             <button
               type="button"
@@ -1418,7 +1421,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         )}
 
         {/* Clean Message Thread Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-white/15 dark:bg-[#121316]/35">
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-white/35 dark:bg-[#121316]/35">
           <div className="text-center pb-1">
             <span className="text-[10px] text-slate-400 dark:text-slate-500">
               {isReportedTarget
@@ -1612,7 +1615,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.94, y: 10 }}
                 transition={SPRING_PHYSICS}
-                className={`relative w-full max-w-sm rounded-3xl overflow-hidden ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+                className={`relative w-full max-w-sm rounded-3xl overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="px-5 py-3.5 flex items-center justify-between border-b border-slate-200/60 dark:border-white/10">
@@ -1643,7 +1646,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                     className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     <ClipboardList className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                    <span>{lang === 'zh' ? '📋 查看任務內容' : '📋 View Task Details'}</span>
+                    <span>{lang === 'zh' ? '查看任務內容' : 'View Task Details'}</span>
                   </button>
 
                   {onOpenPeerProfile && !isReportedTarget && (
@@ -1656,7 +1659,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                       className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                     >
                       <IdCard className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                      <span>{lang === 'zh' ? '👤 查看對方檔案與評價' : '👤 Peer Profile & Reviews'}</span>
+                      <span>{lang === 'zh' ? '查看對方檔案與評價' : 'Peer Profile & Reviews'}</span>
                     </button>
                   )}
 
@@ -1669,7 +1672,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                     >
                       <span className="flex items-center gap-3">
                         <CalendarPlus className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                        <span>{lang === 'zh' ? '📅 加入行事曆' : '📅 Add to Calendar'}</span>
+                        <span>{lang === 'zh' ? '加入行事曆' : 'Add to Calendar'}</span>
                       </span>
                       <ChevronDown
                         className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
@@ -1738,8 +1741,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                             ? '✓ 已同意解除匿名（等待對方）'
                             : '✓ Reveal Agreed (Awaiting Peer)'
                           : lang === 'zh'
-                            ? '🔓 申請／同意解除匿名'
-                            : '🔓 Request / Agree to Reveal ID'}
+                            ? '申請／同意解除匿名'
+                            : 'Request / Agree to Reveal ID'}
                       </span>
                     </button>
                   )}
@@ -1756,7 +1759,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                       className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                     >
                       <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                      <span>{lang === 'zh' ? '⏱️ 修改價格或延長時間' : '⏱️ Edit Price or Extend Time'}</span>
+                      <span>{lang === 'zh' ? '修改價格或延長時間' : 'Edit Price or Extend Time'}</span>
                     </button>
                   )}
 
@@ -1784,7 +1787,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                       className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-colors cursor-pointer"
                     >
                       <Ban className="w-4 h-4 shrink-0" />
-                      <span>{lang === 'zh' ? '🤝 申請協商取消' : '🤝 Request Mutual Cancel'}</span>
+                      <span>{lang === 'zh' ? '申請協商取消' : 'Request Mutual Cancel'}</span>
                     </button>
                   )}
 
@@ -1798,7 +1801,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                       className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                     >
                       <ShieldAlert className="w-4 h-4 shrink-0" />
-                      <span>{lang === 'zh' ? '🚨 舉報此案件' : '🚨 Report This Order'}</span>
+                      <span>{lang === 'zh' ? '舉報此案件' : 'Report This Order'}</span>
                     </button>
                   )}
                 </div>
@@ -1838,7 +1841,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             initial={{ opacity: 0, scale: 0.94, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             <div className="space-y-1.5">
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
@@ -1889,7 +1892,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             initial={{ opacity: 0, scale: 0.94, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             <div className="space-y-1.5">
               <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
@@ -1935,7 +1938,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
             onSubmit={handleSaveAdjustDeal}
-            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
@@ -2038,7 +2041,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             initial={{ opacity: 0, scale: 0.94, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             <div className="space-y-1.5">
               <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
@@ -2085,7 +2088,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             initial={{ opacity: 0, scale: 0.94, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
               <div className="flex items-center gap-2 min-w-0">

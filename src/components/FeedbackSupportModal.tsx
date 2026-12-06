@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'motion/react';
 import {
+  BRIGHT_MODAL_CARD,
   CHARCOAL_MODAL_HEADER,
   GLASS_MODAL_BACKDROP,
   GLASS_SEGMENTED_BAR,
@@ -8,7 +9,6 @@ import {
   HIGH_CONTRAST_BUTTON,
   ICE_BLUE_GLASS_BADGE,
   IRIDESCENT_MODAL_FRAME,
-  LIQUID_GLASS_CARD,
   MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
@@ -340,7 +340,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl w-full max-w-lg h-[86vh] max-h-[680px] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-3xl w-full max-w-lg h-[86vh] max-h-[680px] flex flex-col overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className={`px-4 pt-[max(env(safe-area-inset-top),14px)] sm:pt-3.5 pb-3.5 flex items-center justify-between gap-2 shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
@@ -690,7 +690,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                   {fb.adminReply && (
                     <div className="p-2.5 rounded-xl bg-sky-400/15 dark:bg-sky-400/15 border border-sky-300/45 dark:border-sky-300/25 text-[11px] text-sky-900 dark:text-sky-200 space-y-0.5">
                       <span className="font-bold block">
-                        {lang === 'zh' ? '🛡️ 管理員回覆：' : '🛡️ Admin Reply:'}
+                        {lang === 'zh' ? '管理員回覆：' : 'Admin Reply:'}
                       </span>
                       <p className="whitespace-pre-line">{fb.adminReply}</p>
                     </div>

@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { motion } from 'motion/react';
-import { GLASS_MODAL_BACKDROP, IRIDESCENT_MODAL_FRAME, LIQUID_GLASS_CARD, SPRING_PHYSICS } from '../utils/glass';
+import { BRIGHT_MODAL_CARD, GLASS_MODAL_BACKDROP, IRIDESCENT_MODAL_FRAME, SPRING_PHYSICS } from '../utils/glass';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { auth, storage } from '../firebase';
 import { OrderItem, PostItem, UserProfile, DisputeCategory, Language } from '../types';
@@ -232,15 +232,15 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[92vh] ${LIQUID_GLASS_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[92vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
-        <div className="bg-rose-950/90 backdrop-blur-md text-white px-5 pb-4 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 flex items-center justify-between shrink-0 border-b border-rose-800/60">
+        <div className="bg-rose-50/90 dark:bg-rose-950/85 backdrop-blur-xl text-rose-950 dark:text-rose-50 px-5 pb-4 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 flex items-center justify-between shrink-0 border-b border-rose-200/80 dark:border-rose-800/60">
           <div className="flex items-center gap-2 min-w-0">
-            <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
+            <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
             <div className="min-w-0">
               <h3 className="text-sm font-bold">{t.disputeTitle}</h3>
-              <p className="text-[11px] text-rose-200 truncate">
+              <p className="text-[11px] text-rose-700 dark:text-rose-200 truncate">
                 {lang === 'zh' ? '對象：' : 'Target: '}
                 {targetUserLabel} · {contextTitle}
               </p>
@@ -248,7 +248,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded text-rose-300 hover:text-white cursor-pointer shrink-0"
+            className="p-1.5 rounded-full text-rose-700 dark:text-rose-300 hover:text-rose-950 dark:hover:text-white hover:bg-rose-200/50 dark:hover:bg-white/10 cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
