@@ -132,19 +132,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
     }
   }, [selectedCategory, mode, onActiveCategoryChange]);
 
-  // Base visible open tasks (respecting expiration, quota, & strict biological sex isolation)
-  const visibleOpenPosts = useMemo(() => {
+  // Base visible posts (respecting strict biological sex isolation, including expired & completed for tiered sorting)
+  const allVisiblePosts = useMemo(() => {
     return posts.filter((p) => {
-      const isPausedByReview = Boolean(underReviewTaskIds?.has(p.id));
-      const isDelisted =
-        isPostExpired(p, nowMs, isPausedByReview) ||
-        p.status === 'completed' ||
-        p.status === 'closed' ||
-        p.status === 'refunded' ||
-        p.status === 'cancelled' ||
-        (p.remainingQuota !== undefined && p.remainingQuota <= 0);
-      if (isDelisted) return false;
-
       const effSex: SexRestriction =
         p.sexRestriction ??
         (p.isFemaleDormOnly || isFemaleDormLocationName(p.locationName)
@@ -162,7 +152,21 @@ export const FeedView: React.FC<FeedViewProps> = ({
       }
       return true;
     });
-  }, [posts, underReviewTaskIds, nowMs, currentUser.id, currentUser.biologicalSex]);
+  }, [posts, currentUser.id, currentUser.biologicalSex]);
+
+  const visibleOpenPosts = useMemo(() => {
+    return allVisiblePosts.filter((p) => {
+      const isPausedByReview = Boolean(underReviewTaskIds?.has(p.id));
+      const isDelisted =
+        isPostExpired(p, nowMs, isPausedByReview) ||
+        p.status === 'completed' ||
+        p.status === 'closed' ||
+        p.status === 'refunded' ||
+        p.status === 'cancelled' ||
+        (p.remainingQuota !== undefined && p.remainingQuota <= 0);
+      return !isDelisted;
+    });
+  }, [allVisiblePosts, underReviewTaskIds, nowMs]);
 
   // Keep optional prop reference cleanly acknowledged for backward compatibility
   void myActiveOrderTaskIds;
@@ -345,7 +349,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
     .split(/\s+/)
     .filter(Boolean);
 
-  const filtered = visibleOpenPosts.filter((p) => {
+  const filtered = allVisiblePosts.filter((p) => {
     if (selectedCategory !== 'all') {
       if (normalizeToPrimaryCategory(p.category) !== selectedCategory) {
         return false;
@@ -382,19 +386,37 @@ export const FeedView: React.FC<FeedViewProps> = ({
     return true;
   });
 
-  const postsWithDistance = filtered.map((p) => ({
-    ...p,
-    distanceMeters: calculateHaversineDistanceMeters(
-      currentUser.currentCoordinates,
-      p.locationCoordinates
-    ),
-  }));
+  const postsWithDistance = filtered.map((p) => {
+    const isPausedByReview = Boolean(underReviewTaskIds?.has(p.id));
+    const isExpired = isPostExpired(p, nowMs, isPausedByReview);
+    const isCompleted =
+      p.status === 'completed' ||
+      p.status === 'closed' ||
+      p.status === 'refunded' ||
+      p.status === 'cancelled' ||
+      (p.remainingQuota !== undefined && p.remainingQuota <= 0);
+    const statusPriority = isCompleted ? 2 : isExpired ? 1 : 0;
+    return {
+      ...p,
+      isExpired,
+      isCompleted,
+      statusPriority,
+      distanceMeters: calculateHaversineDistanceMeters(
+        currentUser.currentCoordinates,
+        p.locationCoordinates
+      ),
+    };
+  });
 
-  if (sortBy === 'closest') {
-    postsWithDistance.sort((a, b) => a.distanceMeters - b.distanceMeters);
-  } else {
-    postsWithDistance.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-  }
+  postsWithDistance.sort((a, b) => {
+    if (a.statusPriority !== b.statusPriority) {
+      return a.statusPriority - b.statusPriority;
+    }
+    if (sortBy === 'closest') {
+      return a.distanceMeters - b.distanceMeters;
+    }
+    return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
+  });
 
   const hasActiveFilters = searchQuery.trim().length > 0 || directionFilter !== 'all';
 

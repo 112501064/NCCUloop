@@ -12,7 +12,7 @@ import {
   isMaleDormLocationName,
   resolveLandmarkCoordinates,
 } from '../utils/lbs';
-import { formatRemainingMinutes, getLiveRemainingMinutes } from '../utils/formatters';
+import { formatRemainingMinutes, getLiveRemainingMinutes, isPostExpired } from '../utils/formatters';
 import { getCategoryLabel } from '../utils/categories';
 import {
   useAutoTranslateText,
@@ -70,27 +70,27 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
         : 'none');
   const isSexRestricted = effSex === 'female' || effSex === 'male';
 
-  const liveMins = getLiveRemainingMinutes(post, nowMs);
-  const displayTime = isPausedByReview
-    ? lang === 'zh'
-      ? '⏸️ 安全審查中'
-      : '⏸️ Paused'
-    : liveMins !== undefined
-      ? formatRemainingMinutes(liveMins, lang)
-      : post.timeRemainingText || post.expiresAt;
+  const isExpired = isPostExpired(post, nowMs, isPausedByReview);
+  const isCompleted = post.status === 'completed' || post.status === 'closed' || post.status === 'cancelled';
+  const statusOpacityClass = isCompleted
+    ? 'opacity-40'
+    : isExpired
+      ? 'opacity-45'
+      : 'opacity-100';
 
+  const displayTime = formatRemainingMinutes(post.remainingMinutes ?? 120, lang);
   const remainingSpots = post.remainingQuota ?? post.totalQuota ?? 1;
 
   return (
     <div
       onClick={onClick}
-      className={`relative overflow-hidden rounded-2xl p-4 hover:border-sky-300/80 dark:hover:border-sky-400/40 transition-all cursor-pointer flex flex-col justify-between space-y-3 active:scale-[0.99] ${LIQUID_GLASS_CARD} ${
+      className={`relative overflow-hidden rounded-2xl p-4 hover:border-sky-300/80 dark:hover:border-sky-400/40 transition-all cursor-pointer flex flex-col justify-between space-y-3 active:scale-[0.99] ${statusOpacityClass} ${LIQUID_GLASS_CARD} ${
         isEmergency
           ? 'ring-1 ring-rose-300/60 dark:ring-rose-500/30'
           : ''
       }`}
     >
-      {/* Top Bar: Optional Category / Dorm badges + Bookmark Button */}
+      {/* Top Bar: Optional Category / Dorm badges + Status Badge + Bookmark Button */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 flex-wrap text-[11px] min-w-0">
           {showCategoryBadge && (
@@ -102,6 +102,16 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
               }`}
             >
               {getCategoryLabel(post.category, lang)}
+            </span>
+          )}
+          {isExpired && !isCompleted && (
+            <span className="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300/60 dark:border-amber-500/40 font-bold text-[10px]">
+              {lang === 'zh' ? '已過期' : 'Expired'}
+            </span>
+          )}
+          {isCompleted && (
+            <span className="px-2 py-0.5 rounded-lg bg-slate-500/20 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-slate-500/40 font-bold text-[10px]">
+              {lang === 'zh' ? '已完成' : 'Completed'}
             </span>
           )}
           {isSexRestricted && (

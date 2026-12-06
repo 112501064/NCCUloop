@@ -123,6 +123,9 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   const isEditing = Boolean(editingPost);
   const lockCoreFields = isEditing && hasActiveOrders;
 
+  const [currentStep, setCurrentStep] = useState<number>(1);
+  const [slideDir, setSlideDir] = useState<number>(1);
+
   const [category, setCategory] = useState<PostCategory>('leftovers');
   const [mutualDirection, setMutualDirection] = useState<MutualDirection>('offering_help');
   const [mutualDirectionTouched, setMutualDirectionTouched] = useState<boolean>(false);
@@ -174,6 +177,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    setCurrentStep(1);
     setShowLinkImport(false);
     setLinkImportInput('');
     setRequiresManualPaste(false);
@@ -714,6 +718,37 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           </button>
         </div>
 
+        {/* Step Indicator Tabs */}
+        <div className="px-5 pt-3 pb-2 flex items-center justify-between gap-1.5 border-b border-white/50 dark:border-white/10 shrink-0">
+          {[
+            { step: 1, labelZh: '1. 基本資料', labelEn: '1. Basics' },
+            { step: 2, labelZh: '2. 時間地點', labelEn: '2. Location' },
+            { step: 3, labelZh: '3. 報酬確認', labelEn: '3. Publish' },
+          ].map((s) => {
+            const active = currentStep === s.step;
+            const passed = currentStep > s.step;
+            return (
+              <button
+                key={s.step}
+                type="button"
+                onClick={() => {
+                  setSlideDir(s.step > currentStep ? 1 : -1);
+                  setCurrentStep(s.step);
+                }}
+                className={`flex-1 min-h-[36px] px-2 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                  active
+                    ? 'bg-sky-500 text-white shadow-md'
+                    : passed
+                      ? 'bg-sky-100/80 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300'
+                      : 'bg-white/50 text-slate-500 dark:bg-white/[0.06] dark:text-neutral-400'
+                }`}
+              >
+                <span className="truncate">{lang === 'zh' ? s.labelZh : s.labelEn}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Scrollable Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
           {lockCoreFields && (
@@ -727,387 +762,434 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             </div>
           )}
 
-          {/* Link Import */}
-          {!isEditing && (
-            <div className="rounded-2xl border border-white/75 dark:border-white/12 bg-white/50 dark:bg-white/[0.05] p-3 space-y-2.5">
-              <button
-                type="button"
-                onClick={() => setShowLinkImport((v) => !v)}
-                className="w-full flex items-center justify-between gap-2 text-left font-bold text-slate-800 dark:text-neutral-100 cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Link2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                  <span>
-                    {lang === 'zh'
-                      ? '貼上 FB 交流版 / Dcard 連結或內文'
-                      : 'Auto-Fill from FB / Dcard Link or Text'}
-                  </span>
-                </span>
-                <span className="text-[11px] text-sky-600 dark:text-sky-400">
-                  {showLinkImport ? '▲' : '▼'}
-                </span>
-              </button>
+          <motion.div
+            key={currentStep}
+            initial={{ opacity: 0, x: slideDir * 35 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: slideDir * -35 }}
+            transition={{ duration: 0.22, ease: 'easeInOut' }}
+            className="space-y-4"
+          >
+            {currentStep === 1 && (
+              <>
+                {/* Link Import */}
+                {!isEditing && (
+                  <div className="rounded-2xl border border-white/75 dark:border-white/12 bg-white/50 dark:bg-white/[0.05] p-3 space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowLinkImport((v) => !v)}
+                      className="w-full flex items-center justify-between gap-2 text-left font-bold text-slate-800 dark:text-neutral-100 cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Link2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                        <span>
+                          {lang === 'zh'
+                            ? '貼上 FB 交流版 / Dcard 連結或內文'
+                            : 'Auto-Fill from FB / Dcard Link or Text'}
+                        </span>
+                      </span>
+                      <span className="text-[11px] text-sky-600 dark:text-sky-400">
+                        {showLinkImport ? '▲' : '▼'}
+                      </span>
+                    </button>
 
-              {showLinkImport && (
-                <div className="space-y-2.5 pt-1">
-                  <textarea
-                    rows={2}
-                    value={linkImportInput}
-                    onChange={(e) => {
-                      setLinkImportInput(e.target.value);
-                      if (requiresManualPaste) setRequiresManualPaste(false);
-                    }}
+                    {showLinkImport && (
+                      <div className="space-y-2.5 pt-1">
+                        <textarea
+                          rows={2}
+                          value={linkImportInput}
+                          onChange={(e) => {
+                            setLinkImportInput(e.target.value);
+                            if (requiresManualPaste) setRequiresManualPaste(false);
+                          }}
+                          placeholder={
+                            lang === 'zh'
+                              ? '貼上 facebook.com / dcard.tw 網址，或直接貼上整篇貼文文字...'
+                              : 'Paste facebook.com / dcard.tw URL or full post text...'
+                          }
+                          className="w-full bg-white/70 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                        />
+
+                        {!requiresManualPaste && (
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              disabled={!linkImportInput.trim() || isParsingLink}
+                              onClick={() => runParseLinkImport()}
+                              className={`min-h-[36px] px-3.5 py-1.5 rounded-full font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 ${MISTY_ICE_BLUE_GLOW}`}
+                            >
+                              {isParsingLink && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                              <span>{lang === 'zh' ? 'AI 自動填入' : 'AI Auto-Fill'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Category */}
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-200 font-bold mb-1.5">
+                    {lang === 'zh' ? '任務分類' : 'Category'}
+                  </label>
+                  <CategoryWheelPicker
+                    value={normalizeToPrimaryCategory(category)}
+                    onChange={(cat) => handleSelectCategory(cat)}
+                    disabled={lockCoreFields || isEditing}
+                    lang={lang}
+                  />
+                </div>
+
+                {/* Tutor Threshold */}
+                {category === 'tutor' && (
+                  <div className="p-3.5 bg-sky-50/80 dark:bg-sky-500/15 border border-sky-200/70 dark:border-sky-400/30 rounded-2xl space-y-2">
+                    <label className="text-xs font-bold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
+                      <GraduationCap className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                      <span>{lang === 'zh' ? '家教／伴讀門檻條件 (選填)' : 'Tutor Threshold (Optional)'}</span>
+                    </label>
+                    <WheelPicker
+                      options={tutorThresholdWheelOptions}
+                      value={isCustomTutorThreshold ? '__custom__' : tutorThreshold}
+                      onChange={(val) => {
+                        if (val === '__custom__') {
+                          setIsCustomTutorThreshold(true);
+                          if (TUTOR_THRESHOLD_PRESETS.some((p) => p.id === tutorThreshold)) {
+                            setTutorThreshold('');
+                          }
+                        } else {
+                          setIsCustomTutorThreshold(false);
+                          setTutorThreshold(val);
+                        }
+                      }}
+                      disabled={lockCoreFields}
+                      ariaLabel={lang === 'zh' ? '選擇家教或伴讀門檻' : 'Select Tutor Threshold'}
+                    />
+                    {isCustomTutorThreshold && (
+                      <input
+                        type="text"
+                        maxLength={80}
+                        disabled={lockCoreFields}
+                        value={tutorThreshold}
+                        onChange={(e) => setTutorThreshold(e.target.value)}
+                        placeholder={
+                          lang === 'zh'
+                            ? '例如：修過微積分甲且 A+、日文 N2 檢定合格'
+                            : 'e.g. Calculus A+ or JLPT N2'
+                        }
+                        className="w-full min-h-[40px] bg-white/70 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400 disabled:opacity-60"
+                      />
+                    )}
+                  </div>
+                )}
+
+                {/* Open Spots */}
+                {category !== 'emergency' && category !== 'lost_found' && !isEditing && (
+                  <div className="p-3.5 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <Users className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                      <span className="font-bold text-amber-950 dark:text-amber-200 text-xs">
+                        {lang === 'zh' ? '開放名額' : 'Open Spots'}
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={quotaInput}
+                      onChange={(e) => {
+                        const digitsOnly = e.target.value.replace(/[^0-9]/g, '');
+                        setQuotaInput(digitsOnly.slice(0, 3));
+                      }}
+                      onBlur={() => {
+                        if (!quotaInput || parseInt(quotaInput, 10) < 1) {
+                          setQuotaInput('1');
+                        }
+                      }}
+                      className="w-20 min-h-[38px] bg-white/70 dark:bg-white/[0.07] border border-amber-300/70 dark:border-amber-700/60 rounded-xl px-3 py-1.5 text-center font-mono font-bold text-sm text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-amber-500 tabular-nums"
+                    />
+                  </div>
+                )}
+
+                {/* Title */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-slate-700 dark:text-slate-200 font-bold">
+                      {lang === 'zh' ? '任務標題' : 'Task Title'}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleAiRefine}
+                      disabled={isRefining}
+                      className="flex items-center gap-1 text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50/80 dark:bg-sky-500/20 hover:bg-sky-100 dark:hover:bg-sky-500/30 border border-sky-200/80 dark:border-sky-400/30 px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                    >
+                      {isRefining ? (
+                        <>
+                          <div className="w-3 h-3 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
+                          <span>{t.aiRefining}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Wand2 className="w-3 h-3 text-sky-500" />
+                          <span>{t.aiRefine}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    disabled={lockCoreFields}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
                     placeholder={
                       lang === 'zh'
-                        ? '貼上 facebook.com / dcard.tw 網址，或直接貼上整篇貼文文字...'
-                        : 'Paste facebook.com / dcard.tw URL or full post text...'
+                        ? getCategoryMeta(category).defaultTitlePlaceholderZh
+                        : getCategoryMeta(category).defaultTitlePlaceholderEn
                     }
-                    className="w-full bg-white/70 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                    className="w-full bg-white/60 dark:bg-white/[0.07] disabled:opacity-60 border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                  />
+                </div>
+
+                {/* Description */}
+                <div>
+                  <label className="block text-slate-700 dark:text-neutral-200 font-bold mb-1">
+                    {lang === 'zh' ? '詳細需求描述' : 'Detailed Description'}
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder={
+                      lang === 'zh'
+                        ? '請說明交付位置、物資細節或聯絡注意事項...'
+                        : 'Meeting point, item details, or notes...'
+                    }
+                    className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400 leading-relaxed font-sans"
+                  />
+                </div>
+              </>
+            )}
+
+            {currentStep === 2 && (
+              <>
+                {/* Meetup Location */}
+                <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+                      <span>{lang === 'zh' ? '面交／集合地點' : 'Campus Location'}</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowPinModal(true)}
+                      className="px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-500/20 border border-sky-200 dark:border-sky-400/40 text-sky-700 dark:text-sky-300 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <Compass className="w-3.5 h-3.5 text-sky-500" />
+                      <span>{lang === 'zh' ? '地圖拖動圖釘' : 'Draggable Pin'}</span>
+                    </button>
+                  </div>
+
+                  <WheelPicker
+                    options={locationWheelOptions}
+                    value={isCustomLoc ? '__custom__' : selectedLocName}
+                    onChange={(val) => {
+                      if (val === '__custom__') {
+                        setIsCustomLoc(true);
+                      } else {
+                        setIsCustomLoc(false);
+                        setSelectedLocName(val);
+                        const preset = visiblePresetLocations.find((l) => l.name === val);
+                        if (preset) {
+                          setMeetingCoordinates(preset.coordinates);
+                          if (preset.isFemaleDorm && !isMaleUser) {
+                            setSexRestriction('female');
+                            setIsAnonymous(false);
+                          } else if (preset.isMaleDorm && !isFemaleUser) {
+                            setSexRestriction('male');
+                            setIsAnonymous(false);
+                          }
+                        }
+                      }
+                    }}
+                    disabled={lockCoreFields}
+                    ariaLabel={lang === 'zh' ? '選擇面交地點' : 'Select Campus Location'}
                   />
 
-                  {!requiresManualPaste && (
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        disabled={!linkImportInput.trim() || isParsingLink}
-                        onClick={() => runParseLinkImport()}
-                        className={`min-h-[36px] px-3.5 py-1.5 rounded-full font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 ${MISTY_ICE_BLUE_GLOW}`}
-                      >
-                        {isParsingLink && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                        <span>{lang === 'zh' ? 'AI 自動填入' : 'AI Auto-Fill'}</span>
-                      </button>
-                    </div>
+                  {isCustomLoc && (
+                    <input
+                      type="text"
+                      value={customLocationName}
+                      onChange={(e) => setCustomLocationName(e.target.value)}
+                      placeholder={
+                        lang === 'zh'
+                          ? '請輸入政大校園或指南路地點（例：季陶樓一樓）...'
+                          : 'Enter custom campus spot...'
+                      }
+                      className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                    />
                   )}
-                </div>
-              )}
-            </div>
-          )}
+                </fieldset>
 
-          {/* Category */}
-          <div>
-            <label className="block text-slate-700 dark:text-slate-200 font-bold mb-1.5">
-              {lang === 'zh' ? '任務分類' : 'Category'}
-            </label>
-            <CategoryWheelPicker
-              value={normalizeToPrimaryCategory(category)}
-              onChange={(cat) => handleSelectCategory(cat)}
-              disabled={lockCoreFields || isEditing}
-              lang={lang}
-            />
-          </div>
+                {/* Deadline */}
+                <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
+                  <label className="text-slate-700 dark:text-neutral-200 font-bold flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+                    <span>{lang === 'zh' ? '截止時間設定' : 'Deadline'}</span>
+                  </label>
 
-          {/* Tutor Threshold */}
-          {category === 'tutor' && (
-            <div className="p-3.5 bg-sky-50/80 dark:bg-sky-500/15 border border-sky-200/70 dark:border-sky-400/30 rounded-2xl space-y-2">
-              <label className="text-xs font-bold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
-                <GraduationCap className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                <span>{lang === 'zh' ? '家教／伴讀門檻條件 (選填)' : 'Tutor Threshold (Optional)'}</span>
-              </label>
-              <WheelPicker
-                options={tutorThresholdWheelOptions}
-                value={isCustomTutorThreshold ? '__custom__' : tutorThreshold}
-                onChange={(val) => {
-                  if (val === '__custom__') {
-                    setIsCustomTutorThreshold(true);
-                    if (TUTOR_THRESHOLD_PRESETS.some((p) => p.id === tutorThreshold)) {
-                      setTutorThreshold('');
-                    }
-                  } else {
-                    setIsCustomTutorThreshold(false);
-                    setTutorThreshold(val);
-                  }
-                }}
-                disabled={lockCoreFields}
-                ariaLabel={lang === 'zh' ? '選擇家教或伴讀門檻' : 'Select Tutor Threshold'}
-              />
-              {isCustomTutorThreshold && (
-                <input
-                  type="text"
-                  maxLength={80}
-                  disabled={lockCoreFields}
-                  value={tutorThreshold}
-                  onChange={(e) => setTutorThreshold(e.target.value)}
-                  placeholder={
-                    lang === 'zh'
-                      ? '例如：修過微積分甲且 A+、日文 N2 檢定合格'
-                      : 'e.g. Calculus A+ or JLPT N2'
-                  }
-                  className="w-full min-h-[40px] bg-white/70 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400 disabled:opacity-60"
-                />
-              )}
-            </div>
-          )}
+                  <WheelPicker
+                    options={deadlineWheelOptions}
+                    value={timeOption}
+                    onChange={(opt) => {
+                      setTimeOption(opt);
+                      if (opt !== 'custom_time') {
+                        setDeadlineValue(toDatetimeLocalValue(computePresetDeadline(opt)));
+                      }
+                    }}
+                    disabled={lockCoreFields}
+                    ariaLabel={lang === 'zh' ? '選擇截止時間' : 'Select Deadline'}
+                  />
 
-          {/* Open Spots */}
-          {category !== 'emergency' && category !== 'lost_found' && !isEditing && (
-            <div className="p-3.5 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-                <span className="font-bold text-amber-950 dark:text-amber-200 text-xs">
-                  {lang === 'zh' ? '開放名額' : 'Open Spots'}
-                </span>
-              </div>
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={quotaInput}
-                onChange={(e) => {
-                  const digitsOnly = e.target.value.replace(/[^0-9]/g, '');
-                  setQuotaInput(digitsOnly.slice(0, 3));
-                }}
-                onBlur={() => {
-                  if (!quotaInput || parseInt(quotaInput, 10) < 1) {
-                    setQuotaInput('1');
-                  }
-                }}
-                className="w-20 min-h-[38px] bg-white/70 dark:bg-white/[0.07] border border-amber-300/70 dark:border-amber-700/60 rounded-xl px-3 py-1.5 text-center font-mono font-bold text-sm text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-amber-500 tabular-nums"
-              />
-            </div>
-          )}
+                  {timeOption === 'custom_time' && (
+                    <input
+                      type="datetime-local"
+                      value={deadlineValue}
+                      min={toDatetimeLocalValue(new Date())}
+                      onChange={(e) => setDeadlineValue(e.target.value)}
+                      className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 font-mono focus:outline-none focus:ring-1 focus:ring-sky-400"
+                    />
+                  )}
+                </fieldset>
+              </>
+            )}
 
-          {/* Title */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <label className="block text-slate-700 dark:text-slate-200 font-bold">
-                {lang === 'zh' ? '任務標題' : 'Task Title'}
-              </label>
+            {currentStep === 3 && (
+              <>
+                {/* Pricing */}
+                {category !== 'lost_found' && (
+                  <fieldset
+                    disabled={lockCoreFields}
+                    className="p-3.5 bg-white/50 dark:bg-white/[0.05] border border-white/75 dark:border-white/12 rounded-2xl space-y-3 disabled:opacity-60"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-1">
+                        <Wallet className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+                        <span>{lang === 'zh' ? '價格與付款方向' : 'Price & Payment'}</span>
+                      </label>
+                      <div className={`grid grid-cols-2 gap-1 p-1 rounded-xl ${GLASS_SEGMENTED_BAR}`}>
+                        <button
+                          type="button"
+                          onClick={() => setPriceType('free')}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] whitespace-nowrap cursor-pointer transition-all ${
+                            priceType === 'free'
+                              ? GLASS_SEGMENTED_PILL_ACTIVE
+                              : 'font-semibold text-slate-600 dark:text-neutral-300'
+                          }`}
+                        >
+                          {lang === 'zh' ? '0 元免費' : 'Free'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPriceType('fixed')}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] whitespace-nowrap cursor-pointer transition-all ${
+                            priceType === 'fixed'
+                              ? GLASS_SEGMENTED_PILL_ACTIVE
+                              : 'font-semibold text-slate-600 dark:text-neutral-300'
+                          }`}
+                        >
+                          {lang === 'zh' ? '自訂金額' : 'Paid'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {priceType === 'fixed' && (
+                      <div className="space-y-3 pt-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-600 dark:text-neutral-300 text-xs">
+                            {lang === 'zh' ? '金額（新台幣）' : 'Amount (NTD)'}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <span className="font-bold font-mono text-slate-900 dark:text-neutral-100">NT$</span>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={rewardAmount}
+                              onChange={(e) => {
+                                const digits = e.target.value.replace(/[^0-9]/g, '');
+                                setRewardAmount(Math.max(1, parseInt(digits, 10) || 50));
+                              }}
+                              className="w-24 bg-white/70 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 rounded-xl px-3 py-1.5 text-right font-mono font-bold text-sm text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400 tabular-nums"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </fieldset>
+                )}
+              </>
+            )}
+          </motion.div>
+
+          {/* Step Navigation / Submit Bar */}
+          <div className="pt-4 flex items-center gap-2">
+            {currentStep > 1 && (
               <button
                 type="button"
-                onClick={handleAiRefine}
-                disabled={isRefining}
-                className="flex items-center gap-1 text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50/80 dark:bg-sky-500/20 hover:bg-sky-100 dark:hover:bg-sky-500/30 border border-sky-200/80 dark:border-sky-400/30 px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                onClick={() => {
+                  setSlideDir(-1);
+                  setCurrentStep((s) => s - 1);
+                }}
+                className="px-4 py-3 rounded-xl bg-white/60 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 font-bold text-slate-700 dark:text-neutral-200 hover:bg-white/80 dark:hover:bg-white/[0.12] transition-colors cursor-pointer"
               >
-                {isRefining ? (
+                {lang === 'zh' ? '上一步' : 'Back'}
+              </button>
+            )}
+
+            {currentStep < 3 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSlideDir(1);
+                  setCurrentStep((s) => s + 1);
+                }}
+                className={`flex-1 py-3 text-sm font-bold rounded-xl cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
+              >
+                {lang === 'zh' ? '下一步' : 'Next'}
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={isSubmitting || isModerating}
+                className={`flex-1 py-3 text-sm ${SHIMMER_CAPSULE_BUTTON} disabled:opacity-50 flex items-center justify-center gap-2`}
+              >
+                {isModerating ? (
                   <>
-                    <div className="w-3 h-3 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
-                    <span>{t.aiRefining}</span>
+                    <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-sky-50" />
+                    <span>{lang === 'zh' ? 'AI 安全審核中...' : 'AI Safety Check...'}</span>
+                  </>
+                ) : isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-sky-50" />
+                    <span>{lang === 'zh' ? '發布中...' : 'Publishing...'}</span>
                   </>
                 ) : (
                   <>
-                    <Wand2 className="w-3 h-3 text-sky-500" />
-                    <span>{t.aiRefine}</span>
+                    <Check className="w-4 h-4" />
+                    <span>
+                      {isEditing
+                        ? lang === 'zh'
+                          ? '儲存任務變更'
+                          : 'Save Changes'
+                        : lang === 'zh'
+                          ? '確認發布任務'
+                          : 'Publish Task'}
+                    </span>
                   </>
                 )}
               </button>
-            </div>
-            <input
-              type="text"
-              required
-              disabled={lockCoreFields}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={
-                lang === 'zh'
-                  ? getCategoryMeta(category).defaultTitlePlaceholderZh
-                  : getCategoryMeta(category).defaultTitlePlaceholderEn
-              }
-              className="w-full bg-white/60 dark:bg-white/[0.07] disabled:opacity-60 border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
-            />
-          </div>
-
-          {/* Description */}
-          <div>
-            <label className="block text-slate-700 dark:text-neutral-200 font-bold mb-1">
-              {lang === 'zh' ? '詳細需求描述' : 'Detailed Description'}
-            </label>
-            <textarea
-              rows={3}
-              required
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder={
-                lang === 'zh'
-                  ? '請說明交付位置、物資細節或聯絡注意事項...'
-                  : 'Meeting point, item details, or notes...'
-              }
-              className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400 leading-relaxed font-sans"
-            />
-          </div>
-
-          {/* Meetup Location + Google Map Draggable Pin Button (#5) */}
-          <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
-                <span>{lang === 'zh' ? '面交／集合地點' : 'Campus Location'}</span>
-              </label>
-              <button
-                type="button"
-                onClick={() => setShowPinModal(true)}
-                className="px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-500/20 border border-sky-200 dark:border-sky-400/40 text-sky-700 dark:text-sky-300 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <Compass className="w-3.5 h-3.5 text-sky-500" />
-                <span>{lang === 'zh' ? '地圖拖動圖釘' : 'Draggable Pin'}</span>
-              </button>
-            </div>
-
-            <WheelPicker
-              options={locationWheelOptions}
-              value={isCustomLoc ? '__custom__' : selectedLocName}
-              onChange={(val) => {
-                if (val === '__custom__') {
-                  setIsCustomLoc(true);
-                } else {
-                  setIsCustomLoc(false);
-                  setSelectedLocName(val);
-                  const preset = visiblePresetLocations.find((l) => l.name === val);
-                  if (preset) {
-                    setMeetingCoordinates(preset.coordinates);
-                    if (preset.isFemaleDorm && !isMaleUser) {
-                      setSexRestriction('female');
-                      setIsAnonymous(false);
-                    } else if (preset.isMaleDorm && !isFemaleUser) {
-                      setSexRestriction('male');
-                      setIsAnonymous(false);
-                    }
-                  }
-                }
-              }}
-              disabled={lockCoreFields}
-              ariaLabel={lang === 'zh' ? '選擇面交地點' : 'Select Campus Location'}
-            />
-
-            {isCustomLoc && (
-              <input
-                type="text"
-                value={customLocationName}
-                onChange={(e) => setCustomLocationName(e.target.value)}
-                placeholder={
-                  lang === 'zh'
-                    ? '請輸入政大校園或指南路地點（例：季陶樓一樓）...'
-                    : 'Enter custom campus spot...'
-                }
-                className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
-              />
             )}
-          </fieldset>
-
-          {/* Deadline */}
-          <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
-            <label className="text-slate-700 dark:text-neutral-200 font-bold flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
-              <span>{lang === 'zh' ? '截止時間設定' : 'Deadline'}</span>
-            </label>
-
-            <WheelPicker
-              options={deadlineWheelOptions}
-              value={timeOption}
-              onChange={(opt) => {
-                setTimeOption(opt);
-                if (opt !== 'custom_time') {
-                  setDeadlineValue(toDatetimeLocalValue(computePresetDeadline(opt)));
-                }
-              }}
-              disabled={lockCoreFields}
-              ariaLabel={lang === 'zh' ? '選擇截止時間' : 'Select Deadline'}
-            />
-
-            {timeOption === 'custom_time' && (
-              <input
-                type="datetime-local"
-                value={deadlineValue}
-                min={toDatetimeLocalValue(new Date())}
-                onChange={(e) => setDeadlineValue(e.target.value)}
-                className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 font-mono focus:outline-none focus:ring-1 focus:ring-sky-400"
-              />
-            )}
-          </fieldset>
-
-          {/* Pricing */}
-          {category !== 'lost_found' && (
-            <fieldset
-              disabled={lockCoreFields}
-              className="p-3.5 bg-white/50 dark:bg-white/[0.05] border border-white/75 dark:border-white/12 rounded-2xl space-y-3 disabled:opacity-60"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <label className="font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-1">
-                  <Wallet className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
-                  <span>{lang === 'zh' ? '價格與付款方向' : 'Price & Payment'}</span>
-                </label>
-                <div className={`grid grid-cols-2 gap-1 p-1 rounded-xl ${GLASS_SEGMENTED_BAR}`}>
-                  <button
-                    type="button"
-                    onClick={() => setPriceType('free')}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] whitespace-nowrap cursor-pointer transition-all ${
-                      priceType === 'free'
-                        ? GLASS_SEGMENTED_PILL_ACTIVE
-                        : 'font-semibold text-slate-600 dark:text-neutral-300'
-                    }`}
-                  >
-                    {lang === 'zh' ? '0 元免費' : 'Free'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPriceType('fixed')}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] whitespace-nowrap cursor-pointer transition-all ${
-                      priceType === 'fixed'
-                        ? GLASS_SEGMENTED_PILL_ACTIVE
-                        : 'font-semibold text-slate-600 dark:text-neutral-300'
-                    }`}
-                  >
-                    {lang === 'zh' ? '自訂金額' : 'Paid'}
-                  </button>
-                </div>
-              </div>
-
-              {priceType === 'fixed' && (
-                <div className="space-y-3 pt-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-600 dark:text-neutral-300 text-xs">
-                      {lang === 'zh' ? '金額（新台幣）' : 'Amount (NTD)'}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <span className="font-bold font-mono text-slate-900 dark:text-neutral-100">NT$</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={rewardAmount}
-                        onChange={(e) => {
-                          const digits = e.target.value.replace(/[^0-9]/g, '');
-                          setRewardAmount(Math.max(1, parseInt(digits, 10) || 50));
-                        }}
-                        className="w-24 bg-white/70 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 rounded-xl px-3 py-1.5 text-right font-mono font-bold text-sm text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400 tabular-nums"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </fieldset>
-          )}
-
-          {/* Submit */}
-          <div className="pt-3">
-            <button
-              type="submit"
-              disabled={isSubmitting || isModerating}
-              className={`w-full py-3.5 text-sm ${SHIMMER_CAPSULE_BUTTON} disabled:opacity-50 flex items-center justify-center gap-2`}
-            >
-              {isModerating ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-sky-50" />
-                  <span>{lang === 'zh' ? 'AI 安全審核中...' : 'AI Safety Check...'}</span>
-                </>
-              ) : isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-sky-50" />
-                  <span>{lang === 'zh' ? '發布中...' : 'Publishing...'}</span>
-                </>
-              ) : (
-                <>
-                  <Check className="w-4 h-4" />
-                  <span>
-                    {isEditing
-                      ? lang === 'zh'
-                        ? '儲存任務變更'
-                        : 'Save Changes'
-                      : lang === 'zh'
-                        ? '確認發布任務'
-                        : 'Publish Task'}
-                  </span>
-                </>
-              )}
-            </button>
           </div>
         </form>
 
