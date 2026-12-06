@@ -1,7 +1,7 @@
 import { OrderItem, PostCategory, PostItem, UserProfile } from '../types';
 
 export type PwaPushPayload = {
-  tab?: 'feed' | 'map' | 'chats' | 'profile';
+  tab?: 'feed' | 'map' | 'chats' | 'profile' | 'tasks';
   orderId?: string;
   taskId?: string;
   openAdmin?: boolean;

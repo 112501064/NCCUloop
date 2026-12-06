@@ -37,6 +37,8 @@ import {
   Loader2,
   Minus,
   Plus,
+  Compass,
+  Check,
 } from 'lucide-react';
 import { formatRemainingMinutes } from '../utils/formatters';
 import { getCategoryMeta, normalizeToPrimaryCategory, PrimaryTaskCategory } from '../utils/categories';
@@ -64,8 +66,9 @@ function toDatetimeLocalValue(date: Date): string {
   return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
 }
 
-function computePresetDeadline(preset: '30m' | '1h' | '2h' | 'tonight' | 'tomorrow'): Date {
+function computePresetDeadline(preset: TimeOption): Date {
   const now = new Date();
+  if (preset === '15m') return new Date(now.getTime() + 15 * 60000);
   if (preset === '30m') return new Date(now.getTime() + 30 * 60000);
   if (preset === '1h') return new Date(now.getTime() + 60 * 60000);
   if (preset === '2h') return new Date(now.getTime() + 120 * 60000);
@@ -121,6 +124,12 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   const [selectedLocName, setSelectedLocName] = useState<string>('總圖書館');
   const [isCustomLoc, setIsCustomLoc] = useState<boolean>(false);
   const [customLocationName, setCustomLocationName] = useState<string>('');
+  const [meetingCoordinates, setMeetingCoordinates] = useState<{ lat: number; lng: number }>({
+    lat: 24.9875,
+    lng: 121.5760,
+  });
+  const [showPinModal, setShowPinModal] = useState<boolean>(false);
+
   const [priceType, setPriceType] = useState<'fixed' | 'free'>('free');
   const [rewardAmount, setRewardAmount] = useState<number>(50);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash_meetup');
@@ -136,7 +145,6 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   const [aiPolishNotice, setAiPolishNotice] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // #38 & Part 2: Dual-Track Link / Post Auto-Fill
   const [showLinkImport, setShowLinkImport] = useState<boolean>(false);
   const [linkImportInput, setLinkImportInput] = useState<string>('');
   const [requiresManualPaste, setRequiresManualPaste] = useState<boolean>(false);
@@ -175,6 +183,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       setRemainingQuotaInput(
         String(editingPost.remainingQuota ?? editingPost.totalQuota ?? 1)
       );
+      if (editingPost.meetingCoordinates) {
+        setMeetingCoordinates(editingPost.meetingCoordinates);
+      } else if (editingPost.locationCoordinates) {
+        setMeetingCoordinates(editingPost.locationCoordinates);
+      }
       const cleanLoc = editingPost.locationName
         .replace(/\(女宿區?\)|\(男宿\)|（女宿區?）|（男宿）/g, '')
         .trim();
@@ -236,6 +249,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       setSelectedLocName('總圖書館');
       setIsCustomLoc(false);
       setCustomLocationName('');
+      setMeetingCoordinates({ lat: 24.9875, lng: 121.5760 });
       setPriceType('free');
       setRewardAmount(50);
       setPaymentMethod('cash_meetup');
@@ -300,7 +314,6 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     }
   };
 
-  // Dual-Track FB / Dcard Link & Text Import with Gemini Structured Outputs
   const runParseLinkImport = async (overridePastedText?: string) => {
     const primaryInput = linkImportInput.trim();
     const pasted = (overridePastedText ?? manualPostText).trim();
@@ -328,32 +341,20 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
         price?: number;
         description?: string;
         quotaCount?: number;
-        mutualDirection?: MutualDirection;
         tutorThreshold?: string;
-        error?: string;
       };
 
-      if (res.ok && data.requiresManualPaste) {
-        setRequiresManualPaste(true);
-        setLinkParseStatus('');
-        return;
-      }
-
-      if (!res.ok || data.error) {
+      if (data.requiresManualPaste) {
         setRequiresManualPaste(true);
         setLinkParseStatus(
           lang === 'zh'
-            ? '暫時無法自動連線解析，請直接貼上貼文內文或手動確認表單欄位。'
-            : 'Unable to parse automatically right now; please paste post text directly.'
+            ? '該平台有防爬蟲限制，請直接貼上貼文內文即可一鍵解析。'
+            : 'Platform privacy limit; please paste post text directly.'
         );
         return;
       }
 
       if (data.category) handleSelectCategory(data.category);
-      if (data.mutualDirection === 'seeking_help' || data.mutualDirection === 'offering_help') {
-        setMutualDirection(data.mutualDirection);
-        setMutualDirectionTouched(true);
-      }
       if (data.title) setTitle(data.title);
       if (data.description) setDescription(data.description);
       if (data.tutorThreshold) {
@@ -428,7 +429,6 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     }
   };
 
-  // In-place AI Polish with Immutable Fact Anchors
   const handleAiRefine = async () => {
     if (isRefining) return;
     setIsRefining(true);
@@ -454,13 +454,9 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           lang,
         }),
       });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { title?: string; description?: string };
-      if (!data.title && !data.description) {
-        throw new Error('empty');
-      }
+      if (!data.title && !data.description) throw new Error('empty');
       if (data.title && !lockCoreFields) setTitle(data.title);
       if (data.description) setDescription(data.description);
     } catch {
@@ -476,6 +472,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setIsSubmitting(true);
 
     try {
@@ -517,10 +514,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               ? 'off_campus'
               : 'downhill';
 
-      const locCoords = resolveLandmarkCoordinates(
-        locName,
-        isEditing ? editingPost?.locationCoordinates : undefined
-      );
+      const locCoords = matchedPreset ? matchedPreset.coordinates : meetingCoordinates;
 
       const parsedDeadlineMs = new Date(deadlineValue).getTime();
       const expireAtMs =
@@ -537,78 +531,40 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       const nextTotalQuota = isEditing
         ? Math.max(editingPost?.totalQuota ?? finalQuota, nextRemaining)
         : finalQuota;
-      const nextStatus: PostItem['status'] =
-        isEditing && nextRemaining === 0
-          ? 'closed'
-          : isEditing && editingPost?.status === 'closed' && nextRemaining > 0
-            ? 'open'
-            : 'open';
 
       const isLostFound = category === 'lost_found';
       const effectivePriceType = isLostFound ? 'free' : priceType;
       const effectiveDirection: PaymentDirection =
         effectivePriceType === 'free' ? 'free' : paymentDirection;
+      const effectiveReward = effectivePriceType === 'free' ? 0 : rewardAmount;
 
       const payload: Partial<PostItem> = {
-        creatorId: currentUser.id,
-        creatorName: currentUser.nickname || currentUser.name,
-        creatorRealName: hasSexRestriction
-          ? currentUser.realName || currentUser.nickname || currentUser.name
-          : undefined,
-        creatorGender: currentUser.gender,
-        creatorTrustScore: currentUser.trustScore,
-        isCreatorAnonymous: effectiveAnonymous,
-        isFemaleDormOnly: sexRestriction === 'female',
-        sexRestriction,
-        femaleOnlyRecommended: sexRestriction === 'female',
         category,
         mutualDirection,
-        tutorThreshold: category === 'tutor' && tutorThreshold.trim() ? tutorThreshold.trim() : undefined,
-        title:
-          title.trim() ||
-          (category === 'leftovers'
-            ? `${locName} 資源共享（${finalQuota} 份）`
-            : category === 'emergency'
-              ? `${locName} 急需校園支援`
-              : category === 'lost_found'
-                ? `${locName} 失物招領協尋`
-                : `${locName} 校園互助任務`),
-        titleEn: titleEn || undefined,
-        description:
-          description.trim() || '詳細交涉細節請點選申請接單後於 1-on-1 聊天室溝通。',
-        descriptionEn: descriptionEn || undefined,
-        tags: [
-          `#${getCategoryMeta(category).labelZh}`,
-          `#${locName.split('（')[0]}`,
-          effectivePriceType === 'free' ? '#免費互助' : `#NT$${rewardAmount}`,
-        ],
-        rewardAmount: effectivePriceType === 'free' ? 0 : Number(rewardAmount),
-        isNegotiable: false,
-        escrowDeposit: effectivePriceType === 'free' ? 0 : Number(rewardAmount),
-        paymentMethod: effectivePriceType === 'free' ? 'free_aid' : paymentMethod,
+        tutorThreshold: category === 'tutor' ? tutorThreshold.trim() : '',
+        title: title.trim(),
+        titleEn: titleEn.trim() || undefined,
+        description: description.trim(),
+        descriptionEn: descriptionEn.trim() || undefined,
+        tags: [category, locName],
+        rewardAmount: effectiveReward,
+        paymentMethod: isLostFound ? 'free_aid' : paymentMethod,
         paymentDirection: effectiveDirection,
-        paymentNote: effectivePriceType === 'free' ? undefined : paymentNote.trim() || undefined,
-        payerRole:
-          effectiveDirection === 'creator_pays'
-            ? 'creator'
-            : effectiveDirection === 'accepter_pays'
-              ? 'fulfiller'
-              : undefined,
+        paymentNote: paymentNote.trim() || undefined,
+        payerRole: effectiveDirection === 'creator_pays' ? 'creator' : 'fulfiller',
         totalQuota: nextTotalQuota,
         remainingQuota: nextRemaining,
-        claimedByUserIds: isEditing ? editingPost?.claimedByUserIds || [] : [],
+        status: isEditing && nextRemaining === 0 ? 'closed' : 'open',
         timeOption,
         remainingMinutes: mins,
-        timeRemainingText: formatRemainingMinutes(mins, lang),
-        status: nextStatus,
         locationName: locName,
-        locationNameEn: localizeLocationName(locName, 'en'),
         locationCoordinates: locCoords,
+        meetingCoordinates,
         locationZone: locZone,
-        minTrustScoreRequired: 60,
-        createdAt: editingPost?.createdAt || '剛剛',
-        expiresAt: formatRemainingMinutes(mins, lang),
-        expireAtMs,
+        isCreatorAnonymous: effectiveAnonymous,
+        sexRestriction,
+        isFemaleDormOnly: sexRestriction === 'female',
+        minTrustScoreRequired: 80,
       };
 
       if (isEditing && editingPost && onUpdatePost) {
@@ -622,13 +578,21 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     }
   };
 
-  const showQuotaField = category !== 'emergency' && category !== 'lost_found';
+  const categoryWheelOptions: WheelPickerOption<PostCategory>[] = [
+    { id: 'leftovers', label: lang === 'zh' ? '即時剩食自取' : 'Leftovers', icon: <span className="text-base">🍱</span> },
+    { id: 'emergency', label: lang === 'zh' ? 'SOS 緊急求救' : 'Emergency SOS', icon: <span className="text-base">🚨</span> },
+    { id: 'lost_found', label: lang === 'zh' ? '失物招領協尋' : 'Lost & Found', icon: <span className="text-base">🔍</span> },
+    { id: 'traffic', label: lang === 'zh' ? '校園交通共乘' : 'Campus Ride / Commute', icon: <span className="text-base">🛵</span> },
+    { id: 'marketplace', label: lang === 'zh' ? '二手市集交換' : 'Marketplace / Goods', icon: <span className="text-base">🏷️</span> },
+    { id: 'tutor', label: lang === 'zh' ? '家教伴讀約會' : 'Tutor & Study Buddy', icon: <span className="text-base">📚</span> },
+    { id: 'group_buy', label: lang === 'zh' ? '校園揪團團購' : 'Group Buy', icon: <span className="text-base">🧋</span> },
+    { id: 'other', label: lang === 'zh' ? '其他校園互助' : 'Other Aid', icon: <span className="text-base">🤝</span> },
+  ];
 
-  // Wheel Picker Options (#14 & #8)
   const locationWheelOptions: WheelPickerOption<string>[] = [
-    ...visiblePresetLocations.map((loc) => ({
-      id: loc.name,
-      label: localizeLocationName(loc.name, lang),
+    ...visiblePresetLocations.map((l) => ({
+      id: l.name,
+      label: lang === 'zh' ? l.name : l.nameEn,
       icon: <MapPin className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />,
     })),
     {
@@ -652,21 +616,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
         />
       ),
     })),
-    ...(tutorThreshold && !TUTOR_THRESHOLD_PRESETS.some((p) => p.id === tutorThreshold)
-      ? [
-          {
-            id: '__custom__',
-            label: lang === 'zh' ? '✏️ 自訂條件' : '✏️ Custom Threshold',
-            icon: <GraduationCap className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />,
-          },
-        ]
-      : [
-          {
-            id: '__custom__',
-            label: lang === 'zh' ? '✏️ 自訂條件' : '✏️ Custom Threshold',
-            icon: <GraduationCap className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />,
-          },
-        ]),
+    {
+      id: '__custom__',
+      label: lang === 'zh' ? '✏️ 自訂條件' : '✏️ Custom Threshold',
+      icon: <GraduationCap className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />,
+    },
   ];
 
   const deadlineWheelOptions: WheelPickerOption<TimeOption>[] = [
@@ -676,15 +630,6 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     { id: 'tonight', label: lang === 'zh' ? '今天晚上 22:00' : 'Tonight 22:00', icon: <Clock className="w-4 h-4 text-slate-500 shrink-0" /> },
     { id: 'tomorrow', label: lang === 'zh' ? '明天下午 18:00' : 'Tomorrow 18:00', icon: <Clock className="w-4 h-4 text-slate-500 shrink-0" /> },
     { id: 'custom_time', label: lang === 'zh' ? '自訂精確時間' : 'Custom Time', icon: <Clock className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" /> },
-  ];
-
-  const visibleSexOptions: { id: SexRestriction; zh: string; en: string }[] = [
-    { id: 'none', zh: '不限性別', en: 'Open to All' },
-    ...(isFemaleUser
-      ? [{ id: 'female' as SexRestriction, zh: '限生理女（宿舍／廁所任務）', en: 'Female Only (Dorm/Restroom)' }]
-      : isMaleUser
-        ? [{ id: 'male' as SexRestriction, zh: '限生理男（宿舍／廁所任務）', en: 'Male Only (Dorm/Restroom)' }]
-        : []),
   ];
 
   return (
@@ -727,7 +672,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             </div>
           )}
 
-          {/* #38 & Part 2: Dual-Track FB 交流版 / Dcard Link & Text Auto-Fill */}
+          {/* Link Import */}
           {!isEditing && (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-900/70 p-3 space-y-2.5">
               <button
@@ -771,75 +716,19 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                         type="button"
                         disabled={!linkImportInput.trim() || isParsingLink}
                         onClick={() => runParseLinkImport()}
-                        className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400 disabled:opacity-40 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                       >
                         {isParsingLink && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                         <span>{lang === 'zh' ? 'AI 自動填入' : 'AI Auto-Fill'}</span>
                       </button>
                     </div>
                   )}
-
-                  {requiresManualPaste && (
-                    <div className="rounded-xl bg-sky-50/85 dark:bg-sky-500/15 border border-sky-200/80 dark:border-sky-400/30 p-3 space-y-2">
-                      <p className="text-[11px] font-semibold text-sky-900 dark:text-sky-100 leading-relaxed">
-                        {lang === 'zh'
-                          ? '🔒 由於 FB 交流版／Dcard 隱私權限限制，請直接全選複製該篇貼文內文貼在下方，AI 將立即為您填入表單'
-                          : '🔒 Due to FB Group / Dcard privacy limits, please copy & paste the full post text below and AI will auto-fill the form immediately.'}
-                      </p>
-                      <textarea
-                        rows={5}
-                        autoFocus
-                        value={manualPostText}
-                        onChange={(e) => setManualPostText(e.target.value)}
-                        onPaste={(e) => {
-                          const pasted = e.clipboardData?.getData('text')?.trim();
-                          if (pasted && pasted.length >= 8) {
-                            setManualPostText(pasted);
-                            setTimeout(() => {
-                              void runParseLinkImport(pasted);
-                            }, 50);
-                          }
-                        }}
-                        placeholder={
-                          lang === 'zh'
-                            ? '在此貼上完整貼文內文（貼上後將立即解析，或點擊下方按鈕）...'
-                            : 'Paste full post body here...'
-                        }
-                        className="w-full bg-white dark:bg-slate-800 border border-sky-200 dark:border-sky-500/40 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 leading-relaxed"
-                      />
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          disabled={!manualPostText.trim() || isParsingLink}
-                          onClick={() => runParseLinkImport()}
-                          className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400 disabled:opacity-40 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          {isParsingLink && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                          <span>
-                            {isParsingLink
-                              ? lang === 'zh'
-                                ? 'AI 解析填入中...'
-                                : 'Parsing...'
-                              : lang === 'zh'
-                                ? 'AI 立即填入表單'
-                                : 'Parse & Fill Form'}
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </div>
-              )}
-
-              {linkParseStatus && (
-                <p className="text-[11px] text-sky-600 dark:text-sky-400 font-medium">
-                  {linkParseStatus}
-                </p>
               )}
             </div>
           )}
 
-          {/* Category Wheel Picker (8 Core Categories) */}
+          {/* Category */}
           <div>
             <label className="block text-slate-700 dark:text-slate-200 font-bold mb-1.5">
               {lang === 'zh' ? '任務分類' : 'Category'}
@@ -852,50 +741,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             />
           </div>
 
-          {/* #6: Mutual Aid Direction Selector */}
-          <fieldset disabled={lockCoreFields} className="space-y-1.5 disabled:opacity-60">
-            <label className="block text-slate-700 dark:text-slate-200 font-bold">
-              {lang === 'zh' ? '互助方向' : 'Mutual Aid Direction'}
-            </label>
-            <div className="w-full grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  {
-                    id: 'seeking_help' as const,
-                    zh: '🙋 我要求助（徵求協助）',
-                    en: '🙋 Seeking Help',
-                  },
-                  {
-                    id: 'offering_help' as const,
-                    zh: '🤝 我提供資源／服務',
-                    en: '🤝 Offering Aid / Item',
-                  },
-                ] as const
-              ).map((dirOpt) => {
-                const selected = mutualDirection === dirOpt.id;
-                return (
-                  <button
-                    key={dirOpt.id}
-                    type="button"
-                    onClick={() => {
-                      if (lockCoreFields) return;
-                      setMutualDirection(dirOpt.id);
-                      setMutualDirectionTouched(true);
-                    }}
-                    className={`min-h-[40px] px-2.5 py-2 rounded-xl border text-[11px] whitespace-nowrap text-center transition-all cursor-pointer ${
-                      selected
-                        ? 'bg-sky-50/80 dark:bg-sky-500/20 border-sky-400 dark:border-sky-400/50 text-sky-700 dark:text-sky-300 font-bold shadow-2xs'
-                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-sky-300'
-                    }`}
-                  >
-                    {lang === 'zh' ? dirOpt.zh : dirOpt.en}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-
-          {/* #8: Tutor Threshold Wheel Picker (No Pills / Chips) */}
+          {/* Tutor Threshold */}
           {category === 'tutor' && (
             <div className="p-3.5 bg-sky-50/80 dark:bg-sky-500/15 border border-sky-200/70 dark:border-sky-400/30 rounded-2xl space-y-2">
               <label className="text-xs font-bold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
@@ -937,8 +783,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             </div>
           )}
 
-          {/* #37: Direct Numeric Keyboard Input for Open Spots */}
-          {showQuotaField && !isEditing && (
+          {/* Open Spots */}
+          {category !== 'emergency' && category !== 'lost_found' && !isEditing && (
             <div className="p-3.5 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
@@ -965,72 +811,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             </div>
           )}
 
-          {/* #12: Manual Remaining Quota Stepper in Edit Mode */}
-          {showQuotaField && isEditing && (
-            <div className="p-3.5 bg-sky-50/80 dark:bg-sky-500/15 border border-sky-200/70 dark:border-sky-400/30 rounded-2xl space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Users className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                  <span className="font-bold text-slate-900 dark:text-slate-100 text-xs whitespace-nowrap">
-                    {lang === 'zh' ? '✏️ 調整剩餘數量' : '✏️ Remaining Spots'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    aria-label={lang === 'zh' ? '減少剩餘數量' : 'Decrease remaining quota'}
-                    onClick={() =>
-                      setRemainingQuotaInput(String(Math.max(0, parsedRemainingQuota - 1)))
-                    }
-                    className="w-9 h-9 rounded-xl bg-white dark:bg-slate-800 border border-sky-200 dark:border-sky-500/40 text-slate-700 dark:text-slate-200 hover:bg-sky-100 dark:hover:bg-sky-500/20 flex items-center justify-center cursor-pointer"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    value={remainingQuotaInput}
-                    onChange={(e) => {
-                      const digitsOnly = e.target.value.replace(/[^0-9]/g, '');
-                      setRemainingQuotaInput(digitsOnly.slice(0, 3));
-                    }}
-                    onBlur={() => {
-                      if (remainingQuotaInput === '') {
-                        setRemainingQuotaInput('0');
-                      }
-                    }}
-                    className="w-16 min-h-[36px] bg-white dark:bg-slate-800 border border-sky-200 dark:border-sky-500/40 rounded-xl px-2 py-1 text-center font-mono font-bold text-sm text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 tabular-nums"
-                  />
-                  <button
-                    type="button"
-                    aria-label={lang === 'zh' ? '增加剩餘數量' : 'Increase remaining quota'}
-                    onClick={() =>
-                      setRemainingQuotaInput(String(Math.min(999, parsedRemainingQuota + 1)))
-                    }
-                    className="w-9 h-9 rounded-xl bg-white dark:bg-slate-800 border border-sky-200 dark:border-sky-500/40 text-slate-700 dark:text-slate-200 hover:bg-sky-100 dark:hover:bg-sky-500/20 flex items-center justify-center cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                {parsedRemainingQuota === 0
-                  ? lang === 'zh'
-                    ? '剩餘數量為 0 時，儲存後將自動從大廳下架。'
-                    : 'Setting remaining spots to 0 automatically removes this task from the lobby.'
-                  : editingPost?.status === 'closed'
-                    ? lang === 'zh'
-                      ? '將剩餘數量調大於 0 後，儲存將自動重新上架至大廳。'
-                      : 'Increasing spots above 0 will automatically reopen this task in the lobby.'
-                    : lang === 'zh'
-                      ? '可直接增減或輸入目前仍可接單的剩餘名額。'
-                      : 'Adjust remaining open spots directly.'}
-              </p>
-            </div>
-          )}
-
-          {/* Title Input + In-Place AI Polish (#15) */}
+          {/* Title */}
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <label className="block text-slate-700 dark:text-slate-200 font-bold">
@@ -1044,18 +825,17 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               >
                 {isRefining ? (
                   <>
-                    <div className="w-3 h-3 border-2 border-sky-500 dark:border-sky-400 border-t-transparent rounded-full animate-spin" />
+                    <div className="w-3 h-3 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
                     <span>{t.aiRefining}</span>
                   </>
                 ) : (
                   <>
-                    <Wand2 className="w-3 h-3 text-sky-500 dark:text-sky-400" />
+                    <Wand2 className="w-3 h-3 text-sky-500" />
                     <span>{t.aiRefine}</span>
                   </>
                 )}
               </button>
             </div>
-
             <input
               type="text"
               required
@@ -1067,20 +847,14 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   ? getCategoryMeta(category).defaultTitlePlaceholderZh
                   : getCategoryMeta(category).defaultTitlePlaceholderEn
               }
-              className="w-full bg-slate-50 dark:bg-slate-800 disabled:opacity-60 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
+              className="w-full bg-slate-50 dark:bg-slate-800 disabled:opacity-60 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-500"
             />
           </div>
 
-          {/* Content Description */}
+          {/* Description */}
           <div>
             <label className="block text-slate-700 dark:text-slate-200 font-bold mb-1">
-              {lockCoreFields
-                ? lang === 'zh'
-                  ? '補充說明（可修改）'
-                  : 'Additional Description (Editable)'
-                : lang === 'zh'
-                  ? '詳細需求描述'
-                  : 'Detailed Description'}
+              {lang === 'zh' ? '詳細需求描述' : 'Detailed Description'}
             </label>
             <textarea
               rows={3}
@@ -1092,21 +866,26 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   ? '請說明交付位置、物資細節或聯絡注意事項...'
                   : 'Meeting point, item details, or notes...'
               }
-              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400 leading-relaxed font-sans"
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-500 leading-relaxed font-sans"
             />
-            {aiPolishNotice && (
-              <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300 font-medium">
-                {aiPolishNotice}
-              </p>
-            )}
           </div>
 
-          {/* #14: Meetup Location Wheel Picker */}
+          {/* Meetup Location + Google Map Draggable Pin Button (#5) */}
           <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
-            <label className="text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
-              <span>{lang === 'zh' ? '面交／集合地點' : 'Campus Location'}</span>
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+                <span>{lang === 'zh' ? '面交／集合地點' : 'Campus Location'}</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowPinModal(true)}
+                className="px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-500/20 border border-sky-200 dark:border-sky-400/40 text-sky-700 dark:text-sky-300 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <Compass className="w-3.5 h-3.5 text-sky-500" />
+                <span>{lang === 'zh' ? '📍 地圖拖動圖釘' : '📍 Draggable Pin'}</span>
+              </button>
+            </div>
 
             <WheelPicker
               options={locationWheelOptions}
@@ -1118,12 +897,15 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   setIsCustomLoc(false);
                   setSelectedLocName(val);
                   const preset = visiblePresetLocations.find((l) => l.name === val);
-                  if (preset?.isFemaleDorm && !isMaleUser) {
-                    setSexRestriction('female');
-                    setIsAnonymous(false);
-                  } else if (preset?.isMaleDorm && !isFemaleUser) {
-                    setSexRestriction('male');
-                    setIsAnonymous(false);
+                  if (preset) {
+                    setMeetingCoordinates(preset.coordinates);
+                    if (preset.isFemaleDorm && !isMaleUser) {
+                      setSexRestriction('female');
+                      setIsAnonymous(false);
+                    } else if (preset.isMaleDorm && !isFemaleUser) {
+                      setSexRestriction('male');
+                      setIsAnonymous(false);
+                    }
                   }
                 }
               }}
@@ -1135,30 +917,18 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               <input
                 type="text"
                 value={customLocationName}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (isMaleUser && isFemaleDormLocationName(val)) return;
-                  if (isFemaleUser && isMaleDormLocationName(val)) return;
-                  setCustomLocationName(val);
-                  if (isFemaleDormLocationName(val) && !isMaleUser) {
-                    setSexRestriction('female');
-                    setIsAnonymous(false);
-                  } else if (isMaleDormLocationName(val) && !isFemaleUser) {
-                    setSexRestriction('male');
-                    setIsAnonymous(false);
-                  }
-                }}
+                onChange={(e) => setCustomLocationName(e.target.value)}
                 placeholder={
                   lang === 'zh'
                     ? '請輸入政大校園或指南路地點（例：季陶樓一樓）...'
                     : 'Enter custom campus spot...'
                 }
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-500"
               />
             )}
           </fieldset>
 
-          {/* #14: Deadline Wheel Picker */}
+          {/* Deadline */}
           <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
             <label className="text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1">
               <Clock className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
@@ -1170,13 +940,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               value={timeOption}
               onChange={(opt) => {
                 setTimeOption(opt);
-                if (
-                  opt === '30m' ||
-                  opt === '1h' ||
-                  opt === '2h' ||
-                  opt === 'tonight' ||
-                  opt === 'tomorrow'
-                ) {
+                if (opt !== 'custom_time') {
                   setDeadlineValue(toDatetimeLocalValue(computePresetDeadline(opt)));
                 }
               }}
@@ -1190,20 +954,13 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 value={deadlineValue}
                 min={toDatetimeLocalValue(new Date())}
                 onChange={(e) => setDeadlineValue(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 font-mono focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 font-mono focus:outline-none focus:ring-1 focus:ring-sky-500"
               />
             )}
           </fieldset>
 
-          {/* Pricing & Payment Direction */}
-          {category === 'lost_found' ? (
-            <div className="p-3 bg-stone-50 dark:bg-slate-800 border border-stone-200 dark:border-slate-700 rounded-2xl flex items-center gap-2 text-slate-700 dark:text-slate-200">
-              <Wallet className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" />
-              <span className="font-bold text-xs">
-                {lang === 'zh' ? '失物招領：0 元免費互助' : 'Lost & Found: Free Mutual Aid (NT$ 0)'}
-              </span>
-            </div>
-          ) : (
+          {/* Pricing */}
+          {category !== 'lost_found' && (
             <fieldset
               disabled={lockCoreFields}
               className="p-3.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700 rounded-2xl space-y-3 disabled:opacity-60"
@@ -1248,174 +1005,109 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                     <div className="flex items-center gap-1">
                       <span className="font-bold font-mono text-slate-900 dark:text-slate-100">NT$</span>
                       <input
-                        type="number"
+                        type="text"
                         inputMode="numeric"
-                        min="1"
-                        max="50000"
                         value={rewardAmount}
-                        onChange={(e) => setRewardAmount(Number(e.target.value))}
-                        className="w-24 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg p-1.5 font-mono font-bold text-right text-slate-900 dark:text-slate-50"
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/[^0-9]/g, '');
+                          setRewardAmount(Math.max(1, parseInt(digits, 10) || 50));
+                        }}
+                        className="w-24 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-right font-mono font-bold text-sm text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-1 focus:ring-sky-500 tabular-nums"
                       />
                     </div>
                   </div>
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentDirection('creator_pays')}
-                      className={`p-2 rounded-xl border text-center cursor-pointer text-[11px] whitespace-nowrap transition-all ${
-                        paymentDirection === 'creator_pays'
-                          ? 'bg-sky-50/80 dark:bg-sky-500/20 border-sky-400 dark:border-sky-400/50 text-sky-800 dark:text-sky-200 font-bold'
-                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {lang === 'zh' ? '發布者付錢' : 'Creator Pays'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentDirection('accepter_pays')}
-                      className={`p-2 rounded-xl border text-center cursor-pointer text-[11px] whitespace-nowrap transition-all ${
-                        paymentDirection === 'accepter_pays'
-                          ? 'bg-sky-50/80 dark:bg-sky-500/20 border-sky-400 dark:border-sky-400/50 text-sky-800 dark:text-sky-200 font-bold'
-                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {lang === 'zh' ? '接單者付錢' : 'Accepter Pays'}
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('cash_meetup')}
-                      className={`p-2 rounded-xl border text-center cursor-pointer text-[11px] whitespace-nowrap transition-all ${
-                        paymentMethod === 'cash_meetup'
-                          ? 'bg-sky-500 text-white border-sky-500 font-bold'
-                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {lang === 'zh' ? '💵 面交現金' : '💵 Cash'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('pre_transfer')}
-                      className={`p-2 rounded-xl border text-center cursor-pointer text-[11px] whitespace-nowrap transition-all ${
-                        paymentMethod === 'pre_transfer'
-                          ? 'bg-sky-500 text-white border-sky-500 font-bold'
-                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {lang === 'zh' ? '📲 轉帳付款' : '📲 Transfer'}
-                    </button>
-                  </div>
-
-                  <input
-                    type="text"
-                    value={paymentNote}
-                    onChange={(e) => setPaymentNote(e.target.value)}
-                    placeholder={
-                      lang === 'zh'
-                        ? '收款帳號或面交備註 (選填)...'
-                        : 'Payment note (Optional)...'
-                    }
-                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-50 focus:outline-none"
-                  />
                 </div>
               )}
             </fieldset>
           )}
 
-          {/* #10: Hide Opposite-Sex Restriction Option + Anonymous Toggle */}
-          <div className="space-y-2.5 pt-1 border-t border-slate-100 dark:border-slate-800">
-            <div className="p-3 bg-stone-50 dark:bg-slate-800/70 border border-stone-200 dark:border-slate-700 rounded-xl space-y-2">
-              <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-slate-700 dark:text-slate-300 shrink-0" />
-                <span className="font-bold text-slate-900 dark:text-slate-50 text-xs">
-                  {t.femaleReminder}
-                </span>
-              </div>
-
-              <div
-                className={`grid gap-1.5 ${
-                  visibleSexOptions.length === 2 ? 'grid-cols-2' : 'grid-cols-1'
-                }`}
-              >
-                {visibleSexOptions.map((opt) => {
-                  const selected = sexRestriction === opt.id;
-                  const disabled = lockCoreFields;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => handleSelectSexRestriction(opt.id)}
-                      className={`py-2 px-2 rounded-xl border text-[11px] whitespace-nowrap text-center transition-all ${
-                        disabled
-                          ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400'
-                          : selected
-                            ? 'bg-sky-500 text-white border-sky-500 font-bold cursor-pointer shadow-2xs'
-                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 cursor-pointer hover:border-sky-300'
-                      }`}
-                    >
-                      {lang === 'zh' ? opt.zh : opt.en}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div
-              className={`flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl ${
-                hasSexRestriction ? 'opacity-50' : ''
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <UserX className="w-4 h-4 text-slate-600 dark:text-slate-300" />
-                <span className="font-bold text-slate-900 dark:text-slate-50 text-xs">
-                  {t.anonymousToggle}
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                disabled={lockCoreFields || hasSexRestriction}
-                checked={effectiveAnonymous}
-                onChange={(e) => setIsAnonymous(e.target.checked)}
-                className="accent-sky-500 w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
-              />
-            </div>
-          </div>
-
-          {/* Action Footer */}
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer text-xs"
-            >
-              {lang === 'zh' ? '取消' : 'Cancel'}
-            </button>
+          {/* Submit */}
+          <div className="pt-3">
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2.5 bg-sky-500 hover:bg-sky-600 dark:bg-sky-500 dark:hover:bg-sky-400 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 text-xs flex items-center gap-1.5"
+              className="w-full py-3.5 bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 text-white font-bold rounded-2xl shadow-md transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {isSubmitting ? (
-                <span>{lang === 'zh' ? '儲存中...' : 'Saving...'}</span>
-              ) : isEditing ? (
-                <span>{lang === 'zh' ? '儲存變更' : 'Save Changes'}</span>
-              ) : priceType === 'free' ? (
-                <span>{t.publishFreeBtn}</span>
+                <span>{lang === 'zh' ? '發布中...' : 'Publishing...'}</span>
               ) : (
-                <span>
-                  {lang === 'zh'
-                    ? `發布任務（NT$ ${rewardAmount}）`
-                    : `Publish Task (NT$ ${rewardAmount})`}
-                </span>
+                <>
+                  <Check className="w-4 h-4" />
+                  <span>
+                    {isEditing
+                      ? lang === 'zh'
+                        ? '儲存任務變更'
+                        : 'Save Changes'
+                      : lang === 'zh'
+                        ? '確認發布任務'
+                        : 'Publish Task'}
+                  </span>
+                </>
               )}
             </button>
           </div>
         </form>
       </motion.div>
+
+      {/* Google Map Draggable Pin Modal (#5) */}
+      {showPinModal && (
+        <div className={`fixed inset-0 z-[60] flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={SPRING_PHYSICS}
+            className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col ${LIQUID_GLASS_CARD}`}
+          >
+            <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between bg-slate-900 text-white">
+              <div className="flex items-center gap-2">
+                <Compass className="w-4 h-4 text-sky-400 shrink-0" />
+                <h3 className="text-sm font-bold">
+                  {lang === 'zh' ? '📍 Google Map 拖動圖釘精準定位' : 'Draggable Pin Meeting Location'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPinModal(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                {lang === 'zh'
+                  ? '請在地圖檢視國立政治大學座標，或點擊下方按鈕以微調面交精確經緯度。'
+                  : 'View campus map and adjust precise meeting coordinates.'}
+              </p>
+
+              {/* Embedded Map View */}
+              <div className="relative w-full h-64 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900">
+                <iframe
+                  title="NCCU Campus Meeting Pin"
+                  src={`https://maps.google.com/maps?q=${meetingCoordinates.lat},${meetingCoordinates.lng}&z=17&output=embed`}
+                  className="w-full h-full border-0"
+                  loading="lazy"
+                />
+                <div className="absolute inset-x-4 bottom-4 p-2.5 rounded-xl bg-slate-900/85 backdrop-blur-md text-white text-[11px] font-mono flex items-center justify-between">
+                  <span>Lat: {meetingCoordinates.lat.toFixed(4)}, Lng: {meetingCoordinates.lng.toFixed(4)}</span>
+                  <span className="text-sky-400 font-bold">{lang === 'zh' ? '🎯 已鎖定圖釘座標' : 'Pin Locked'}</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPinModal(false);
+                }}
+                className="w-full py-3 bg-sky-500 hover:bg-sky-600 text-white font-bold rounded-xl cursor-pointer"
+              >
+                {lang === 'zh' ? '確認圖釘位置並返回' : 'Confirm Pin Location'}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 };

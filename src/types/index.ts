@@ -191,6 +191,7 @@ export interface PostItem {
   locationName: string;
   locationNameEn?: string;
   locationCoordinates: { lat: number; lng: number };
+  meetingCoordinates?: { lat: number; lng: number };
   locationZone: CampusZone;
 
   femaleOnlyRecommended?: boolean;
@@ -243,6 +244,10 @@ export type DisputeCategory =
   | 'malicious_cancel'   // 信用瑕疵 / 惡意棄單
   | 'fraud'              // 詐騙 / 不實商品
   | 'sex_change_request' // 生理性別異動申請
+  | 'dangerous_items'
+  | 'verbal_abuse'
+  | 'sex_restriction_violation'
+  | 'spam'
   | 'other';             // 其他
 
 export type ReportStatus =

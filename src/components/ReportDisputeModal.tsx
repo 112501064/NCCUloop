@@ -5,8 +5,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { auth, storage } from '../firebase';
 import { OrderItem, PostItem, UserProfile, DisputeCategory, Language } from '../types';
 import { I18N } from '../data/i18n';
-import { WheelPicker } from './WheelPicker';
-import { X, AlertTriangle, ShieldAlert, Lock, Upload, Image as ImageIcon, Trash2 } from 'lucide-react';
+import { X, AlertTriangle, ShieldAlert, Lock, Upload, Image as ImageIcon, Trash2, CheckSquare, Square } from 'lucide-react';
 
 interface ReportDisputeModalProps {
   isOpen: boolean;
@@ -18,9 +17,12 @@ interface ReportDisputeModalProps {
     order?: OrderItem | null;
     post?: PostItem | null;
     category: DisputeCategory;
+    categories: DisputeCategory[];
     description: string;
     evidenceUrl?: string;
+    evidenceUrls?: string[];
   }) => Promise<void> | void;
+  onShowToast?: (msg: string) => void;
   lang: Language;
 }
 
@@ -57,52 +59,12 @@ async function compressImageToDataUrl(file: File): Promise<string> {
         if (dataUrl.length > 200000) {
           dataUrl = canvas.toDataURL('image/jpeg', 0.5);
         }
-        if (dataUrl.length > 235000) {
-          // Further shrink dimensions if still dense
-          const scale = 0.7;
-          canvas.width = Math.max(200, Math.round(width * scale));
-          canvas.height = Math.max(200, Math.round(height * scale));
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          dataUrl = canvas.toDataURL('image/jpeg', 0.5);
-        }
         resolve(dataUrl);
       };
       img.src = String(reader.result || '');
     };
     reader.readAsDataURL(file);
   });
-}
-
-async function uploadEvidenceWithFallback(
-  file: File,
-  compressedDataUrl: string,
-  userId: string
-): Promise<string> {
-  if (!auth.currentUser) {
-    return compressedDataUrl;
-  }
-
-  try {
-    const res = await fetch(compressedDataUrl);
-    const blob = await res.blob();
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 40) || 'evidence.jpg';
-    const storageRef = ref(storage, `report_evidence/${userId}/${Date.now()}_${safeName}`);
-
-    const uploadTask = uploadBytes(storageRef, blob, { contentType: 'image/jpeg' }).then((snap) =>
-      getDownloadURL(snap.ref)
-    );
-    const timeoutPromise = new Promise<string>((_, reject) =>
-      setTimeout(() => reject(new Error('STORAGE_TIMEOUT')), 4000)
-    );
-
-    const downloadUrl = await Promise.race([uploadTask, timeoutPromise]);
-    if (downloadUrl && downloadUrl.length <= 240000) {
-      return downloadUrl;
-    }
-    return compressedDataUrl;
-  } catch {
-    return compressedDataUrl;
-  }
 }
 
 export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
@@ -112,12 +74,12 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
   post,
   currentUser,
   onSubmitReport,
+  onShowToast,
   lang,
 }) => {
-  const [category, setCategory] = useState<DisputeCategory>('no_show');
+  const [selectedCategories, setSelectedCategories] = useState<DisputeCategory[]>(['no_show']);
   const [description, setDescription] = useState<string>('');
-  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
-  const [evidencePreviewUrl, setEvidencePreviewUrl] = useState<string>('');
+  const [evidencePreviews, setEvidencePreviews] = useState<{ file: File; url: string }[]>([]);
   const [uploadError, setUploadError] = useState<string>('');
   const [isProcessingImage, setIsProcessingImage] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -154,80 +116,98 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
     contextTitle = lang === 'zh' ? post.title : post.titleEn || post.title;
   }
 
-  const categories: { id: DisputeCategory; label: string }[] = [
-    { id: 'harassment', label: t.disputeHarassment },
-    { id: 'no_show', label: t.disputeNoShow },
-    {
-      id: 'malicious_cancel',
-      label: lang === 'zh' ? '信用瑕疵 / 惡意棄單' : 'Malicious Cancel / Bad Faith',
-    },
-    { id: 'fraud', label: lang === 'zh' ? '詐騙 / 不實商品' : 'Fraud / Misleading Item' },
-    { id: 'money_dispute', label: t.disputeMoney },
-    { id: 'impersonation', label: t.disputeImpersonation },
-    { id: 'other', label: t.disputeOther },
+  const categoryOptions: { id: DisputeCategory; zh: string; en: string }[] = [
+    { id: 'harassment', zh: '⚠️ 暴力威脅與人身安全', en: '⚠️ Violence & Personal Safety' },
+    { id: 'dangerous_items', zh: '🔥 公共危險與違禁物品', en: '🔥 Dangerous or Prohibited Items' },
+    { id: 'fraud', zh: '💰 詐騙與惡意收款不履約', en: '💰 Fraud & Unfulfilled Payment' },
+    { id: 'verbal_abuse', zh: '🤬 言語騷擾、歧視與人身攻擊', en: '🤬 Verbal Harassment & Discrimination' },
+    { id: 'sex_restriction_violation', zh: '🚻 違反宿舍／廁所生理性別規定', en: '🚻 Dorm / Restroom Sex Restriction Violation' },
+    { id: 'no_show', zh: '👻 無故放鳥與惡意爽約', en: '👻 No-Show & Malicious Absence' },
+    { id: 'spam', zh: '📢 廣告洗版與非校園相關內容', en: '📢 Spam & Non-Campus Content' },
+    { id: 'other', zh: '📝 其他違規事項', en: '📝 Other Violations' },
   ];
 
+  const toggleCategory = (id: DisputeCategory) => {
+    setSelectedCategories((prev) =>
+      prev.includes(id)
+        ? prev.length > 1
+          ? prev.filter((c) => c !== id)
+          : prev // keep at least 1
+        : [...prev, id]
+    );
+  };
+
   const handleSelectEvidence = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []).slice(0, 5 - evidencePreviews.length);
+    if (files.length === 0) return;
     setUploadError('');
-
-    if (!file.type.startsWith('image/')) {
-      setUploadError(
-        lang === 'zh' ? '請選擇圖片檔案（JPG / PNG / WebP）。' : 'Please choose an image file.'
-      );
-      return;
-    }
-
     setIsProcessingImage(true);
+
     try {
-      const compressed = await compressImageToDataUrl(file);
-      setEvidenceFile(file);
-      setEvidencePreviewUrl(compressed);
+      const newItems: { file: File; url: string }[] = [];
+      for (const file of files) {
+        if (!file.type.startsWith('image/')) continue;
+        const compressed = await compressImageToDataUrl(file);
+        newItems.push({ file, url: compressed });
+      }
+      setEvidencePreviews((prev) => [...prev, ...newItems].slice(0, 5));
     } catch {
       setUploadError(
-        lang === 'zh' ? '圖片讀取失敗，請改用其他截圖檔案。' : 'Failed to process image.'
+        lang === 'zh' ? '部分圖片讀取失敗，請重新選擇。' : 'Failed to process some images.'
       );
     } finally {
       setIsProcessingImage(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
-  const handleClearEvidence = () => {
-    setEvidenceFile(null);
-    setEvidencePreviewUrl('');
-    setUploadError('');
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+  const handleRemoveEvidence = (index: number) => {
+    setEvidencePreviews((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setIsSubmitting(true);
+
     try {
-      let finalEvidenceUrl: string | undefined;
-      if (evidencePreviewUrl && evidenceFile) {
-        finalEvidenceUrl = await uploadEvidenceWithFallback(
-          evidenceFile,
-          evidencePreviewUrl,
-          currentUser.id
-        );
-      } else if (evidencePreviewUrl) {
-        finalEvidenceUrl = evidencePreviewUrl;
+      const uploadedUrls: string[] = [];
+      for (const item of evidencePreviews) {
+        let finalUrl = item.url;
+        if (auth.currentUser) {
+          try {
+            const res = await fetch(item.url);
+            const blob = await res.blob();
+            const safeName = item.file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 40) || 'evidence.jpg';
+            const storageRef = ref(storage, `report_evidence/${currentUser.id}/${Date.now()}_${safeName}`);
+            const snap = await uploadBytes(storageRef, blob, { contentType: 'image/jpeg' });
+            const url = await getDownloadURL(snap.ref);
+            if (url && url.length <= 250000) finalUrl = url;
+          } catch {
+            // fallback to data url
+          }
+        }
+        uploadedUrls.push(finalUrl);
       }
 
+      const primaryCategory = selectedCategories[0] || 'no_show';
       await onSubmitReport({
         order,
         post,
-        category,
+        category: primaryCategory,
+        categories: selectedCategories,
         description:
           description.trim() ||
           (lang === 'zh' ? '校園安全舉報提交' : 'Campus safety report submitted'),
-        evidenceUrl: finalEvidenceUrl,
+        evidenceUrl: uploadedUrls[0],
+        evidenceUrls: uploadedUrls,
       });
-      setDescription('');
-      handleClearEvidence();
+
+      onShowToast?.(
+        lang === 'zh'
+          ? '✅ 舉報已送出，聊天室已即時安全鎖定，管理員將儘速審查。'
+          : '✅ Report submitted. Chat is locked securely for admin review.'
+      );
       onClose();
     } finally {
       setIsSubmitting(false);
@@ -240,10 +220,10 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[92vh] ${LIQUID_GLASS_CARD}`}
+        className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[92vh] ${LIQUID_GLASS_CARD}`}
       >
         {/* Header */}
-        <div className="bg-rose-950/90 backdrop-blur-md text-white px-4 pb-4 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 flex items-center justify-between shrink-0 border-b border-rose-800/60">
+        <div className="bg-rose-950/90 backdrop-blur-md text-white px-5 pb-4 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 flex items-center justify-between shrink-0 border-b border-rose-800/60">
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
             <div className="min-w-0">
@@ -262,31 +242,47 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
           </button>
         </div>
 
-        {/* Policy Banner: Temporary Freeze & Invisible Review */}
+        {/* Policy Banner */}
         <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/80 text-amber-950 dark:text-amber-200 flex items-start gap-2 shrink-0">
           <Lock className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
           <p className="text-[11px] leading-relaxed">
             {lang === 'zh'
-              ? '送出後對話將暫時凍結並保密進入管理員審核（不提前通知對方或直接扣分）；僅經確認違規才扣除 10 分並終止訂單，駁回則恢復對話並開放無責取消。'
-              : 'Chat pauses privately for admin review without notifying the target or auto-penalizing. Penalties (-10 trust pts) apply only if confirmed; dismissed reports resume chat with no-fault cancel enabled.'}
+              ? '送出後對話將立即暫時凍結並保密進入管理員審核；經確認違規將扣除 10 分並終止訂單，舉報者身分將永久匿名保護。'
+              : 'Chat pauses privately for admin review. Penalties apply only if confirmed; reporter identity is permanently protected.'}
           </p>
         </div>
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
-          <div>
-            <label className="block text-slate-700 dark:text-slate-200 font-bold mb-1.5">
-              {t.disputeReason}
+          {/* Multi-Select Checkboxes */}
+          <div className="space-y-2">
+            <label className="block text-slate-800 dark:text-slate-100 font-bold">
+              {lang === 'zh' ? '選擇違規事項（可複選多項）' : 'Violation Categories (Multi-select)'}
             </label>
-            <WheelPicker<DisputeCategory>
-              options={categories.map((cat) => ({
-                id: cat.id,
-                label: cat.label,
-              }))}
-              value={category}
-              onChange={(val) => setCategory(val)}
-              ariaLabel={t.disputeReason}
-            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {categoryOptions.map((opt) => {
+                const checked = selectedCategories.includes(opt.id);
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => toggleCategory(opt.id)}
+                    className={`p-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      checked
+                        ? 'bg-rose-50/90 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200 font-bold'
+                        : 'bg-white/70 dark:bg-slate-900/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="truncate">{lang === 'zh' ? opt.zh : opt.en}</span>
+                    {checked ? (
+                      <CheckSquare className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                    ) : (
+                      <Square className="w-4 h-4 text-slate-400 shrink-0 opacity-60" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div>
@@ -306,66 +302,70 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
             />
           </div>
 
-          {/* Evidence Upload + Preview Thumbnail */}
+          {/* Multiple Evidence Upload */}
           <div className="space-y-2">
-            <label className="block text-slate-700 dark:text-slate-200 font-bold">
-              {lang === 'zh'
-                ? '上傳佐證截圖 / 憑證 (建議附上，有助加速審核)'
-                : 'Upload Evidence Screenshot (Recommended)'}
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="block text-slate-700 dark:text-slate-200 font-bold">
+                {lang === 'zh'
+                  ? `上傳佐證截圖（已選 ${evidencePreviews.length}/5 張）`
+                  : `Evidence Screenshots (${evidencePreviews.length}/5)`}
+              </label>
+            </div>
 
             <input
               ref={fileInputRef}
               type="file"
               accept="image/*"
+              multiple
               onChange={handleSelectEvidence}
               className="hidden"
             />
 
-            {!evidencePreviewUrl ? (
+            {evidencePreviews.length < 5 && (
               <button
                 type="button"
                 disabled={isProcessingImage}
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full py-4 px-3 border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-rose-400 bg-slate-50 dark:bg-slate-900/70 hover:bg-rose-50/40 dark:hover:bg-rose-950/30 rounded-xl flex flex-col items-center justify-center gap-1.5 text-slate-600 dark:text-slate-300 cursor-pointer transition-colors"
+                className="w-full py-3 px-3 border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-rose-400 bg-slate-50 dark:bg-slate-900/70 hover:bg-rose-50/40 dark:hover:bg-rose-950/30 rounded-xl flex items-center justify-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer transition-colors"
               >
-                <Upload className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                <Upload className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                 <span className="font-semibold text-[11px]">
                   {isProcessingImage
                     ? lang === 'zh'
-                      ? '圖片壓縮處理中...'
-                      : 'Processing image...'
+                      ? '圖片處理中...'
+                      : 'Processing...'
                     : lang === 'zh'
-                      ? '點擊選擇聊天截圖、轉帳或面交憑證照片'
-                      : 'Tap to attach chat / receipt screenshot'}
-                </span>
-                <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                  {lang === 'zh' ? '支援 JPG / PNG / WebP（自動最佳化大小）' : 'JPG / PNG / WebP'}
+                      ? '＋ 點擊選擇多張聊天截圖或轉帳憑證'
+                      : '+ Add Evidence Screenshots'}
                 </span>
               </button>
-            ) : (
-              <div className="p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-sky-600 dark:text-sky-400 font-semibold min-w-0">
-                    <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">
-                      {evidenceFile?.name || (lang === 'zh' ? '已附佐證截圖' : 'Evidence attached')}
+            )}
+
+            {evidencePreviews.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+                {evidencePreviews.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-1 flex flex-col items-center group"
+                  >
+                    <img
+                      src={item.url}
+                      alt={`Preview ${idx + 1}`}
+                      className="w-full h-24 object-cover rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveEvidence(idx)}
+                      aria-label="Remove image"
+                      className="absolute top-2 right-2 p-1 rounded-full bg-rose-600 text-white shadow-md hover:bg-rose-700 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate w-full px-1 text-center mt-1">
+                      {item.file.name.slice(0, 16)}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleClearEvidence}
-                    className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    <span>{lang === 'zh' ? '移除' : 'Remove'}</span>
-                  </button>
-                </div>
-                <img
-                  src={evidencePreviewUrl}
-                  alt="Evidence preview"
-                  className="w-full max-h-40 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                />
+                ))}
               </div>
             )}
 
@@ -388,7 +388,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
               className="px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
             >
               {isSubmitting ? (
-                <span>{lang === 'zh' ? '送出中...' : 'Submitting...'}</span>
+                <span>{lang === 'zh' ? '送出舉報中...' : 'Submitting...'}</span>
               ) : (
                 <>
                   <ShieldAlert className="w-3.5 h-3.5" />
