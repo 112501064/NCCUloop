@@ -16,7 +16,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   lang,
 }) => {
   return (
-    <header className={`sticky top-0 z-30 border-b transition-colors ${LIQUID_GLASS_SURFACE}`}>
+    <header className={`sticky top-0 z-30 border-b transition-colors pt-[env(safe-area-inset-top)] ${LIQUID_GLASS_SURFACE}`}>
       <div className="max-w-4xl mx-auto px-4 h-13 flex items-center justify-between gap-4">
         {/* Brand */}
         <div className="flex items-center min-w-0">

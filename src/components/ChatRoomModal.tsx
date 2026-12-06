@@ -15,6 +15,7 @@ import {
   onSnapshot,
   addDoc,
   updateDoc,
+  deleteField,
   getDoc,
   doc,
   serverTimestamp,
@@ -80,6 +81,9 @@ interface ChatRoomModalProps {
   onApproveOrder?: (order: OrderItem) => Promise<void> | void;
   onDeclineOrder?: (order: OrderItem) => Promise<void> | void;
   onCancelOrder?: (order: OrderItem) => Promise<void> | void;
+  onRequestMutualCancel?: (order: OrderItem) => Promise<void> | void;
+  onRespondMutualCancel?: (order: OrderItem, accept: boolean) => Promise<void> | void;
+  onContinueTask?: (order: OrderItem) => Promise<void> | void;
   onNoFaultCancelOrder?: (order: OrderItem) => Promise<void> | void;
   onAdjustOrderDeal?: (
     order: OrderItem,
@@ -269,6 +273,9 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   onApproveOrder,
   onDeclineOrder,
   onCancelOrder,
+  onRequestMutualCancel,
+  onRespondMutualCancel,
+  onContinueTask,
   onNoFaultCancelOrder,
   onAdjustOrderDeal,
   onMarkOrderRead,
@@ -289,6 +296,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const [showCalendarOptions, setShowCalendarOptions] = useState<boolean>(false);
   const [showCancelOrderConfirm, setShowCancelOrderConfirm] = useState<boolean>(false);
   const [isCancellingOrder, setIsCancellingOrder] = useState<boolean>(false);
+  const [showMutualCancelConfirm, setShowMutualCancelConfirm] = useState<boolean>(false);
+  const [isProcessingMutualCancel, setIsProcessingMutualCancel] = useState<boolean>(false);
   const [showNoFaultCancelConfirm, setShowNoFaultCancelConfirm] = useState<boolean>(false);
   const [isNoFaultCancelling, setIsNoFaultCancelling] = useState<boolean>(false);
   const [showTaskInfoModal, setShowTaskInfoModal] = useState<boolean>(false);
@@ -386,6 +395,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       setShowCalendarOptions(false);
       setShowTaskInfoModal(false);
       setShowCancelOrderConfirm(false);
+      setShowMutualCancelConfirm(false);
       setShowNoFaultCancelConfirm(false);
       setShowAdjustDealModal(false);
       setPreviewImageUrl(null);
@@ -488,7 +498,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const isEmergency = order.taskCategory === 'emergency';
   const isPendingApproval =
     order.status === 'pending_approval' || order.status === 'pending_confirm';
-  const isUnderReview = order.status === 'under_review';
+  const isUnderReview = order.status === 'under_review' || order.status === 'reported';
   const isTerminatedViolation = order.status === 'terminated_violation';
   const isDisputed = order.status === 'disputed';
   const isCancelled = order.status === 'cancelled';
@@ -754,6 +764,27 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     }
   };
 
+  const handleConfirmMutualCancelRequest = async () => {
+    if (!onRequestMutualCancel || isProcessingMutualCancel) return;
+    setIsProcessingMutualCancel(true);
+    try {
+      await onRequestMutualCancel(order);
+      setShowMutualCancelConfirm(false);
+    } finally {
+      setIsProcessingMutualCancel(false);
+    }
+  };
+
+  const handleRespondMutualCancelClick = async (accept: boolean) => {
+    if (!onRespondMutualCancel || isProcessingMutualCancel) return;
+    setIsProcessingMutualCancel(true);
+    try {
+      await onRespondMutualCancel(order, accept);
+    } finally {
+      setIsProcessingMutualCancel(false);
+    }
+  };
+
   const handleTogglePaymentConfirm = async () => {
     const notice = isPayer
       ? lang === 'zh'
@@ -762,13 +793,40 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       : lang === 'zh'
         ? '［收款確認］確認已收到款項！'
         : '[Payment] Confirmed payment received!';
-    const patch: Partial<OrderItem> = {
-      ...(isCreator ? { creatorPaidConfirmed: true } : { accepterPaidConfirmed: true }),
-      lastMessageText: notice.slice(0, 200),
-      lastMessageSenderUid: currentUser.id,
-      lastMessageAtMs: Date.now(),
-    };
-    await updateOrderFields(patch);
+
+    if (!useFirestoreRealtime || !auth.currentUser) {
+      onLocalUpdateOrder?.(order.id, {
+        ...(isCreator ? { creatorPaidConfirmed: true } : { accepterPaidConfirmed: true }),
+        canNoFaultCancel: false,
+        safetyCheckResumed: true,
+        cancelRequestedByUid: undefined,
+        cancelRequestedAtMs: undefined,
+        lastMessageText: notice.slice(0, 200),
+        lastMessageSenderUid: currentUser.id,
+        lastMessageAtMs: Date.now(),
+      });
+    } else {
+      const paymentPatch: Record<string, unknown> = {
+        ...(isCreator ? { creatorPaidConfirmed: true } : { accepterPaidConfirmed: true }),
+        canNoFaultCancel: false,
+        safetyCheckResumed: true,
+        lastMessageText: notice.slice(0, 200),
+        lastMessageSenderUid: currentUser.id,
+        lastMessageAtMs: Date.now(),
+        updatedAt: serverTimestamp(),
+      };
+      if (order.cancelRequestedByUid) {
+        paymentPatch.cancelRequestedByUid = deleteField();
+        paymentPatch.cancelRequestedAtMs = deleteField();
+      }
+      try {
+        await updateDoc(doc(db, 'orders', order.id), paymentPatch);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+        return;
+      }
+    }
+
     await sendTextMessage(notice, true);
     onShowToast(
       isPayer
@@ -885,17 +943,33 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   };
 
   const tagOptions = lang === 'zh' ? REVIEW_QUICK_TAGS_ZH : REVIEW_QUICK_TAGS_EN;
-  const canReport = !alreadyDismissed && !isChatLocked && order.status !== 'completed';
+  const isAnyPaidConfirmed = Boolean(order.creatorPaidConfirmed || order.accepterPaidConfirmed);
+  const canUseNoFaultCancel = Boolean(
+    order.canNoFaultCancel &&
+      order.status === 'in_progress' &&
+      !isAnyPaidConfirmed &&
+      !order.creatorDoneConfirmed &&
+      !order.accepterDoneConfirmed
+  );
+  const canReport = !alreadyDismissed && !isChatLocked;
   const canRequestReveal =
     !isReportedTarget && !isDormRestricted && !isNonAnonymousTask && !bothRevealed;
   const canAdjustDeal =
     isCreator && !isChatLocked && order.status !== 'completed' && Boolean(onAdjustOrderDeal);
-  const canAccepterCancel =
+  const canWithdrawPendingApplication =
     !isCreator &&
     !isChatLocked &&
-    !order.accepterDoneConfirmed &&
-    (isPendingApproval || order.status === 'in_progress') &&
+    isPendingApproval &&
     Boolean(onCancelOrder);
+  const canRequestMutualCancel =
+    !isChatLocked &&
+    order.status === 'in_progress' &&
+    !isAnyPaidConfirmed &&
+    !order.creatorDoneConfirmed &&
+    !order.accepterDoneConfirmed &&
+    !order.cancelRequestedByUid &&
+    !canUseNoFaultCancel &&
+    Boolean(onRequestMutualCancel);
 
   // Single State-Driven Contextual Action Bar above message input
   const renderSingleStateBar = () => {
@@ -904,11 +978,11 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         <div className="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/50 border-t border-amber-200 dark:border-amber-800/80 text-[11px] text-amber-950 dark:text-amber-200 font-medium shrink-0">
           {isReporter
             ? lang === 'zh'
-              ? '🛡️ 舉報憑證已送出，對話已暫時凍結，等待管理員審核'
-              : '🛡️ Report evidence submitted. Chat is temporarily frozen pending admin review.'
+              ? '🔒 舉報憑證已送出，雙方對話已即時凍結，等待管理員審核'
+              : '🔒 Report submitted. Chat is frozen for both sides pending admin review.'
             : lang === 'zh'
-              ? '🛡️ 案件已進入管理員安全審查，對話與對方資料已暫時鎖定'
-              : '🛡️ Case is under admin safety review; chat and peer details are locked.'}
+              ? '🔒 案件已進入管理員安全審查，對話、傳圖與操作選單已凍結'
+              : '🔒 Case is under admin safety review; chat, uploads & menus are frozen.'}
         </div>
       );
     }
@@ -1011,13 +1085,13 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               ? '⏳ 已送出接單申請，等待發布者審核確認'
               : '⏳ Application sent, waiting for creator approval'}
           </span>
-          {canAccepterCancel && (
+          {canWithdrawPendingApplication && (
             <button
               type="button"
               onClick={() => setShowCancelOrderConfirm(true)}
               className="min-h-[34px] px-2.5 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-[11px] font-semibold cursor-pointer shrink-0"
             >
-              {lang === 'zh' ? '取消接單' : 'Cancel'}
+              {lang === 'zh' ? '撤回申請' : 'Withdraw'}
             </button>
           )}
         </div>
@@ -1038,14 +1112,25 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {order.canNoFaultCancel && onNoFaultCancelOrder && (
-              <button
-                type="button"
-                onClick={() => setShowNoFaultCancelConfirm(true)}
-                className="min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-semibold cursor-pointer"
-              >
-                {lang === 'zh' ? '無責取消' : 'Cancel'}
-              </button>
+            {canUseNoFaultCancel && onNoFaultCancelOrder && (
+              <>
+                {onContinueTask && (
+                  <button
+                    type="button"
+                    onClick={() => void onContinueTask(order)}
+                    className="min-h-[38px] px-2.5 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    {lang === 'zh' ? '繼續任務' : 'Continue'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowNoFaultCancelConfirm(true)}
+                  className="min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-semibold cursor-pointer"
+                >
+                  {lang === 'zh' ? '無責取消' : 'Cancel'}
+                </button>
+              </>
             )}
 
             {myPaidConfirmed ? (
@@ -1087,9 +1172,9 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       return (
         <div className="px-3.5 py-2.5 bg-white dark:bg-slate-900 border-t border-slate-200/90 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
           <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-            {order.canNoFaultCancel
+            {canUseNoFaultCancel
               ? lang === 'zh'
-                ? '✅ 對話已恢復，可繼續或無責取消'
+                ? '✅ 對話已恢復，可繼續任務或無責取消'
                 : '✅ Chat resumed; continue or no-fault cancel'
               : myDoneConfirmed
                 ? lang === 'zh'
@@ -1105,14 +1190,25 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </span>
 
           <div className="flex items-center gap-2 shrink-0">
-            {order.canNoFaultCancel && onNoFaultCancelOrder && (
-              <button
-                type="button"
-                onClick={() => setShowNoFaultCancelConfirm(true)}
-                className="min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-semibold cursor-pointer"
-              >
-                {lang === 'zh' ? '🤝 無責取消' : '🤝 Cancel'}
-              </button>
+            {canUseNoFaultCancel && onNoFaultCancelOrder && (
+              <>
+                {onContinueTask && (
+                  <button
+                    type="button"
+                    onClick={() => void onContinueTask(order)}
+                    className="min-h-[38px] px-2.5 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    {lang === 'zh' ? '繼續任務' : 'Continue'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowNoFaultCancelConfirm(true)}
+                  className="min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-semibold cursor-pointer"
+                >
+                  {lang === 'zh' ? '🤝 無責取消' : '🤝 Cancel'}
+                </button>
+              </>
             )}
 
             {!myDoneConfirmed && (
@@ -1245,7 +1341,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         className="relative liquid-glass-specular bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl sm:rounded-3xl w-full max-w-lg h-full sm:h-[90vh] flex flex-col shadow-[0_8px_32px_rgba(15,23,42,0.12)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.45)] sm:border border-white/60 dark:border-white/15 overflow-hidden text-xs"
       >
         {/* Minimalist Top Bar: Icon-only Back | Center Peer Nickname | Right ••• */}
-        <header className="h-14 px-2 sm:px-3 bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border-b border-white/60 dark:border-white/15 grid grid-cols-[1fr_auto_1fr] items-center shrink-0">
+        <header className="min-h-14 pt-[max(env(safe-area-inset-top),8px)] sm:pt-0 sm:h-14 px-2 sm:px-3 pb-1.5 sm:pb-0 bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border-b border-white/60 dark:border-white/15 grid grid-cols-[1fr_auto_1fr] items-center shrink-0">
           <div className="flex items-center justify-start">
             <button
               type="button"
@@ -1294,7 +1390,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </button>
 
           <div className="flex items-center justify-end">
-            {!isReportedTarget && (
+            {!isUnderReview && !isReportedTarget && (
               <button
                 type="button"
                 onClick={() => setShowMoreSheet(true)}
@@ -1306,6 +1402,19 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             )}
           </div>
         </header>
+
+        {/* Prominent Top Freeze Banner When Reported / Under Review */}
+        {isUnderReview && (
+          <div className="px-4 py-2.5 bg-amber-50/95 dark:bg-amber-950/75 border-b border-amber-200 dark:border-amber-800/80 text-[11px] font-semibold text-amber-950 dark:text-amber-100 leading-relaxed shrink-0">
+            {isReporter
+              ? lang === 'zh'
+                ? '🔒 案件已進入安全審查鎖定中，您的舉報與證據已送交管理員核對（雙方傳訊、傳圖與操作選單已凍結）。'
+                : '🔒 Case locked under safety review. Your report & evidence are under admin review (messaging & menus frozen).'
+              : lang === 'zh'
+                ? '🔒 案件已進入安全審查鎖定中，為保障雙方權益，目前已暫時凍結傳訊、傳圖與功能操作，請靜候管理員核對。'
+                : '🔒 Case locked under safety review. Messaging, uploads, and actions are frozen pending admin review.'}
+          </div>
+        )}
 
         {/* Clean Message Thread Body */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-stone-50/70 dark:bg-slate-950/40">
@@ -1350,6 +1459,59 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           <div ref={messagesEndRef} />
         </div>
 
+        {/* Mutual Negotiated Cancel Pending Banner */}
+        {!isChatLocked &&
+          order.status === 'in_progress' &&
+          order.cancelRequestedByUid &&
+          !isAnyPaidConfirmed &&
+          onRespondMutualCancel && (
+            <div className="px-3.5 py-2.5 bg-sky-50/95 dark:bg-sky-950/60 border-t border-sky-200 dark:border-sky-800/80 flex items-center justify-between gap-2 shrink-0">
+              {order.cancelRequestedByUid === currentUser.id ? (
+                <>
+                  <span className="text-[11px] font-semibold text-sky-900 dark:text-sky-100 truncate">
+                    {lang === 'zh'
+                      ? '🤝 已提出協商取消申請，等待對方點擊同意（不扣分）'
+                      : '🤝 Mutual cancel requested, awaiting peer agreement'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isProcessingMutualCancel}
+                    onClick={() => void handleRespondMutualCancelClick(false)}
+                    className="min-h-[34px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer shrink-0 disabled:opacity-50"
+                  >
+                    {lang === 'zh' ? '撤回申請' : 'Withdraw'}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="text-[11px] font-semibold text-sky-900 dark:text-sky-100 leading-snug">
+                    {lang === 'zh'
+                      ? '🤝 對方提出協商取消訂單（同意後不扣分並釋出名額）'
+                      : '🤝 Peer requested mutual cancel (no penalty, spot released)'}
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isProcessingMutualCancel}
+                      onClick={() => void handleRespondMutualCancelClick(false)}
+                      className="min-h-[34px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {lang === 'zh' ? '婉拒' : 'Decline'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isProcessingMutualCancel}
+                      onClick={() => void handleRespondMutualCancelClick(true)}
+                      className="min-h-[34px] px-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {lang === 'zh' ? '同意取消' : 'Agree Cancel'}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
         {/* Single State-Driven Contextual Action Bar */}
         {renderSingleStateBar()}
 
@@ -1372,17 +1534,25 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </div>
         )}
 
-        {/* Message Input Bar + Real Image Upload (Hidden/Locked for Reported Target #11) */}
-        {isReportedTarget ? (
-          <div className="px-4 py-3 bg-slate-100/90 dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
-            {lang === 'zh'
-              ? '🔒 案件審查鎖定中，已全面停止輸入、傳圖與功能操作'
-              : '🔒 Locked during safety review — messaging, uploads & actions disabled'}
+        {/* Message Input Bar + Real Image Upload (Hidden/Locked for BOTH Sides when Frozen/Locked) */}
+        {isChatLocked ? (
+          <div className="px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)] bg-slate-100/90 dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+            {isUnderReview
+              ? lang === 'zh'
+                ? '🔒 案件審查鎖定中，已全面停止發送訊息、圖片上傳與功能操作'
+                : '🔒 Locked during safety review — messaging, uploads & actions disabled'
+              : isTerminatedViolation
+                ? lang === 'zh'
+                  ? '⛔ 此訂單已裁決終止，對話維持永久鎖定'
+                  : '⛔ Order terminated; chat permanently locked'
+                : lang === 'zh'
+                  ? '🔒 此訂單已結束，無法再發送訊息'
+                  : '🔒 Order closed — messaging disabled'}
           </div>
         ) : (
           <form
             onSubmit={handleSendForm}
-            className="px-3 py-2.5 bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-2 shrink-0"
+            className="px-3 pt-2.5 pb-[max(env(safe-area-inset-bottom),10px)] bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-2 shrink-0"
           >
             <input
               ref={imageInputRef}
@@ -1393,7 +1563,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             />
             <button
               type="button"
-              disabled={isChatLocked || isUploadingImage}
+              disabled={isUploadingImage}
               onClick={() => imageInputRef.current?.click()}
               className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
               title={lang === 'zh' ? '上傳圖片' : 'Upload image'}
@@ -1408,32 +1578,15 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
             <input
               type="text"
-              disabled={isChatLocked}
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder={
-                isUnderReview
-                  ? lang === 'zh'
-                    ? '對話已暫時凍結，等待管理員審核...'
-                    : 'Chat frozen pending admin review...'
-                  : isTerminatedViolation
-                    ? lang === 'zh'
-                      ? '此訂單已終止，對話維持鎖定'
-                      : 'Order terminated; chat locked'
-                    : isChatLocked
-                      ? lang === 'zh'
-                        ? '此對話已鎖定'
-                        : 'Chat locked'
-                      : lang === 'zh'
-                        ? '輸入訊息...'
-                        : 'Message...'
-              }
-              className="flex-1 min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400 disabled:opacity-50"
+              placeholder={lang === 'zh' ? '輸入訊息...' : 'Message...'}
+              className="flex-1 min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-sky-400"
             />
 
             <button
               type="submit"
-              disabled={!inputText.trim() || isSending || isChatLocked}
+              disabled={!inputText.trim() || isSending}
               className="min-h-[40px] px-4 bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white font-bold rounded-2xl transition-all cursor-pointer flex items-center gap-1 shrink-0"
             >
               <Send className="w-3.5 h-3.5" />
@@ -1444,7 +1597,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
         {/* Centered Liquid Glass Action Modal (Triggered by •••) */}
         <AnimatePresence>
-          {showMoreSheet && !isReportedTarget && (
+          {showMoreSheet && !isUnderReview && !isReportedTarget && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1606,7 +1759,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                     </button>
                   )}
 
-                  {canAccepterCancel && (
+                  {canWithdrawPendingApplication && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1616,7 +1769,21 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                       className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                     >
                       <Ban className="w-4 h-4 shrink-0" />
-                      <span>{lang === 'zh' ? '取消接單' : 'Cancel Order'}</span>
+                      <span>{lang === 'zh' ? '撤回接單申請' : 'Withdraw Application'}</span>
+                    </button>
+                  )}
+
+                  {canRequestMutualCancel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreSheet(false);
+                        setShowMutualCancelConfirm(true);
+                      }}
+                      className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-colors cursor-pointer"
+                    >
+                      <Ban className="w-4 h-4 shrink-0" />
+                      <span>{lang === 'zh' ? '🤝 申請協商取消' : '🤝 Request Mutual Cancel'}</span>
                     </button>
                   )}
 
@@ -1630,7 +1797,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                       className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                     >
                       <ShieldAlert className="w-4 h-4 shrink-0" />
-                      <span>{lang === 'zh' ? '🛡️ 舉報與爭議處理' : '🛡️ Report & Dispute'}</span>
+                      <span>{lang === 'zh' ? '🚨 舉報此案件' : '🚨 Report This Order'}</span>
                     </button>
                   )}
                 </div>
@@ -1650,7 +1817,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             type="button"
             onClick={() => setPreviewImageUrl(null)}
             aria-label={lang === 'zh' ? '關閉圖片' : 'Close image'}
-            className="absolute top-4 right-4 p-2 rounded-full bg-slate-900/70 text-white hover:bg-slate-800 cursor-pointer"
+            className="absolute top-[max(env(safe-area-inset-top),16px)] right-4 p-2 rounded-full bg-slate-900/70 text-white hover:bg-slate-800 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -1714,7 +1881,52 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         </div>
       )}
 
-      {/* Adjust Price / Extend Time Sub-Modal (Creator Only) */}
+      {/* Mutual Negotiated Cancel Confirmation Modal */}
+      {showMutualCancelConfirm && (
+        <div className={`fixed inset-0 z-[60] flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={SPRING_PHYSICS}
+            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${LIQUID_GLASS_CARD}`}
+          >
+            <div className="space-y-1.5">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                {lang === 'zh' ? '🤝 申請協商取消訂單？' : '🤝 Request Mutual Cancellation?'}
+              </h3>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                {lang === 'zh'
+                  ? '訂單成立後不可單方面取消。提出後須由對方在聊天室內點擊「同意取消」，訂單才會解除並釋出名額回大廳（雙方皆不扣信任分）。'
+                  : 'Confirmed orders require both sides to agree. The order cancels with zero trust penalty only after your peer taps Agree Cancel.'}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isProcessingMutualCancel}
+                onClick={() => setShowMutualCancelConfirm(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-semibold cursor-pointer"
+              >
+                {lang === 'zh' ? '再想想' : 'Back'}
+              </button>
+              <button
+                type="button"
+                disabled={isProcessingMutualCancel}
+                onClick={() => void handleConfirmMutualCancelRequest()}
+                className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white font-bold cursor-pointer"
+              >
+                {isProcessingMutualCancel
+                  ? lang === 'zh'
+                    ? '送出中...'
+                    : 'Sending...'
+                  : lang === 'zh'
+                    ? '送出協商申請'
+                    : 'Send Request'}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
       {showAdjustDealModal && (
         <div className={`fixed inset-0 z-[60] flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}>
           <motion.form
@@ -1874,7 +2086,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             transition={SPRING_PHYSICS}
             className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${LIQUID_GLASS_CARD}`}
           >
-            <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 py-4 flex items-center justify-between shrink-0 border-b border-white/10">
+            <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 border-b border-white/10">
               <div className="flex items-center gap-2 min-w-0">
                 <ClipboardList className="w-4 h-4 text-sky-400 shrink-0" />
                 <h3 className="text-sm font-bold truncate">

@@ -243,7 +243,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[92vh] ${LIQUID_GLASS_CARD}`}
       >
         {/* Header */}
-        <div className="bg-rose-950/90 backdrop-blur-md text-white p-4 flex items-center justify-between shrink-0 border-b border-rose-800/60">
+        <div className="bg-rose-950/90 backdrop-blur-md text-white px-4 pb-4 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 flex items-center justify-between shrink-0 border-b border-rose-800/60">
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
             <div className="min-w-0">

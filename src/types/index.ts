@@ -299,6 +299,7 @@ export type OrderStatus =
   | 'pending_confirm'
   | 'in_progress'
   | 'under_review'
+  | 'reported'
   | 'terminated_violation'
   | 'completed'
   | 'disputed'
@@ -332,6 +333,7 @@ export interface OrderItem {
   accepterAnonymous: boolean;
   accepterAnonAlias?: string;
   status: OrderStatus;
+  preReportStatus?: OrderStatus;
   creatorPaidConfirmed: boolean;
   accepterPaidConfirmed: boolean;
   creatorDoneConfirmed: boolean;
@@ -347,6 +349,8 @@ export interface OrderItem {
   canNoFaultCancel?: boolean;
   safetyCheckResumed?: boolean;
   noFaultCancelledByUid?: string;
+  cancelRequestedByUid?: string;
+  cancelRequestedAtMs?: number;
   creatorReportDismissed?: boolean;
   accepterReportDismissed?: boolean;
   lastMessageText?: string;

@@ -189,11 +189,12 @@ service cloud.firestore {
           'isFemaleDormOnly', 'sexRestriction',
           'creatorUid', 'creatorName', 'creatorRealName', 'creatorAnonymous', 'creatorAnonAlias',
           'accepterUid', 'accepterName', 'accepterRealName', 'accepterAnonymous', 'accepterAnonAlias',
-          'status', 'creatorPaidConfirmed', 'accepterPaidConfirmed',
+          'status', 'preReportStatus', 'creatorPaidConfirmed', 'accepterPaidConfirmed',
           'creatorDoneConfirmed', 'accepterDoneConfirmed',
           'revealCreator', 'revealAccepter', 'completedAtMs', 'disputeReason', 'disputedByUid',
           'reportedByUid', 'reportedTargetUid', 'frozenAtMs',
           'canNoFaultCancel', 'safetyCheckResumed', 'noFaultCancelledByUid',
+          'cancelRequestedByUid', 'cancelRequestedAtMs',
           'creatorReportDismissed', 'accepterReportDismissed',
           'lastMessageText', 'lastMessageSenderUid', 'lastMessageAtMs',
           'createdAt', 'updatedAt'
@@ -222,7 +223,8 @@ service cloud.firestore {
         && (!('accepterRealName' in data) || (data.accepterRealName is string && data.accepterRealName.size() <= 64))
         && data.accepterAnonymous is bool
         && (!('accepterAnonAlias' in data) || (data.accepterAnonAlias is string && data.accepterAnonAlias.size() <= 64))
-        && data.status in ['pending_approval', 'pending_confirm', 'in_progress', 'under_review', 'terminated_violation', 'completed', 'disputed', 'cancelled']
+        && data.status in ['pending_approval', 'pending_confirm', 'in_progress', 'under_review', 'reported', 'terminated_violation', 'completed', 'disputed', 'cancelled']
+        && (!('preReportStatus' in data) || (data.preReportStatus in ['pending_approval', 'pending_confirm', 'in_progress', 'completed']))
         && data.creatorPaidConfirmed is bool
         && data.accepterPaidConfirmed is bool
         && data.creatorDoneConfirmed is bool
@@ -238,6 +240,8 @@ service cloud.firestore {
         && (!('canNoFaultCancel' in data) || data.canNoFaultCancel is bool)
         && (!('safetyCheckResumed' in data) || data.safetyCheckResumed is bool)
         && (!('noFaultCancelledByUid' in data) || isValidId(data.noFaultCancelledByUid))
+        && (!('cancelRequestedByUid' in data) || isValidId(data.cancelRequestedByUid))
+        && (!('cancelRequestedAtMs' in data) || data.cancelRequestedAtMs is number)
         && (!('creatorReportDismissed' in data) || data.creatorReportDismissed is bool)
         && (!('accepterReportDismissed' in data) || data.accepterReportDismissed is bool)
         && (!('lastMessageText' in data) || (data.lastMessageText is string && data.lastMessageText.size() <= 200))
@@ -503,7 +507,7 @@ service cloud.firestore {
       allow update: if isValidId(orderId)
         && isNccuStudent()
         && isValidOrder(incoming())
-        && !(existing().status in ['completed', 'cancelled', 'terminated_violation'])
+        && !(existing().status in ['cancelled', 'terminated_violation'])
         && incoming().taskId == existing().taskId
         && incoming().creatorUid == existing().creatorUid
         && incoming().accepterUid == existing().accepterUid
@@ -515,47 +519,75 @@ service cloud.firestore {
               'status', 'canNoFaultCancel', 'safetyCheckResumed', 'taskExpireAt',
               'creatorReportDismissed', 'accepterReportDismissed', 'updatedAt'
             ])
-            && incoming().status in ['in_progress', 'terminated_violation'])
+            && incoming().status in ['pending_approval', 'pending_confirm', 'in_progress', 'completed', 'terminated_violation'])
           ||
           (existing().creatorUid == request.auth.uid
-            && existing().status != 'under_review'
+            && !(existing().status in ['under_review', 'reported'])
             && (
-              (incoming().status in ['pending_approval', 'pending_confirm', 'in_progress', 'completed', 'cancelled']
+              (existing().status != 'completed'
+                && incoming().status in ['pending_approval', 'pending_confirm', 'in_progress', 'completed', 'cancelled']
                 && incoming().diff(existing()).affectedKeys().hasOnly([
                   'status', 'creatorPaidConfirmed', 'creatorDoneConfirmed',
                   'revealCreator', 'creatorRealName', 'creatorName',
                   'taskPrice', 'taskExpireAt', 'paymentMethod', 'paymentDirection',
                   'lastMessageText', 'lastMessageSenderUid', 'lastMessageAtMs',
-                  'completedAtMs', 'canNoFaultCancel', 'noFaultCancelledByUid', 'updatedAt'
-                ]))
+                  'completedAtMs', 'canNoFaultCancel', 'safetyCheckResumed', 'noFaultCancelledByUid',
+                  'cancelRequestedByUid', 'cancelRequestedAtMs', 'updatedAt'
+                ])
+                && (
+                  incoming().status != 'cancelled'
+                  || existing().status in ['pending_approval', 'pending_confirm']
+                  || (
+                    existing().creatorPaidConfirmed == false
+                    && existing().accepterPaidConfirmed == false
+                    && (
+                      (('canNoFaultCancel' in existing()) && existing().canNoFaultCancel == true)
+                      || (('cancelRequestedByUid' in existing()) && existing().cancelRequestedByUid == existing().accepterUid)
+                    )
+                  )
+                ))
               ||
-              (incoming().status == 'under_review'
+              (incoming().status in ['reported', 'under_review']
                 && (!('creatorReportDismissed' in existing()) || existing().creatorReportDismissed == false)
                 && incoming().reportedByUid == request.auth.uid
                 && incoming().reportedTargetUid == existing().accepterUid
                 && incoming().diff(existing()).affectedKeys().hasOnly([
-                  'status', 'reportedByUid', 'reportedTargetUid', 'frozenAtMs',
+                  'status', 'preReportStatus', 'reportedByUid', 'reportedTargetUid', 'frozenAtMs',
                   'disputeReason', 'disputedByUid', 'updatedAt'
                 ]))
             ))
           ||
           (existing().accepterUid == request.auth.uid
-            && existing().status != 'under_review'
+            && !(existing().status in ['under_review', 'reported'])
             && (
-              (incoming().status in ['pending_approval', 'pending_confirm', 'in_progress', 'completed', 'cancelled']
+              (existing().status != 'completed'
+                && incoming().status in ['pending_approval', 'pending_confirm', 'in_progress', 'completed', 'cancelled']
                 && incoming().diff(existing()).affectedKeys().hasOnly([
                   'status', 'accepterPaidConfirmed', 'accepterDoneConfirmed',
                   'revealAccepter', 'accepterRealName', 'accepterName',
                   'lastMessageText', 'lastMessageSenderUid', 'lastMessageAtMs',
-                  'completedAtMs', 'canNoFaultCancel', 'noFaultCancelledByUid', 'updatedAt'
-                ]))
+                  'completedAtMs', 'canNoFaultCancel', 'safetyCheckResumed', 'noFaultCancelledByUid',
+                  'cancelRequestedByUid', 'cancelRequestedAtMs', 'updatedAt'
+                ])
+                && (
+                  incoming().status != 'cancelled'
+                  || existing().status in ['pending_approval', 'pending_confirm']
+                  || (
+                    existing().creatorPaidConfirmed == false
+                    && existing().accepterPaidConfirmed == false
+                    && (
+                      (('canNoFaultCancel' in existing()) && existing().canNoFaultCancel == true)
+                      || (('cancelRequestedByUid' in existing()) && existing().cancelRequestedByUid == existing().creatorUid)
+                    )
+                  )
+                ))
               ||
-              (incoming().status == 'under_review'
+              (incoming().status in ['reported', 'under_review']
                 && (!('accepterReportDismissed' in existing()) || existing().accepterReportDismissed == false)
                 && incoming().reportedByUid == request.auth.uid
                 && incoming().reportedTargetUid == existing().creatorUid
                 && incoming().diff(existing()).affectedKeys().hasOnly([
-                  'status', 'reportedByUid', 'reportedTargetUid', 'frozenAtMs',
+                  'status', 'preReportStatus', 'reportedByUid', 'reportedTargetUid', 'frozenAtMs',
                   'disputeReason', 'disputedByUid', 'updatedAt'
                 ]))
             ))
@@ -575,7 +607,7 @@ service cloud.firestore {
           && (
             (isOrderParticipant(orderId)
               && incoming().senderUid == request.auth.uid
-              && !(get(/databases/$(database)/documents/orders/$(orderId)).data.status in ['under_review', 'terminated_violation', 'cancelled']))
+              && !(get(/databases/$(database)/documents/orders/$(orderId)).data.status in ['under_review', 'reported', 'terminated_violation', 'cancelled']))
             ||
             (isAdmin()
               && incoming().senderUid == 'system')

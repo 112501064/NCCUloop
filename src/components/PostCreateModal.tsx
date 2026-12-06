@@ -115,6 +115,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   const [titleEn, setTitleEn] = useState<string>('');
   const [descriptionEn, setDescriptionEn] = useState<string>('');
   const [tutorThreshold, setTutorThreshold] = useState<string>('');
+  const [isCustomTutorThreshold, setIsCustomTutorThreshold] = useState<boolean>(false);
   const [quotaInput, setQuotaInput] = useState<string>('1');
   const [remainingQuotaInput, setRemainingQuotaInput] = useState<string>('1');
   const [selectedLocName, setSelectedLocName] = useState<string>('總圖書館');
@@ -165,7 +166,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       setDescription(editingPost.description);
       setTitleEn(editingPost.titleEn || '');
       setDescriptionEn(editingPost.descriptionEn || '');
-      setTutorThreshold(editingPost.tutorThreshold || '');
+      const initialThreshold = editingPost.tutorThreshold || '';
+      setTutorThreshold(initialThreshold);
+      setIsCustomTutorThreshold(
+        Boolean(initialThreshold && !TUTOR_THRESHOLD_PRESETS.some((p) => p.id === initialThreshold))
+      );
       setQuotaInput(String(editingPost.totalQuota ?? 1));
       setRemainingQuotaInput(
         String(editingPost.remainingQuota ?? editingPost.totalQuota ?? 1)
@@ -225,6 +230,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       setTitleEn('');
       setDescriptionEn('');
       setTutorThreshold('');
+      setIsCustomTutorThreshold(false);
       setQuotaInput('1');
       setRemainingQuotaInput('1');
       setSelectedLocName('總圖書館');
@@ -350,7 +356,12 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       }
       if (data.title) setTitle(data.title);
       if (data.description) setDescription(data.description);
-      if (data.tutorThreshold) setTutorThreshold(data.tutorThreshold);
+      if (data.tutorThreshold) {
+        setTutorThreshold(data.tutorThreshold);
+        setIsCustomTutorThreshold(
+          !TUTOR_THRESHOLD_PRESETS.some((p) => p.id === data.tutorThreshold)
+        );
+      }
       if (typeof data.quotaCount === 'number' && data.quotaCount >= 1) {
         setQuotaInput(String(data.quotaCount));
       }
@@ -644,12 +655,18 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     ...(tutorThreshold && !TUTOR_THRESHOLD_PRESETS.some((p) => p.id === tutorThreshold)
       ? [
           {
-            id: tutorThreshold,
-            label: tutorThreshold,
+            id: '__custom__',
+            label: lang === 'zh' ? '✏️ 自訂條件' : '✏️ Custom Threshold',
             icon: <GraduationCap className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />,
           },
         ]
-      : []),
+      : [
+          {
+            id: '__custom__',
+            label: lang === 'zh' ? '✏️ 自訂條件' : '✏️ Custom Threshold',
+            icon: <GraduationCap className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />,
+          },
+        ]),
   ];
 
   const deadlineWheelOptions: WheelPickerOption<TimeOption>[] = [
@@ -679,7 +696,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
         className={`relative rounded-3xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD}`}
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between shrink-0 bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white">
+        <div className="px-6 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 border-b border-white/10 flex items-center justify-between shrink-0 bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white">
           <div>
             <div className="text-[10px] font-mono text-sky-400 font-bold uppercase tracking-wider">
               LOOP NCCU
@@ -887,11 +904,36 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               </label>
               <WheelPicker
                 options={tutorThresholdWheelOptions}
-                value={tutorThreshold}
-                onChange={setTutorThreshold}
+                value={isCustomTutorThreshold ? '__custom__' : tutorThreshold}
+                onChange={(val) => {
+                  if (val === '__custom__') {
+                    setIsCustomTutorThreshold(true);
+                    if (TUTOR_THRESHOLD_PRESETS.some((p) => p.id === tutorThreshold)) {
+                      setTutorThreshold('');
+                    }
+                  } else {
+                    setIsCustomTutorThreshold(false);
+                    setTutorThreshold(val);
+                  }
+                }}
                 disabled={lockCoreFields}
                 ariaLabel={lang === 'zh' ? '選擇家教或伴讀門檻' : 'Select Tutor Threshold'}
               />
+              {isCustomTutorThreshold && (
+                <input
+                  type="text"
+                  maxLength={80}
+                  disabled={lockCoreFields}
+                  value={tutorThreshold}
+                  onChange={(e) => setTutorThreshold(e.target.value)}
+                  placeholder={
+                    lang === 'zh'
+                      ? '例如：修過微積分甲且 A+、日文 N2 檢定合格'
+                      : 'e.g. Calculus A+ or JLPT N2'
+                  }
+                  className="w-full min-h-[40px] bg-white dark:bg-slate-800 border border-sky-200 dark:border-sky-700 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-60"
+                />
+              )}
             </div>
           )}
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import { GLASS_MODAL_BACKDROP, LIQUID_GLASS_CARD, SPRING_PHYSICS } from './utils/glass';
 import { onAuthStateChanged, signOut, User as FirebaseUser } from 'firebase/auth';
@@ -8,6 +8,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
   addDoc,
   collection,
   query,
@@ -19,6 +20,12 @@ import {
   DocumentData,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import {
+  dispatchPwaNotification,
+  findMatchingSubscribedTag,
+  isTaskInterestingToUser,
+  PwaPushPayload,
+} from './utils/pushNotifications';
 import {
   getEffectiveMutualDirection,
   isAdminEmail,
@@ -324,6 +331,9 @@ function mapOrderDocToOrderItem(docSnap: QueryDocumentSnapshot<DocumentData>): O
     accepterAnonymous: isSexRestricted ? false : Boolean(d.accepterAnonymous),
     accepterAnonAlias: d.accepterAnonAlias ? String(d.accepterAnonAlias) : undefined,
     status: (d.status as OrderItem['status']) || 'pending_approval',
+    preReportStatus: d.preReportStatus
+      ? (d.preReportStatus as OrderItem['status'])
+      : undefined,
     creatorPaidConfirmed: Boolean(d.creatorPaidConfirmed),
     accepterPaidConfirmed: Boolean(d.accepterPaidConfirmed),
     creatorDoneConfirmed: Boolean(d.creatorDoneConfirmed),
@@ -339,6 +349,9 @@ function mapOrderDocToOrderItem(docSnap: QueryDocumentSnapshot<DocumentData>): O
     canNoFaultCancel: Boolean(d.canNoFaultCancel),
     safetyCheckResumed: Boolean(d.safetyCheckResumed),
     noFaultCancelledByUid: d.noFaultCancelledByUid ? String(d.noFaultCancelledByUid) : undefined,
+    cancelRequestedByUid: d.cancelRequestedByUid ? String(d.cancelRequestedByUid) : undefined,
+    cancelRequestedAtMs:
+      typeof d.cancelRequestedAtMs === 'number' ? d.cancelRequestedAtMs : undefined,
     creatorReportDismissed: Boolean(d.creatorReportDismissed),
     accepterReportDismissed: Boolean(d.accepterReportDismissed),
     lastMessageText: d.lastMessageText ? String(d.lastMessageText) : undefined,
@@ -654,7 +667,7 @@ export default function App() {
                 ? lang === 'zh'
                   ? `已完成接單：${o.taskTitle}`
                   : `Completed: ${o.taskTitle}`
-                : o.status === 'under_review'
+                : o.status === 'under_review' || o.status === 'reported'
                   ? lang === 'zh'
                     ? `案件審核中：${o.taskTitle}`
                     : `Under Review: ${o.taskTitle}`
@@ -719,7 +732,7 @@ export default function App() {
               ? lang === 'zh'
                 ? `發佈任務已完成：${o.taskTitle}`
                 : `Task Completed: ${o.taskTitle}`
-              : o.status === 'under_review'
+              : o.status === 'under_review' || o.status === 'reported'
                 ? lang === 'zh'
                   ? `案件審核中：${o.taskTitle}`
                   : `Under Review: ${o.taskTitle}`
@@ -866,7 +879,7 @@ export default function App() {
   const underReviewTaskIds = useMemo(() => {
     const set = new Set<string>();
     orders.forEach((o) => {
-      if (o.status === 'under_review' && o.taskId) {
+      if ((o.status === 'under_review' || o.status === 'reported') && o.taskId) {
         set.add(o.taskId);
       }
     });
@@ -916,6 +929,19 @@ export default function App() {
     }
   });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const [tasksReady, setTasksReady] = useState<boolean>(false);
+  const [adminReportsSynced, setAdminReportsSynced] = useState<boolean>(false);
+  const [adminFeedbacksSynced, setAdminFeedbacksSynced] = useState<boolean>(false);
+  const prevOrderMsgTimesRef = useRef<Record<string, number>>({});
+  const prevOrderStatusesRef = useRef<Record<string, string>>({});
+  const ordersPushInitRef = useRef<boolean>(false);
+  const knownOpenTaskIdsRef = useRef<Set<string>>(new Set());
+  const tasksPushInitRef = useRef<boolean>(false);
+  const knownAdminReportIdsRef = useRef<Set<string>>(new Set());
+  const adminReportsPushInitRef = useRef<boolean>(false);
+  const knownAdminFeedbackIdsRef = useRef<Set<string>>(new Set());
+  const adminFeedbacksPushInitRef = useRef<boolean>(false);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [firestorePublicProfiles, setFirestorePublicProfiles] = useState<
     Record<string, PublicProfileItem>
@@ -1122,11 +1148,13 @@ export default function App() {
   useEffect(() => {
     if (!isFirebaseVerified || !firebaseUser) {
       setFirestorePosts([]);
+      setTasksReady(false);
       return;
     }
 
     const openMap = new Map<string, PostItem>();
     const mineMap = new Map<string, PostItem>();
+    let openSynced = false;
 
     const mergeAndSetTasks = () => {
       const merged = new Map<string, PostItem>();
@@ -1136,6 +1164,9 @@ export default function App() {
         (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
       );
       setFirestorePosts(sorted);
+      if (openSynced) {
+        setTasksReady(true);
+      }
     };
 
     const qOpen = query(collection(db, 'tasks'), where('status', '==', 'open'));
@@ -1148,6 +1179,7 @@ export default function App() {
         snapshot.docs.forEach((docSnap) => {
           openMap.set(docSnap.id, mapTaskDocToPostItem(docSnap, lang));
         });
+        openSynced = true;
         mergeAndSetTasks();
       },
       (error) => {
@@ -1347,6 +1379,7 @@ export default function App() {
             .map(mapReportDocToReportItem)
             .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
           setFirestoreAdminReports(list);
+          setAdminReportsSynced(true);
         },
         (error) => {
           handleFirestoreError(error, OperationType.LIST, 'reports');
@@ -1354,6 +1387,7 @@ export default function App() {
       );
     } else {
       setFirestoreAdminReports([]);
+      setAdminReportsSynced(false);
     }
 
     const qNotifications = query(
@@ -1399,6 +1433,7 @@ export default function App() {
             .map(mapFeedbackDocToItem)
             .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
           setFirestoreAdminFeedbacks(list);
+          setAdminFeedbacksSynced(true);
         },
         (error) => {
           handleFirestoreError(error, OperationType.LIST, 'feedbacks');
@@ -1406,6 +1441,7 @@ export default function App() {
       );
     } else {
       setFirestoreAdminFeedbacks([]);
+      setAdminFeedbacksSynced(false);
     }
 
     return () => {
@@ -1927,8 +1963,318 @@ export default function App() {
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 3600);
   };
+
+  // PWA Notification Click Deep-Linking (BroadcastChannel + SW postMessage + URL query)
+  useEffect(() => {
+    const applyNavPayload = (payload?: PwaPushPayload | null) => {
+      if (!payload) return;
+      if (payload.openAdmin && isAdminUser) {
+        setCurrentNavTab('admin');
+        return;
+      }
+      if (payload.orderId) {
+        setCurrentNavTab('chats');
+        setActiveChatOrderId(payload.orderId);
+        return;
+      }
+      if (payload.taskId) {
+        setCurrentNavTab('tasks');
+        setSelectedDetailPostId(payload.taskId);
+        return;
+      }
+      if (payload.tab) {
+        setCurrentNavTab(payload.tab === 'map' ? 'locations' : payload.tab === 'feed' ? 'tasks' : payload.tab);
+      }
+    };
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const pushTab = params.get('pushTab') as PwaPushPayload['tab'] | null;
+      const pushOrderId = params.get('pushOrderId');
+      const pushTaskId = params.get('pushTaskId');
+      if (pushTab || pushOrderId || pushTaskId) {
+        applyNavPayload({
+          tab: pushTab || undefined,
+          orderId: pushOrderId || undefined,
+          taskId: pushTaskId || undefined,
+        });
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    } catch {
+      // ignore
+    }
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('nccu_loop_push_nav');
+      channel.onmessage = (event) => {
+        applyNavPayload(event.data as PwaPushPayload);
+      };
+    } catch {
+      // ignore
+    }
+
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'NCCU_LOOP_PUSH_NAV') {
+        applyNavPayload(event.data.payload as PwaPushPayload);
+      }
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+
+    return () => {
+      channel?.close();
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
+    };
+  }, [isAdminUser]);
+
+  // PWA Push Scenarios #1 (Direct Message) & #5 (New Order Application)
+  useEffect(() => {
+    if (!isOnboarded) {
+      ordersPushInitRef.current = false;
+      return;
+    }
+    if (isFirebaseVerified && !ordersReady) return;
+
+    if (!ordersPushInitRef.current) {
+      const msgMap: Record<string, number> = {};
+      const statusMap: Record<string, string> = {};
+      orders.forEach((o) => {
+        if (o.lastMessageAtMs) msgMap[o.id] = o.lastMessageAtMs;
+        statusMap[o.id] = o.status;
+      });
+      prevOrderMsgTimesRef.current = msgMap;
+      prevOrderStatusesRef.current = statusMap;
+      ordersPushInitRef.current = true;
+      return;
+    }
+
+    orders.forEach((o) => {
+      const prevMsgTime = prevOrderMsgTimesRef.current[o.id] ?? 0;
+      if (
+        o.lastMessageAtMs &&
+        o.lastMessageAtMs > prevMsgTime &&
+        o.lastMessageSenderUid &&
+        o.lastMessageSenderUid !== currentUser.id &&
+        o.lastMessageSenderUid !== 'system'
+      ) {
+        const isCreator = o.creatorUid === currentUser.id;
+        const isReviewLocked = o.status === 'under_review' || o.status === 'reported';
+        const isTarget = isReviewLocked && o.reportedTargetUid === currentUser.id;
+        const peerRevealed =
+          !o.creatorAnonymous || (o.revealCreator && o.revealAccepter);
+        const peerName = isTarget
+          ? lang === 'zh'
+            ? '匿名審查案件'
+            : 'Safety Review'
+          : peerRevealed
+            ? isCreator
+              ? o.accepterName
+              : o.creatorName
+            : lang === 'zh'
+              ? '匿名同學'
+              : 'Anonymous Peer';
+        void dispatchPwaNotification({
+          title:
+            lang === 'zh' ? `💬 ${peerName} 傳來新訊息` : `💬 New message from ${peerName}`,
+          body: `${o.taskTitle}：${o.lastMessageText || (lang === 'zh' ? '新訊息' : 'New message')}`,
+          tag: `msg_${o.id}_${o.lastMessageAtMs}`,
+          data: { tab: 'chats', orderId: o.id },
+        });
+      }
+
+      if (
+        !(o.id in prevOrderStatusesRef.current) &&
+        o.creatorUid === currentUser.id &&
+        (o.status === 'pending_approval' || o.status === 'pending_confirm')
+      ) {
+        void dispatchPwaNotification({
+          title: lang === 'zh' ? '🙋 收到新的接單申請' : '🙋 New Order Application',
+          body:
+            lang === 'zh'
+              ? `「${o.taskTitle}」有新同學申請接單，點擊查看對方檔案並審核。`
+              : `A student applied for "${o.taskTitle}". Tap to review their profile.`,
+          tag: `apply_${o.id}`,
+          data: { tab: 'chats', orderId: o.id },
+        });
+      }
+    });
+
+    const nextMsgMap: Record<string, number> = {};
+    const nextStatusMap: Record<string, string> = {};
+    orders.forEach((o) => {
+      if (o.lastMessageAtMs) nextMsgMap[o.id] = o.lastMessageAtMs;
+      nextStatusMap[o.id] = o.status;
+    });
+    prevOrderMsgTimesRef.current = nextMsgMap;
+    prevOrderStatusesRef.current = nextStatusMap;
+  }, [orders, ordersReady, isFirebaseVerified, isOnboarded, currentUser.id, lang]);
+
+  // PWA Push Scenarios #2 (Potentially Interesting Task) & #3 (Followed Tag New Task)
+  useEffect(() => {
+    if (!isOnboarded) {
+      tasksPushInitRef.current = false;
+      return;
+    }
+    if (isFirebaseVerified && !tasksReady) return;
+
+    if (!tasksPushInitRef.current) {
+      knownOpenTaskIdsRef.current = new Set(posts.map((p) => p.id));
+      tasksPushInitRef.current = true;
+      return;
+    }
+
+    posts.forEach((p) => {
+      if (knownOpenTaskIdsRef.current.has(p.id)) return;
+      knownOpenTaskIdsRef.current.add(p.id);
+      if (p.creatorId === currentUser.id || p.status !== 'open') return;
+
+      const effSex: SexRestriction =
+        p.sexRestriction ?? (p.isFemaleDormOnly ? 'female' : 'none');
+      if (
+        (effSex === 'female' && currentUser.biologicalSex !== 'female') ||
+        (effSex === 'male' && currentUser.biologicalSex !== 'male')
+      ) {
+        return;
+      }
+
+      const matchedTag = findMatchingSubscribedTag(p, currentUser.subscribedTags);
+      if (matchedTag) {
+        void dispatchPwaNotification({
+          title:
+            lang === 'zh'
+              ? `🏷️ 追蹤標籤 #${matchedTag} 有新任務`
+              : `🏷️ New task matching #${matchedTag}`,
+          body: `${p.title} · ${p.locationName}`,
+          tag: `tag_${p.id}`,
+          data: { tab: 'tasks', taskId: p.id },
+        });
+        return;
+      }
+
+      const interest = isTaskInterestingToUser(p, currentUser, orders);
+      if (interest.matched) {
+        void dispatchPwaNotification({
+          title: lang === 'zh' ? '✨ 你可能有興趣的新任務' : '✨ New Task You May Like',
+          body: `${p.title}（${lang === 'zh' ? interest.reasonZh : interest.reasonEn}）`,
+          tag: `interest_${p.id}`,
+          data: { tab: 'tasks', taskId: p.id },
+        });
+      }
+    });
+  }, [posts, tasksReady, isFirebaseVerified, isOnboarded, currentUser, orders, lang]);
+
+  // PWA Push Scenario #4 (Upcoming Active Order — 30-Minute Reminder)
+  useEffect(() => {
+    if (!isOnboarded) return;
+    const storageKey = `nccu_loop_upcoming_pushed_${currentUser.id}`;
+    let pushedIds: string[] = [];
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) pushedIds = JSON.parse(raw) as string[];
+    } catch {
+      pushedIds = [];
+    }
+    const pushedSet = new Set(pushedIds);
+    let updated = false;
+
+    orders.forEach((o) => {
+      if (o.status !== 'in_progress') return;
+      if (o.creatorUid !== currentUser.id && o.accepterUid !== currentUser.id) return;
+      if (typeof o.taskExpireAt !== 'number') return;
+      const diffMs = o.taskExpireAt - nowTick;
+      if (diffMs > 0 && diffMs <= 30 * 60 * 1000 && !pushedSet.has(o.id)) {
+        pushedSet.add(o.id);
+        updated = true;
+        const minsLeft = Math.max(1, Math.round(diffMs / 60000));
+        void dispatchPwaNotification({
+          title: lang === 'zh' ? '⏰ 即將到來的任務提醒' : '⏰ Upcoming Task Reminder',
+          body:
+            lang === 'zh'
+              ? `「${o.taskTitle}」將於 ${minsLeft} 分鐘後到期（${o.taskLocation}）`
+              : `"${o.taskTitle}" expires in ${minsLeft} mins at ${o.taskLocationEn || o.taskLocation}`,
+          tag: `upcoming_${o.id}`,
+          data: { tab: 'chats', orderId: o.id },
+        });
+      }
+    });
+
+    if (updated) {
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(Array.from(pushedSet).slice(-100)));
+      } catch {
+        // ignore
+      }
+    }
+  }, [nowTick, orders, isOnboarded, currentUser.id, lang]);
+
+  // PWA Push Scenarios #6 & #7 (Admin-Only: New Reports & New Support Tickets)
+  useEffect(() => {
+    if (!isOnboarded || !isAdminUser) {
+      adminReportsPushInitRef.current = false;
+      return;
+    }
+    if (isFirebaseVerified && !adminReportsSynced) return;
+
+    if (!adminReportsPushInitRef.current) {
+      knownAdminReportIdsRef.current = new Set(adminReports.map((r) => r.id));
+      adminReportsPushInitRef.current = true;
+      return;
+    }
+
+    adminReports.forEach((rep) => {
+      if (knownAdminReportIdsRef.current.has(rep.id)) return;
+      knownAdminReportIdsRef.current.add(rep.id);
+      if (
+        rep.status === 'pending_review' ||
+        rep.status === 'submitted' ||
+        rep.status === 'frozen_escrow'
+      ) {
+        void dispatchPwaNotification({
+          title: lang === 'zh' ? '🚨 管理員通知：收到新的舉報案件' : '🚨 Admin: New Safety Report',
+          body: `${rep.taskTitle || (lang === 'zh' ? '校園互助' : 'Campus Order')} · ${rep.description}`,
+          tag: `admin_rep_${rep.id}`,
+          data: { openAdmin: true },
+        });
+      }
+    });
+  }, [adminReports, adminReportsSynced, isFirebaseVerified, isOnboarded, isAdminUser, lang]);
+
+  useEffect(() => {
+    if (!isOnboarded || !isAdminUser) {
+      adminFeedbacksPushInitRef.current = false;
+      return;
+    }
+    if (isFirebaseVerified && !adminFeedbacksSynced) return;
+
+    if (!adminFeedbacksPushInitRef.current) {
+      knownAdminFeedbackIdsRef.current = new Set(adminFeedbacks.map((f) => f.id));
+      adminFeedbacksPushInitRef.current = true;
+      return;
+    }
+
+    adminFeedbacks.forEach((fb) => {
+      if (knownAdminFeedbackIdsRef.current.has(fb.id)) return;
+      knownAdminFeedbackIdsRef.current.add(fb.id);
+      if (fb.status === 'pending') {
+        void dispatchPwaNotification({
+          title:
+            lang === 'zh' ? '💬 管理員通知：收到新的問題／轉接留言' : '💬 Admin: New Support Ticket',
+          body: `${fb.nickname}：${fb.content}`,
+          tag: `admin_fb_${fb.id}`,
+          data: { openAdmin: true },
+        });
+      }
+    });
+  }, [adminFeedbacks, adminFeedbacksSynced, isFirebaseVerified, isOnboarded, isAdminUser, lang]);
 
   const handleToggleLang = () => {
     setLang((prev) => (prev === 'zh' ? 'en' : 'zh'));
@@ -2966,26 +3312,23 @@ export default function App() {
     );
   };
 
-  // #20 Cancel Order / Application (Creator or Accepter) -> post notice BEFORE setting cancelled, restore spot if in_progress
+  // #20 Cancel Application BEFORE Confirmation (Creator or Accepter) — post-confirmation requires Mutual Negotiated Cancel
   const handleCancelOrder = async (order: OrderItem) => {
     const isCreator = currentUser.id === order.creatorUid;
     const isAccepter = currentUser.id === order.accepterUid;
     if (!isCreator && !isAccepter) return;
-    if (
-      order.status === 'completed' ||
-      order.status === 'cancelled' ||
-      order.status === 'terminated_violation' ||
-      order.status === 'under_review'
-    ) {
+    if (order.status !== 'pending_approval' && order.status !== 'pending_confirm') {
+      showToast(
+        lang === 'zh'
+          ? '⚠️ 訂單成立後不可單方面取消，請於右上「•••」使用「申請協商取消」。'
+          : '⚠️ Orders cannot be unilaterally cancelled after confirmation. Use Negotiated Cancel in •••.'
+      );
       return;
     }
 
-    const wasApprovedSpotDeducted = order.status === 'in_progress';
     const cancelText = isCreator
-      ? '［系統通知］發布者已取消此訂單。'
-      : wasApprovedSpotDeducted
-        ? '［系統通知］接單者已取消接單，任務名額已自動釋出回大廳。'
-        : '［系統通知］接單者已撤回接單申請。';
+      ? '［系統通知］發布者已取消此申請。'
+      : '［系統通知］接單者已撤回接單申請。';
     const nowMs = Date.now();
 
     if (isFirebaseVerified && firebaseUser) {
@@ -3004,8 +3347,120 @@ export default function App() {
           lastMessageAtMs: nowMs,
           updatedAt: serverTimestamp(),
         });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+        return;
+      }
+    } else {
+      handleLocalSendMessage(order.id, cancelText);
+      handleLocalUpdateOrder(order.id, { status: 'cancelled' });
+    }
 
-        if (wasApprovedSpotDeducted) {
+    if (reviewModalOrderId === order.id) {
+      setReviewModalOrderId(null);
+    }
+    if (activeChatOrderId === order.id) {
+      setActiveChatOrderId(null);
+    }
+    showToast(lang === 'zh' ? '已撤回接單申請。' : 'Application withdrawn.');
+  };
+
+  // Mutual Negotiated Cancel Request (allowed ONLY during in_progress before any payment confirmation)
+  const handleRequestMutualCancel = async (order: OrderItem) => {
+    const isCreator = currentUser.id === order.creatorUid;
+    const isAccepter = currentUser.id === order.accepterUid;
+    if (!isCreator && !isAccepter) return;
+    if (order.status !== 'in_progress') return;
+    if (order.creatorPaidConfirmed || order.accepterPaidConfirmed) {
+      showToast(
+        lang === 'zh'
+          ? '⚠️ 已進入付款／履約階段，無法申請取消；若有爭議請使用舉報功能。'
+          : '⚠️ Cancellation is locked after payment confirmation. Please use Report if needed.'
+      );
+      return;
+    }
+    if (order.creatorDoneConfirmed || order.accepterDoneConfirmed || order.cancelRequestedByUid) {
+      return;
+    }
+
+    const reqText = '🤝 我已提出「協商取消訂單」申請，需對方點擊同意後才解除並釋出名額（雙方不扣分）。';
+    const nowMs = Date.now();
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        await addDoc(collection(db, 'orders', order.id, 'messages'), {
+          text: reqText,
+          senderUid: firebaseUser.uid,
+          senderName: currentUser.nickname || currentUser.name,
+          createdAt: serverTimestamp(),
+        });
+        await updateDoc(doc(db, 'orders', order.id), {
+          cancelRequestedByUid: firebaseUser.uid,
+          cancelRequestedAtMs: nowMs,
+          lastMessageText: reqText.slice(0, 200),
+          lastMessageSenderUid: firebaseUser.uid,
+          lastMessageAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+        return;
+      }
+    } else {
+      handleLocalSendMessage(order.id, reqText);
+      handleLocalUpdateOrder(order.id, {
+        cancelRequestedByUid: currentUser.id,
+        cancelRequestedAtMs: nowMs,
+      });
+    }
+
+    showToast(
+      lang === 'zh'
+        ? '🤝 已提出協商取消申請，待對方確認同意後生效。'
+        : '🤝 Negotiated cancel requested. Waiting for peer confirmation.'
+    );
+  };
+
+  // Peer Responds to Mutual Negotiated Cancel (or Requester Withdraws)
+  const handleRespondMutualCancel = async (order: OrderItem, accept: boolean) => {
+    const isCreator = currentUser.id === order.creatorUid;
+    const isAccepter = currentUser.id === order.accepterUid;
+    if (!isCreator && !isAccepter) return;
+    if (order.status !== 'in_progress' || !order.cancelRequestedByUid) return;
+
+    const isRequester = order.cancelRequestedByUid === currentUser.id;
+    if (accept && isRequester) return;
+
+    if (order.creatorPaidConfirmed || order.accepterPaidConfirmed) {
+      showToast(
+        lang === 'zh'
+          ? '⚠️ 已確認付款，訂單無法再取消；若有爭議請使用舉報功能。'
+          : '⚠️ Order cannot be cancelled after payment confirmation.'
+      );
+      return;
+    }
+
+    const nowMs = Date.now();
+    if (accept) {
+      const agreedText =
+        '🤝 雙方已達成協商取消共識，訂單已解除且雙方皆不扣信任指數，任務名額已釋出回大廳。';
+      if (isFirebaseVerified && firebaseUser) {
+        try {
+          await addDoc(collection(db, 'orders', order.id, 'messages'), {
+            text: agreedText,
+            senderUid: firebaseUser.uid,
+            senderName: currentUser.nickname || currentUser.name,
+            createdAt: serverTimestamp(),
+          });
+          await updateDoc(doc(db, 'orders', order.id), {
+            status: 'cancelled',
+            cancelRequestedByUid: deleteField(),
+            cancelRequestedAtMs: deleteField(),
+            lastMessageText: agreedText.slice(0, 200),
+            lastMessageSenderUid: firebaseUser.uid,
+            lastMessageAtMs: nowMs,
+            updatedAt: serverTimestamp(),
+          });
           await runTransaction(db, async (tx) => {
             const taskRef = doc(db, 'tasks', order.taskId);
             const taskSnap = await tx.get(taskRef);
@@ -3027,15 +3482,17 @@ export default function App() {
               updatedAt: serverTimestamp(),
             });
           });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+          return;
         }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
-        return;
-      }
-    } else {
-      handleLocalSendMessage(order.id, cancelText);
-      handleLocalUpdateOrder(order.id, { status: 'cancelled' });
-      if (wasApprovedSpotDeducted) {
+      } else {
+        handleLocalSendMessage(order.id, agreedText);
+        handleLocalUpdateOrder(order.id, {
+          status: 'cancelled',
+          cancelRequestedByUid: undefined,
+          cancelRequestedAtMs: undefined,
+        });
         setLocalPosts((prev) =>
           prev.map((p) => {
             if (p.id !== order.taskId) return p;
@@ -3049,20 +3506,93 @@ export default function App() {
           })
         );
       }
+      showToast(
+        lang === 'zh'
+          ? '🤝 雙方已同意協商取消（不扣分），任務名額已釋出回大廳！'
+          : '🤝 Negotiated cancellation confirmed; task spot released!'
+      );
+      return;
     }
 
-    if (reviewModalOrderId === order.id) {
-      setReviewModalOrderId(null);
+    const declineText = isRequester
+      ? '↩️ 已撤回協商取消申請，任務繼續進行。'
+      : '📌 對方未同意協商取消，任務將繼續進行（若有糾紛可使用舉報機制）。';
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        await addDoc(collection(db, 'orders', order.id, 'messages'), {
+          text: declineText,
+          senderUid: firebaseUser.uid,
+          senderName: currentUser.nickname || currentUser.name,
+          createdAt: serverTimestamp(),
+        });
+        await updateDoc(doc(db, 'orders', order.id), {
+          cancelRequestedByUid: deleteField(),
+          cancelRequestedAtMs: deleteField(),
+          lastMessageText: declineText.slice(0, 200),
+          lastMessageSenderUid: firebaseUser.uid,
+          lastMessageAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+        return;
+      }
+    } else {
+      handleLocalSendMessage(order.id, declineText);
+      handleLocalUpdateOrder(order.id, {
+        cancelRequestedByUid: undefined,
+        cancelRequestedAtMs: undefined,
+      });
     }
-    if (activeChatOrderId === order.id) {
-      setActiveChatOrderId(null);
+    showToast(
+      isRequester
+        ? lang === 'zh'
+          ? '已撤回協商取消申請'
+          : 'Cancel request withdrawn'
+        : lang === 'zh'
+          ? '已婉拒取消申請，任務繼續進行'
+          : 'Cancel request declined'
+    );
+  };
+
+  // Explicit "Continue Task" lock after dismissed report: permanently disables no-fault cancel
+  const handleContinueTaskAfterResume = async (order: OrderItem) => {
+    if (order.status !== 'in_progress' || !order.canNoFaultCancel) return;
+    const noticeText = '✅ 已選擇「繼續任務」，無責取消選項已鎖定關閉，祝合作順利！';
+    const nowMs = Date.now();
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        await addDoc(collection(db, 'orders', order.id, 'messages'), {
+          text: noticeText,
+          senderUid: firebaseUser.uid,
+          senderName: currentUser.nickname || currentUser.name,
+          createdAt: serverTimestamp(),
+        });
+        await updateDoc(doc(db, 'orders', order.id), {
+          canNoFaultCancel: false,
+          safetyCheckResumed: true,
+          lastMessageText: noticeText.slice(0, 200),
+          lastMessageSenderUid: firebaseUser.uid,
+          lastMessageAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+        return;
+      }
+    } else {
+      handleLocalSendMessage(order.id, noticeText);
+      handleLocalUpdateOrder(order.id, {
+        canNoFaultCancel: false,
+        safetyCheckResumed: true,
+      });
     }
     showToast(
       lang === 'zh'
-        ? wasApprovedSpotDeducted
-          ? '已取消接單，任務名額已釋出回大廳。'
-          : '已取消接單申請。'
-        : 'Order cancelled.'
+        ? '✅ 已選擇繼續任務，無責取消已關閉！'
+        : '✅ Task continued; no-fault cancel disabled.'
     );
   };
 
@@ -3339,8 +3869,16 @@ export default function App() {
         await addDoc(collection(db, 'reports'), reportPayload);
 
         if (order && reportedUid && /^[a-zA-Z0-9_\-]+$/.test(reportedUid)) {
+          const preStatus =
+            order.status === 'pending_approval' ||
+            order.status === 'pending_confirm' ||
+            order.status === 'in_progress' ||
+            order.status === 'completed'
+              ? order.status
+              : 'in_progress';
           await updateDoc(doc(db, 'orders', order.id), {
-            status: 'under_review',
+            status: 'reported',
+            preReportStatus: preStatus,
             reportedByUid: firebaseUser.uid,
             reportedTargetUid: reportedUid,
             frozenAtMs,
@@ -3373,8 +3911,16 @@ export default function App() {
       setLocalReports((prev) => [localRep, ...prev]);
 
       if (order && reportedUid) {
+        const preStatus =
+          order.status === 'pending_approval' ||
+          order.status === 'pending_confirm' ||
+          order.status === 'in_progress' ||
+          order.status === 'completed'
+            ? order.status
+            : 'in_progress';
         handleLocalUpdateOrder(order.id, {
-          status: 'under_review',
+          status: 'reported',
+          preReportStatus: preStatus,
           reportedByUid: currentUser.id,
           reportedTargetUid: reportedUid,
           frozenAtMs,
@@ -3524,6 +4070,9 @@ export default function App() {
                 orderData.taskId &&
                 targetUid &&
                 targetUid === orderData.accepterUid &&
+                orderData.preReportStatus !== 'pending_approval' &&
+                orderData.preReportStatus !== 'pending_confirm' &&
+                orderData.preReportStatus !== 'completed' &&
                 /^[a-zA-Z0-9_\-]+$/.test(String(orderData.taskId))
               ) {
                 await runTransaction(db, async (tx) => {
@@ -3638,15 +4187,25 @@ export default function App() {
               );
             }
           } else {
-            // Branch B & C: Dismissed OR Malicious Report -> Restore in_progress, enable canNoFaultCancel, lock repeat reporting on this order, shift paused timers, post neutral message
+            // Branch B & C: Dismissed OR Malicious Report -> Restore previous status, enable canNoFaultCancel ONLY if unpaid in_progress, lock repeat reporting on this order, shift paused timers
             if (report.orderId && orderData) {
               const dismissedFlagKey =
                 report.reporterId === orderData.creatorUid
                   ? 'creatorReportDismissed'
                   : 'accepterReportDismissed';
+              const restoredStatus: OrderItem['status'] =
+                orderData.preReportStatus === 'completed' ||
+                orderData.preReportStatus === 'pending_approval' ||
+                orderData.preReportStatus === 'pending_confirm'
+                  ? orderData.preReportStatus
+                  : 'in_progress';
+              const hasPaidConfirmed = Boolean(
+                orderData.creatorPaidConfirmed || orderData.accepterPaidConfirmed
+              );
+              const allowNoFault = restoredStatus === 'in_progress' && !hasPaidConfirmed;
               const orderResumePatch: Record<string, unknown> = {
-                status: 'in_progress',
-                canNoFaultCancel: true,
+                status: restoredStatus,
+                canNoFaultCancel: allowNoFault,
                 safetyCheckResumed: true,
                 [dismissedFlagKey]: true,
                 updatedAt: serverTimestamp(),
@@ -3889,9 +4448,18 @@ export default function App() {
               report.reporterId === localOrd.creatorUid
                 ? { creatorReportDismissed: true }
                 : { accepterReportDismissed: true };
+            const restoredStatus: OrderItem['status'] =
+              localOrd.preReportStatus === 'completed' ||
+              localOrd.preReportStatus === 'pending_approval' ||
+              localOrd.preReportStatus === 'pending_confirm'
+                ? localOrd.preReportStatus
+                : 'in_progress';
+            const hasPaidConfirmed = Boolean(
+              localOrd.creatorPaidConfirmed || localOrd.accepterPaidConfirmed
+            );
             handleLocalUpdateOrder(localOrd.id, {
-              status: 'in_progress',
-              canNoFaultCancel: true,
+              status: restoredStatus,
+              canNoFaultCancel: restoredStatus === 'in_progress' && !hasPaidConfirmed,
               safetyCheckResumed: true,
               ...dismissedField,
               taskExpireAt:
@@ -4107,8 +4675,17 @@ export default function App() {
     );
   };
 
-  // No-Fault Cancellation after dismissed review (0 trustScore penalty, restores +1 slot to parent task)
+  // No-Fault Cancellation after dismissed review (blocked once payment confirmed or task continued)
   const handleNoFaultCancelOrder = async (order: OrderItem) => {
+    if (order.status !== 'in_progress' || !order.canNoFaultCancel) return;
+    if (order.creatorPaidConfirmed || order.accepterPaidConfirmed) {
+      showToast(
+        lang === 'zh'
+          ? '⚠️ 已進入付款／履約階段，嚴禁使用無責取消；若有爭議請直接舉報！'
+          : '⚠️ No-fault cancellation is strictly disabled after payment confirmation.'
+      );
+      return;
+    }
     const cancelNoticeText =
       '🤝 訂單已透過「無責取消」結束（雙方皆不扣信任指數），任務名額已自動釋出回大廳。';
     const nowMs = Date.now();
@@ -4197,7 +4774,8 @@ export default function App() {
       order.status === 'completed' ||
       order.status === 'cancelled' ||
       order.status === 'terminated_violation' ||
-      order.status === 'under_review'
+      order.status === 'under_review' ||
+      order.status === 'reported'
     ) {
       return;
     }
@@ -4791,15 +5369,25 @@ export default function App() {
       ) : !isOnboarded ? (
         <div className="relative ambient-mesh-bg min-h-screen">
           {toastMessage && (
-            <motion.div
-              initial={{ opacity: 0, y: -10, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={SPRING_PHYSICS}
-              className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900/85 dark:bg-slate-800/85 backdrop-blur-xl text-white px-4 py-2.5 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.28)] border border-white/15 text-xs flex items-center gap-2 max-w-sm w-full mx-4"
-            >
-              <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
-              <span className="truncate">{toastMessage}</span>
-            </motion.div>
+            <div className="fixed inset-0 z-[1400] flex items-center justify-center p-6 pointer-events-none">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.92, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={SPRING_PHYSICS}
+                className={`pointer-events-auto relative max-w-sm w-auto rounded-2xl px-4 py-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.22)] flex items-center gap-2.5 text-xs font-semibold text-slate-900 dark:text-slate-50 ${LIQUID_GLASS_CARD}`}
+              >
+                <CheckCircle2 className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
+                <span className="leading-relaxed">{toastMessage}</span>
+                <button
+                  type="button"
+                  onClick={() => setToastMessage(null)}
+                  aria-label={lang === 'zh' ? '關閉提示' : 'Dismiss'}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </motion.div>
+            </div>
           )}
         <OnboardingGate
           onExistingAccountLogin={(hydrated) => {
@@ -4888,17 +5476,27 @@ export default function App() {
       <div className="min-h-screen ambient-mesh-bg flex flex-col font-sans text-slate-900 dark:text-slate-50 transition-colors">
         <OfflineIndicator lang={lang} />
 
-        {/* Toast notification banner */}
+        {/* Center-Screen Liquid Glass Floating Toast */}
         {toastMessage && (
-          <motion.div
-            initial={{ opacity: 0, y: 12, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={SPRING_PHYSICS}
-            className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900/85 dark:bg-slate-800/85 backdrop-blur-xl text-white px-4 py-3 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.28)] border border-white/15 text-xs flex items-center gap-2 max-w-sm w-full mx-4"
-          >
-            <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
-            <span className="truncate">{toastMessage}</span>
-          </motion.div>
+          <div className="fixed inset-0 z-[1400] flex items-center justify-center p-6 pointer-events-none">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={SPRING_PHYSICS}
+              className={`pointer-events-auto relative max-w-sm w-auto rounded-2xl px-4 py-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.22)] flex items-center gap-2.5 text-xs font-semibold text-slate-900 dark:text-slate-50 ${LIQUID_GLASS_CARD}`}
+            >
+              <CheckCircle2 className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
+              <span className="leading-relaxed">{toastMessage}</span>
+              <button
+                type="button"
+                onClick={() => setToastMessage(null)}
+                aria-label={lang === 'zh' ? '關閉提示' : 'Dismiss'}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </motion.div>
+          </div>
         )}
 
       {/* Minimalist Top App Header */}
@@ -5120,7 +5718,7 @@ export default function App() {
               transition={SPRING_PHYSICS}
               className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${LIQUID_GLASS_CARD}`}
             >
-              <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 py-4 flex items-center justify-between border-b border-white/10">
+              <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between border-b border-white/10">
                 <div className="flex items-center gap-2 min-w-0">
                   <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0" />
                   <h3 className="text-sm font-bold truncate">
@@ -5281,6 +5879,9 @@ export default function App() {
           onApproveOrder={handleApproveOrder}
           onDeclineOrder={handleDeclineOrder}
           onCancelOrder={handleCancelOrder}
+          onRequestMutualCancel={handleRequestMutualCancel}
+          onRespondMutualCancel={handleRespondMutualCancel}
+          onContinueTask={handleContinueTaskAfterResume}
           onNoFaultCancelOrder={handleNoFaultCancelOrder}
           onAdjustOrderDeal={handleAdjustOrderDeal}
           onMarkOrderRead={handleMarkOrderRead}

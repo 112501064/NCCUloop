@@ -185,7 +185,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       >
         {/* Header */}
         <div
-          className={`p-4 sm:p-5 border-b flex items-center justify-between shrink-0 text-white backdrop-blur-md ${
+          className={`px-4 sm:px-5 pb-4 sm:pb-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-5 border-b flex items-center justify-between shrink-0 text-white backdrop-blur-md ${
             isEmergency
               ? 'bg-rose-950/90 border-rose-800/70'
               : 'bg-slate-900/90 dark:bg-slate-950/90 border-white/10'

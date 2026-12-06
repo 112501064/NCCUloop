@@ -112,7 +112,7 @@ const InboxMessageRow: React.FC<{
   const latestTextRaw = order.lastMessageText || localLatest?.text || '';
   const latestAtMs = getOrderLatestTimestamp(order, localMessages);
 
-  const isUnderReview = order.status === 'under_review';
+  const isUnderReview = order.status === 'under_review' || order.status === 'reported';
   const isReporter = currentUser.id === (order.reportedByUid || order.disputedByUid);
   const isEmergency = order.taskCategory === 'emergency';
 
@@ -311,7 +311,7 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
   if (showPendingList && creatorPendingOrders.length > 0) {
     return (
       <div className="space-y-3 pb-24">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 pt-[max(env(safe-area-inset-top),4px)]">
           <button
             type="button"
             onClick={() => setShowPendingList(false)}

@@ -56,7 +56,7 @@ export const TranscriptVerifyModal: React.FC<TranscriptVerifyModalProps> = ({
         className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs ${LIQUID_GLASS_CARD}`}
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+        <div className="px-6 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
           <div>
             <div className="text-[11px] font-mono text-sky-600 dark:text-sky-400 font-bold uppercase tracking-wider">
               SKILL &amp; TRANSCRIPT VERIFICATION

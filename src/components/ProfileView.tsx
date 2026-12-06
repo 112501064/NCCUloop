@@ -203,7 +203,7 @@ const CleanOrderCard: React.FC<{
           ? lang === 'zh'
             ? '已終止'
             : 'Terminated'
-          : order.status === 'under_review'
+          : order.status === 'under_review' || order.status === 'reported'
             ? lang === 'zh'
               ? '審查中'
               : 'Review'
@@ -652,7 +652,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const acceptedInProgressOrders = orders.filter(
     (o) =>
       o.accepterUid === currentUser.id &&
-      (o.status === 'in_progress' || o.status === 'under_review')
+      (o.status === 'in_progress' ||
+        o.status === 'under_review' ||
+        o.status === 'reported')
   );
 
   const completedClaimedOrders = orders
@@ -685,7 +687,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Icon-only Sub-View Back Header (#13)
   const renderSubViewHeader = (title: string) => (
-    <div className="flex items-center gap-2 pb-1">
+    <div className="flex items-center gap-2 pb-1 pt-[max(env(safe-area-inset-top),4px)]">
       <button
         type="button"
         onClick={() => setActiveSubView('main')}
@@ -1571,7 +1573,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
               onSubmit={handleSubmitSexChange}
-              className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 overflow-hidden ${LIQUID_GLASS_CARD}`}
+              className={`relative rounded-3xl max-w-sm w-full px-5 pb-5 pt-[max(env(safe-area-inset-top),20px)] sm:pt-5 space-y-4 overflow-hidden ${LIQUID_GLASS_CARD}`}
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50 flex items-center gap-1.5">
@@ -1820,7 +1822,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               onClick={(e) => e.stopPropagation()}
               className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col ${LIQUID_GLASS_CARD}`}
             >
-              <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-700/80 flex items-center justify-between">
+              <div className="px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 border-b border-slate-200/70 dark:border-slate-700/80 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Shield className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
@@ -1837,132 +1839,143 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </button>
               </div>
 
-              <div className="p-5 space-y-3.5">
-                {(['geo', 'notif'] as const).map((itemKey) => {
-                  const isGeo = itemKey === 'geo';
-                  const status = isGeo ? geoPermStatus : notifPermStatus;
-                  const statusLabel =
-                    status === 'granted'
-                      ? lang === 'zh'
-                        ? '已允許'
-                        : 'Allowed'
-                      : status === 'denied'
-                        ? lang === 'zh'
-                          ? '已封鎖'
-                          : 'Blocked'
-                        : status === 'unsupported'
-                          ? lang === 'zh'
-                            ? '不支援'
-                            : 'Unsupported'
-                          : lang === 'zh'
-                            ? '未開啟'
-                            : 'Not Set';
-
-                  const badgeClass =
-                    status === 'granted'
-                      ? 'bg-sky-50/80 dark:bg-sky-500/20 border-sky-200/70 dark:border-sky-400/30 text-sky-700 dark:text-sky-300'
-                      : status === 'denied'
-                        ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
-                        : status === 'unsupported'
-                          ? 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
-                          : 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300';
-
-                  return (
-                    <div
-                      key={itemKey}
-                      className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/65 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="font-bold text-slate-900 dark:text-slate-50 flex items-center gap-1.5">
-                            {isGeo ? (
-                              <MapPin className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                            ) : (
-                              <Bell className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                            )}
-                            <span>
-                              {isGeo
-                                ? lang === 'zh'
-                                  ? '手機定位服務 (GPS)'
-                                  : 'Device Location (GPS)'
-                                : lang === 'zh'
-                                  ? '手機推播通知'
-                                  : 'Push Notifications'}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                            {isGeo
-                              ? lang === 'zh'
-                                ? '用於「地點分頁」距離排序與校園地圖定位。'
-                                : 'Used for nearby task distance sorting & campus map.'
-                              : lang === 'zh'
-                                ? '接收新接單申請、聊天訊息與任務審核提示。'
-                                : 'Receive order updates, chat alerts & safety notices.'}
-                          </p>
-                        </div>
-
-                        <span
-                          className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold whitespace-nowrap shrink-0 ${badgeClass}`}
-                        >
-                          {statusLabel}
-                        </span>
-                      </div>
-
-                      {!isGeo && status === 'unsupported' && (
-                        <div className="p-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-500/15 border border-sky-200/60 dark:border-sky-400/30 text-[11px] text-sky-800 dark:text-sky-200 flex items-center justify-between gap-2">
-                          <span className="leading-snug">
-                            {lang === 'zh'
-                              ? 'iPhone Safari 需先將網站「加到主畫面」為獨立 App 後才能啟用通知。'
-                              : 'On iPhone Safari, add this site to Home Screen first to enable notifications.'}
-                          </span>
-                          {onOpenPwaGuide && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setShowPermissionsModal(false);
-                                onOpenPwaGuide();
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-600 text-white font-bold text-[10px] whitespace-nowrap shrink-0 cursor-pointer"
-                            >
-                              {lang === 'zh' ? '安裝引導' : 'Guide'}
-                            </button>
-                          )}
-                        </div>
-                      )}
-
+              <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto">
+                {/* Step 1: iPhone Safari PWA Prerequisite */}
+                <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-700/60 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                      {lang === 'zh'
+                        ? '⚠️ iPhone 重要前提（步驟 1）'
+                        : '⚠️ iPhone Prerequisite (Step 1)'}
+                    </span>
+                    {!isInstalled && onOpenPwaGuide && (
                       <button
                         type="button"
-                        disabled={isGeo ? isRequestingGeo : isRequestingNotif}
                         onClick={() => {
-                          if (isGeo) {
-                            handleRequestGeoPermission();
-                          } else {
-                            void handleRequestNotifPermission();
-                          }
+                          setShowPermissionsModal(false);
+                          onOpenPwaGuide();
                         }}
-                        className="w-full py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 disabled:opacity-50 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                        className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-600 text-white font-bold text-[10px] whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        <span>
-                          {isGeo
-                            ? isRequestingGeo
-                              ? lang === 'zh'
-                                ? '請求定位授權中...'
-                                : 'Requesting...'
-                              : lang === 'zh'
-                                ? '📍 請求手機定位權限'
-                                : '📍 Request Location Permission'
-                            : isRequestingNotif
-                              ? lang === 'zh'
-                                ? '請求通知授權中...'
-                                : 'Requesting...'
-                              : lang === 'zh'
-                                ? '🔔 請求手機通知權限'
-                                : '🔔 Request Notification Permission'}
-                        </span>
+                        {lang === 'zh' ? '圖文安裝教學' : 'Install Guide'}
                       </button>
-                    </div>
-                  );
-                })}
+                    )}
+                  </div>
+                  <p className="text-[11px] text-amber-900/90 dark:text-amber-100/90 leading-relaxed">
+                    {lang === 'zh'
+                      ? '若您使用 iPhone Safari，請務必先點擊下方「分享 ⬆️」→「加入主畫面」，並從「桌面圖示」開啟 App 後才能請求通知權限。'
+                      : 'On iPhone Safari, tap Share ⬆️ -> "Add to Home Screen" first, then open the App from your Home Screen icon to enable push notifications.'}
+                  </p>
+                </div>
+
+                {/* Step 2: One-Tap Permission Requests */}
+                <div className="space-y-3">
+                  <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    {lang === 'zh' ? '步驟 2（一鍵授權）' : 'Step 2 (One-Tap Authorization)'}
+                  </div>
+
+                  {(['geo', 'notif'] as const).map((itemKey) => {
+                    const isGeo = itemKey === 'geo';
+                    const status = isGeo ? geoPermStatus : notifPermStatus;
+                    const statusLabel =
+                      status === 'granted'
+                        ? lang === 'zh'
+                          ? '已開啟'
+                          : 'Enabled'
+                        : status === 'denied'
+                          ? lang === 'zh'
+                            ? '已被系統封鎖，請至手機設定開啟'
+                            : 'Blocked — open Device Settings'
+                          : status === 'unsupported'
+                            ? lang === 'zh'
+                              ? '尚未開啟（請先加入主畫面）'
+                              : 'Not Enabled (Add to Home Screen)'
+                            : lang === 'zh'
+                              ? '尚未開啟'
+                              : 'Not Enabled';
+
+                    const badgeClass =
+                      status === 'granted'
+                        ? 'bg-sky-50/80 dark:bg-sky-500/20 border-sky-200/70 dark:border-sky-400/30 text-sky-700 dark:text-sky-300'
+                        : status === 'denied'
+                          ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+                          : 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300';
+
+                    return (
+                      <div
+                        key={itemKey}
+                        className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/65 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="font-bold text-slate-900 dark:text-slate-50 flex items-center gap-1.5">
+                              {isGeo ? (
+                                <MapPin className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                              ) : (
+                                <Bell className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                              )}
+                              <span>
+                                {isGeo
+                                  ? lang === 'zh'
+                                    ? '手機定位服務 (GPS)'
+                                    : 'Device Location (GPS)'
+                                  : lang === 'zh'
+                                    ? '手機推播通知'
+                                    : 'Push Notifications'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                              {isGeo
+                                ? lang === 'zh'
+                                  ? '用於「地點分頁」距離排序與校園地圖定位。'
+                                  : 'Used for nearby task distance sorting & campus map.'
+                                : lang === 'zh'
+                                  ? '即時接收私訊、新接單申請、追蹤標籤與任務倒數通知。'
+                                  : 'Receive live DM, application, tag & reminder alerts.'}
+                            </p>
+                          </div>
+
+                          <span
+                            className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold shrink-0 max-w-[155px] text-right leading-tight ${badgeClass}`}
+                          >
+                            {statusLabel}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isGeo ? isRequestingGeo : isRequestingNotif}
+                          onClick={() => {
+                            if (isGeo) {
+                              handleRequestGeoPermission();
+                            } else {
+                              void handleRequestNotifPermission();
+                            }
+                          }}
+                          className="w-full py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 disabled:opacity-50 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <span>
+                            {isGeo
+                              ? isRequestingGeo
+                                ? lang === 'zh'
+                                  ? '請求定位授權中...'
+                                  : 'Requesting...'
+                                : lang === 'zh'
+                                  ? '📍 請求手機定位權限'
+                                  : '📍 Request Location Permission'
+                              : isRequestingNotif
+                                ? lang === 'zh'
+                                  ? '請求通知授權中...'
+                                  : 'Requesting...'
+                                : lang === 'zh'
+                                  ? '🔔 請求手機通知權限'
+                                  : '🔔 Request Notification Permission'}
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="px-5 pb-4">
@@ -2239,7 +2252,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${LIQUID_GLASS_CARD}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+            <div className="px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Award className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
@@ -2363,7 +2376,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${LIQUID_GLASS_CARD}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+            <div className="px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">

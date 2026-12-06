@@ -303,7 +303,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
       const isResolvedFb = selectedFeedback.status === 'resolved';
       return (
         <div className="space-y-4">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 pt-[max(env(safe-area-inset-top),4px)]">
             <button
               type="button"
               onClick={() => setSelectedFeedbackId(null)}
@@ -384,7 +384,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
       const isSelectedPending = isPendingStatus(selectedReport);
       return (
         <div className="space-y-4">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 pt-[max(env(safe-area-inset-top),4px)]">
             <button
               type="button"
               onClick={() => setSelectedReportId(null)}
@@ -813,7 +813,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
         transition={SPRING_PHYSICS}
         className={`relative rounded-3xl w-full max-w-2xl h-[88vh] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD}`}
       >
-        <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-white/10 text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-white/10 text-white px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0" />
             <h3 className="text-sm font-bold">

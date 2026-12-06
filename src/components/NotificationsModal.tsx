@@ -186,7 +186,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${LIQUID_GLASS_CARD}`}
       >
         {/* Header */}
-        <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 py-4 flex items-center justify-between shrink-0 border-b border-white/10">
+        <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 border-b border-white/10">
           <div className="flex items-center gap-2 min-w-0">
             <Bell className="w-4 h-4 text-sky-400 shrink-0" />
             <h3 className="text-sm font-bold flex items-center gap-2 truncate">

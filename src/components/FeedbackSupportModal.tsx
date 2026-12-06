@@ -332,7 +332,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
         className={`relative rounded-3xl w-full max-w-lg h-[86vh] max-h-[680px] flex flex-col overflow-hidden text-xs ${LIQUID_GLASS_CARD}`}
       >
         {/* Header */}
-        <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-white/10 text-white px-4 py-3.5 flex items-center justify-between gap-2 shrink-0">
+        <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-white/10 text-white px-4 pt-[max(env(safe-area-inset-top),14px)] sm:pt-3.5 pb-3.5 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center shrink-0">
               <Bot className="w-4 h-4 text-sky-400" />

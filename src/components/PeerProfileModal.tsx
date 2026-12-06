@@ -122,7 +122,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
         : 'none');
   const isDormRestricted = effSex === 'female' || effSex === 'male';
   const isNonAnonymousTask = !order.creatorAnonymous;
-  const isUnderReview = order.status === 'under_review';
+  const isUnderReview = order.status === 'under_review' || order.status === 'reported';
   const isBlockedByReview = Boolean(
     isUnderReview &&
       (order.reportedTargetUid
@@ -377,7 +377,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
         className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[88vh] ${LIQUID_GLASS_CARD}`}
       >
         {/* Header */}
-        <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 py-4 flex items-center justify-between shrink-0 border-b border-white/10">
+        <div className="bg-slate-900/90 dark:bg-slate-950/90 backdrop-blur-md text-white px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 border-b border-white/10">
           <div className="min-w-0">
             <div className="text-[10px] font-mono text-sky-400 font-bold uppercase tracking-wider">
               {isPendingApproval && isCreator

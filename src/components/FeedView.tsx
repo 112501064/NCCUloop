@@ -365,7 +365,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   return (
     <div className="space-y-3 pb-24">
       {/* Top Icon-Only Return + Category Switcher */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 pt-[max(env(safe-area-inset-top),4px)]">
         <button
           type="button"
           aria-label={lang === 'zh' ? '返回分類選單' : 'Back to Categories'}
