@@ -14,7 +14,6 @@ import {
   FOLDER_TAB_RAIL,
   ICE_BLUE_GLASS_BADGE,
   LIQUID_GLASS_CARD,
-  MISTY_ICE_BLUE_GLOW,
 } from '../utils/glass';
 import { ChevronLeft, ChevronRight, MessageSquare, UserCheck } from 'lucide-react';
 
@@ -234,7 +233,7 @@ const PendingApplicationRow: React.FC<{
             {displayTaskTitle}
           </span>
         </div>
-        <p className="text-xs text-sky-600 dark:text-sky-400 font-medium truncate">
+        <p className="text-xs text-slate-600 dark:text-neutral-300 font-medium truncate">
           {lang === 'zh'
             ? '點擊查看申請者檔案與評價並審核'
             : 'Tap to inspect applicant profile & reviews'}
@@ -395,7 +394,7 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
             >
               <span>{tab.label}</span>
               {tab.dot && (
-                <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.85)] shrink-0" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#18191D] dark:bg-white shrink-0" />
               )}
             </button>
           );
@@ -407,11 +406,11 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
         <button
           type="button"
           onClick={() => setShowPendingList(true)}
-          className={`relative overflow-hidden w-full min-h-[52px] px-4 py-3 hover:border-sky-300/80 dark:hover:border-sky-400/40 active:scale-[0.99] rounded-2xl flex items-center justify-between gap-3 transition-all cursor-pointer ${LIQUID_GLASS_CARD}`}
+          className={`relative overflow-hidden w-full min-h-[52px] px-4 py-3 hover:border-slate-900/20 dark:hover:border-white/30 active:scale-[0.99] rounded-2xl flex items-center justify-between gap-3 transition-all cursor-pointer ${LIQUID_GLASS_CARD}`}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${MISTY_ICE_BLUE_GLOW}`}>
-              <UserCheck className="w-4 h-4 text-sky-600 dark:text-sky-300" />
+            <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15">
+              <UserCheck className="w-4 h-4 text-slate-700 dark:text-neutral-200" />
             </div>
             <span className="text-xs font-semibold text-slate-900 dark:text-neutral-50 truncate">
               {lang === 'zh'

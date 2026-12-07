@@ -1,5 +1,21 @@
 import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import {
+  MapPin,
+  Navigation,
+  Lock,
+  Plus,
+  SlidersHorizontal,
+  Package,
+  ShieldCheck,
+  MessageCircle,
+  MoreHorizontal,
+  CalendarPlus,
+  Unlock,
+  User,
+  Star,
+  ClipboardList,
+} from 'lucide-react';
 import { Language, TipKey } from '../types';
 import {
   BRIGHT_MODAL_CARD,
@@ -17,12 +33,13 @@ interface ContextualFeatureTipProps {
 }
 
 interface TipBullet {
-  icon: string;
+  Icon: React.ComponentType<{ className?: string }>;
   zh: string;
   en: string;
 }
 
 interface TipCopy {
+  TitleIcon: React.ComponentType<{ className?: string }>;
   titleZh: string;
   titleEn: string;
   bullets: TipBullet[];
@@ -32,21 +49,22 @@ interface TipCopy {
 
 const TIP_CONTENT: Record<TipKey, TipCopy> = {
   map: {
-    titleZh: '📍 地點（校園地圖）',
-    titleEn: '📍 Campus Map',
+    TitleIcon: MapPin,
+    titleZh: '地點（校園地圖）',
+    titleEn: 'Campus Map',
     bullets: [
       {
-        icon: '🛰️',
+        Icon: Navigation,
         zh: '開啟定位，即時查看政大周邊互助距離',
         en: 'Enable location to see real-time distances around NCCU',
       },
       {
-        icon: '📌',
+        Icon: MapPin,
         zh: '點擊地圖上的玻璃氣泡，預覽任務詳情',
         en: 'Tap any glass map pin to preview task details',
       },
       {
-        icon: '🔒',
+        Icon: Lock,
         zh: '宿舍任務自動依生理性別過濾，安全隱私',
         en: 'Dorm tasks auto-filter by biological sex for privacy',
       },
@@ -54,21 +72,22 @@ const TIP_CONTENT: Record<TipKey, TipCopy> = {
     containerPositionClass: 'items-end justify-center pb-24 px-4 sm:pb-28',
   },
   post: {
-    titleZh: '＋ 發布任務',
-    titleEn: '+ Post Task',
+    TitleIcon: Plus,
+    titleZh: '發布任務',
+    titleEn: 'Post Task',
     bullets: [
       {
-        icon: '🎡',
+        Icon: SlidersHorizontal,
         zh: '滑動上方輪盤，快速切換 8 大任務分類',
         en: 'Spin the wheel above to switch 8 task categories',
       },
       {
-        icon: '📦',
+        Icon: Package,
         zh: '支援多份數設定，領取後自動扣減名額',
         en: 'Set multi-portion quotas that deduct automatically',
       },
       {
-        icon: '🛡️',
+        Icon: ShieldCheck,
         zh: '勾選限生理女／生理男接單，自動啟用實名保護',
         en: 'Sex-restricted tasks auto-enable Real-ID protection',
       },
@@ -76,21 +95,22 @@ const TIP_CONTENT: Record<TipKey, TipCopy> = {
     containerPositionClass: 'items-start justify-center pt-28 sm:pt-32 px-4',
   },
   chatRoom: {
-    titleZh: '💬 聊天室',
-    titleEn: '💬 Chat Room',
+    TitleIcon: MessageCircle,
+    titleZh: '聊天室',
+    titleEn: 'Chat Room',
     bullets: [
       {
-        icon: '•••',
+        Icon: MoreHorizontal,
         zh: '所有工具（任務內容、對方檔案）皆收在右上角',
-        en: 'Task details and peer profiles live in top-right •••',
+        en: 'Task details and peer profiles live in top-right menu',
       },
       {
-        icon: '📅',
+        Icon: CalendarPlus,
         zh: '一鍵將面交時間與政大地標匯入 Google 行事曆',
         en: 'Add meetup time & landmark to Phone or Google Calendar',
       },
       {
-        icon: '🔓',
+        Icon: Unlock,
         zh: '日常匿名互動，雙方皆同意才揭露真實身分',
         en: 'Stay anonymous until both parties agree to reveal IDs',
       },
@@ -100,21 +120,22 @@ const TIP_CONTENT: Record<TipKey, TipCopy> = {
       'absolute -top-2 right-5 w-3.5 h-3.5 rotate-45 bg-white/80 dark:bg-[#1E2025]/90 backdrop-blur-xl border-l border-t border-white/60 dark:border-white/15',
   },
   profile: {
-    titleZh: '👤 個人主頁',
-    titleEn: '👤 Profile',
+    TitleIcon: User,
+    titleZh: '個人主頁',
+    titleEn: 'Profile',
     bullets: [
       {
-        icon: '⭐',
+        Icon: Star,
         zh: '點擊「信任指數」或「星等」查看歷史評價明細',
         en: 'Tap Trust Score or Star Rating to view review history',
       },
       {
-        icon: '📋',
+        Icon: ClipboardList,
         zh: '所有發布與接單紀錄統一收整於「我的任務管理」',
         en: 'All posted & claimed orders are organized in My Tasks',
       },
       {
-        icon: '💬',
+        Icon: MessageCircle,
         zh: '遇到問題可隨時透過「意見回饋」聯繫 AI 客服與管理員',
         en: 'Reach the AI assistant or admins anytime via Feedback',
       },
@@ -142,6 +163,7 @@ export const ContextualFeatureTip: React.FC<ContextualFeatureTipProps> = ({
   const copy = tipKey ? TIP_CONTENT[tipKey] : null;
   const title = copy ? (lang === 'zh' ? copy.titleZh : copy.titleEn) : '';
   const buttonLabel = lang === 'zh' ? '知道了' : 'Got it';
+  const TitleIcon = copy?.TitleIcon;
 
   return (
     <AnimatePresence>
@@ -169,25 +191,29 @@ export const ContextualFeatureTip: React.FC<ContextualFeatureTipProps> = ({
             {copy.pointerClass && <span aria-hidden="true" className={copy.pointerClass} />}
 
             <div className="space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50 tracking-tight text-balance">
-                {title}
+              <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50 tracking-tight text-balance flex items-center gap-2">
+                {TitleIcon && <TitleIcon className="w-4 h-4 text-slate-800 dark:text-neutral-100 shrink-0" />}
+                <span>{title}</span>
               </h3>
 
               <ul className="space-y-2.5">
-                {copy.bullets.map((item, idx) => (
-                  <li
-                    key={idx}
-                    className="flex items-start gap-2.5 text-[12.5px] text-slate-700 dark:text-neutral-200 leading-snug"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="shrink-0 w-6 text-center text-[13px] font-bold leading-snug"
+                {copy.bullets.map((item, idx) => {
+                  const BulletIcon = item.Icon;
+                  return (
+                    <li
+                      key={idx}
+                      className="flex items-start gap-2.5 text-[12.5px] text-slate-700 dark:text-neutral-200 leading-snug"
                     >
-                      {item.icon}
-                    </span>
-                    <span className="flex-1">{lang === 'zh' ? item.zh : item.en}</span>
-                  </li>
-                ))}
+                      <span
+                        aria-hidden="true"
+                        className="shrink-0 w-5 h-5 rounded-md bg-white/70 dark:bg-white/10 border border-white/80 dark:border-white/15 flex items-center justify-center mt-0.5"
+                      >
+                        <BulletIcon className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200" />
+                      </span>
+                      <span className="flex-1">{lang === 'zh' ? item.zh : item.en}</span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
 

@@ -65,7 +65,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
               initial={prefersReducedMotion ? { opacity: 0.6, scale: 1 } : { opacity: 0.2, scale: 0.85 }}
               animate={{ opacity: 0.75, scale: 1.05 }}
               transition={prefersReducedMotion ? { duration: 0.1 } : { duration: 0.9, ease: 'easeOut' }}
-              className="absolute w-36 h-24 rounded-full bg-sky-300/35 dark:bg-sky-400/20 blur-2xl"
+              className="absolute w-36 h-24 rounded-full bg-white/70 dark:bg-white/12 blur-2xl"
             />
 
             {/* Crystal Light Orb Sweep Across Letters */}
@@ -78,7 +78,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
                   scale: [0.7, 1.15, 1.05, 0.75],
                 }}
                 transition={{ duration: 0.98, ease: [0.22, 1, 0.36, 1] }}
-                className="pointer-events-none absolute top-7 w-12 h-12 rounded-full bg-white/90 dark:bg-sky-200/80 blur-md shadow-[0_0_28px_rgba(56,189,248,0.85)] z-20"
+                className="pointer-events-none absolute top-7 w-12 h-12 rounded-full bg-white/95 dark:bg-white/80 blur-md shadow-[0_0_24px_rgba(255,255,255,0.65)] z-20"
               />
             )}
 
@@ -98,9 +98,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
                   y2="72"
                   gradientUnits="userSpaceOnUse"
                 >
-                  <stop offset="0%" stopColor="#0EA5E9" stopOpacity="0.9" />
-                  <stop offset="38%" stopColor="#38BDF8" stopOpacity="0.95" />
-                  <stop offset="68%" stopColor="#A5B4FC" stopOpacity="0.92" />
+                  <stop offset="0%" stopColor="#334155" stopOpacity="0.92" />
+                  <stop offset="42%" stopColor="#64748B" stopOpacity="0.92" />
+                  <stop offset="76%" stopColor="#CBD5E1" stopOpacity="0.94" />
                   <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.98" />
                 </linearGradient>
                 <linearGradient
@@ -111,9 +111,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
                   y2="72"
                   gradientUnits="userSpaceOnUse"
                 >
-                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.88" />
-                  <stop offset="50%" stopColor="#E0F2FE" stopOpacity="0.72" />
-                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.92" />
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.92" />
+                  <stop offset="50%" stopColor="#F1F5F9" stopOpacity="0.78" />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.95" />
                 </linearGradient>
                 <filter id="loopSoftBloom" x="-20%" y="-20%" width="140%" height="140%">
                   <feGaussianBlur stdDeviation="2.2" result="blur" />

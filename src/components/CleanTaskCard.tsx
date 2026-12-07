@@ -78,13 +78,20 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
       ? 'opacity-45'
       : 'opacity-100';
 
-  const displayTime = formatRemainingMinutes(post.remainingMinutes ?? 120, lang);
+  const liveMins = getLiveRemainingMinutes(post, nowMs);
+  const displayTime = isPausedByReview
+    ? lang === 'zh'
+      ? '安全審查中'
+      : 'Paused'
+    : liveMins !== undefined
+      ? formatRemainingMinutes(liveMins, lang)
+      : post.timeRemainingText || post.expiresAt;
   const remainingSpots = post.remainingQuota ?? post.totalQuota ?? 1;
 
   return (
     <div
       onClick={onClick}
-      className={`relative overflow-hidden rounded-2xl p-4 hover:border-sky-300/80 dark:hover:border-sky-400/40 transition-all cursor-pointer flex flex-col justify-between space-y-3 active:scale-[0.99] ${statusOpacityClass} ${LIQUID_GLASS_CARD} ${
+      className={`relative overflow-hidden rounded-2xl p-4 hover:border-slate-900/20 dark:hover:border-white/30 transition-all cursor-pointer flex flex-col justify-between space-y-3 active:scale-[0.99] ${statusOpacityClass} ${LIQUID_GLASS_CARD} ${
         isEmergency
           ? 'ring-1 ring-rose-300/60 dark:ring-rose-500/30'
           : ''
@@ -135,8 +142,8 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
             <Bookmark
               className={`w-4 h-4 transition-colors ${
                 isBookmarked
-                  ? 'fill-sky-500 text-sky-500'
-                  : 'text-slate-400 dark:text-slate-500 hover:text-sky-500 dark:hover:text-sky-400'
+                  ? 'fill-[#18191D] text-[#18191D] dark:fill-white dark:text-white'
+                  : 'text-slate-400 dark:text-slate-500 hover:text-slate-800 dark:hover:text-white'
               }`}
             />
           </button>
@@ -155,9 +162,9 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
         <div className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 font-mono min-w-0 flex-wrap">
           {/* Item 4: Landmark Location */}
           <span className="inline-flex items-center gap-1 min-w-0">
-            <MapPin className="w-3 h-3 text-sky-500 dark:text-sky-400 shrink-0" />
+            <MapPin className="w-3 h-3 text-slate-500 dark:text-neutral-400 shrink-0" />
             <span className="truncate max-w-[100px]">{displayLocation}</span>
-            <span className="text-sky-600 dark:text-sky-300 font-semibold tabular-nums">
+            <span className="text-slate-800 dark:text-neutral-100 font-semibold tabular-nums">
               {formattedDist}
             </span>
           </span>
@@ -172,16 +179,14 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
 
           <span className="text-slate-300 dark:text-slate-600">·</span>
 
-          {/* Item 5: Remaining Spots */}
+          {/* Item 5: Remaining Spots (single-number badge) */}
           <span className="inline-flex items-center gap-1 tabular-nums text-slate-700 dark:text-slate-200 font-semibold">
             <Users className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
             <span>
               {remainingSpots > 0
-                ? lang === 'zh'
-                  ? `剩 ${remainingSpots} 名額`
-                  : `${remainingSpots} left`
+                ? remainingSpots
                 : lang === 'zh'
-                  ? '已額滿'
+                  ? '額滿'
                   : 'Full'}
             </span>
           </span>
@@ -190,7 +195,7 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
         {/* Item 3: Price / Free */}
         <div className="text-right shrink-0">
           {post.rewardAmount === 0 ? (
-            <span className="font-bold text-sky-600 dark:text-sky-300 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 px-2.5 py-0.5 rounded-lg text-xs whitespace-nowrap">
+            <span className="font-bold text-slate-800 dark:text-neutral-100 bg-white/60 dark:bg-white/[0.1] border border-white/75 dark:border-white/15 px-2.5 py-0.5 rounded-lg text-xs whitespace-nowrap">
               {t.free}
             </span>
           ) : (

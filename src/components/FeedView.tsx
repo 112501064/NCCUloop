@@ -28,7 +28,6 @@ import {
   GLASS_SEGMENTED_PILL_ACTIVE,
   HIGH_CONTRAST_BUTTON,
   LIQUID_GLASS_CARD,
-  MISTY_ICE_BLUE_GLOW,
 } from '../utils/glass';
 import {
   ArrowLeft,
@@ -61,6 +60,7 @@ interface FeedViewProps {
   ) => void;
   underReviewTaskIds?: Set<string>;
   myActiveOrderTaskIds?: Set<string>;
+  blockedPeerUids?: Set<string>;
   bookmarkedTaskIds?: string[];
   onToggleBookmark?: (postId: string) => void;
   onActiveCategoryChange?: (cat: 'menu' | 'all' | PrimaryTaskCategory) => void;
@@ -101,6 +101,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onUpdateLocation,
   underReviewTaskIds,
   myActiveOrderTaskIds,
+  blockedPeerUids,
   bookmarkedTaskIds = [],
   onToggleBookmark,
   onActiveCategoryChange,
@@ -133,9 +134,12 @@ export const FeedView: React.FC<FeedViewProps> = ({
     }
   }, [selectedCategory, mode, onActiveCategoryChange]);
 
-  // Base visible posts (respecting strict biological sex isolation, including expired & completed for tiered sorting)
+  // Base visible posts (respecting strict biological sex isolation & bidirectional user blocking, including expired & completed for tiered sorting)
   const allVisiblePosts = useMemo(() => {
     return posts.filter((p) => {
+      if (p.creatorId !== currentUser.id && blockedPeerUids?.has(p.creatorId)) {
+        return false;
+      }
       const effSex: SexRestriction =
         p.sexRestriction ??
         (p.isFemaleDormOnly || isFemaleDormLocationName(p.locationName)
@@ -153,7 +157,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
       }
       return true;
     });
-  }, [posts, currentUser.id, currentUser.biologicalSex]);
+  }, [posts, currentUser.id, currentUser.biologicalSex, blockedPeerUids]);
 
   const visibleOpenPosts = useMemo(() => {
     return allVisiblePosts.filter((p) => {
@@ -235,6 +239,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
         currentUser={currentUser}
         nowMs={nowMs}
         underReviewTaskIds={underReviewTaskIds}
+        blockedPeerUids={blockedPeerUids}
         onSelectPost={onSelectPost}
         onUpdateLocation={onUpdateLocation}
         lang={lang}
@@ -250,11 +255,11 @@ export const FeedView: React.FC<FeedViewProps> = ({
         <button
           type="button"
           onClick={() => handleOpenCategory('all')}
-          className={`relative w-full overflow-hidden hover:border-sky-300/80 dark:hover:border-sky-400/40 active:scale-[0.99] rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${LIQUID_GLASS_CARD}`}
+          className={`relative w-full overflow-hidden hover:border-slate-900/20 dark:hover:border-white/30 active:scale-[0.99] rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${LIQUID_GLASS_CARD}`}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${MISTY_ICE_BLUE_GLOW}`}>
-              <LayoutGrid className="w-5 h-5 text-sky-700 dark:text-sky-200" strokeWidth={1.8} />
+            <div className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15">
+              <LayoutGrid className="w-5 h-5 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />
             </div>
             <div className="text-sm font-bold text-slate-900 dark:text-neutral-50 truncate">
               {lang === 'zh' ? '全部動態' : 'All Tasks'}
@@ -264,7 +269,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
           <div className="flex items-center gap-1.5 shrink-0 px-1">
             {categoryStats.totalUnread > 0 && (
               <span
-                className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.85)] shrink-0"
+                className="w-1.5 h-1.5 rounded-full bg-[#18191D] dark:bg-white shrink-0"
                 aria-hidden="true"
               />
             )}
@@ -292,7 +297,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   className={`relative w-full h-full rounded-full overflow-hidden active:scale-[0.95] transition-all cursor-pointer flex flex-col items-center justify-center gap-2 p-3 text-center ${LIQUID_GLASS_CARD} ${
                     isEmergency
                       ? 'hover:border-rose-300/80 dark:hover:border-rose-400/40'
-                      : 'hover:border-sky-300/80 dark:hover:border-sky-400/40'
+                      : 'hover:border-slate-900/20 dark:hover:border-white/30'
                   }`}
                 >
                   {/* Soft Radial Macaron Halo */}
@@ -329,7 +334,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   }}
                 >
                   {unreadCount > 0 && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shadow-[0_0_6px_rgba(14,165,233,0.95)] shrink-0" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#18191D] shrink-0" />
                   )}
                   <span className="text-[11px] font-mono font-extrabold text-slate-900 dark:text-slate-950 tabular-nums leading-none">
                     {totalCount}
@@ -486,7 +491,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
             aria-label={lang === 'zh' ? '切換任務分類' : 'Switch task category'}
             value={selectedCategory}
             onChange={(e) => handleOpenCategory(e.target.value as 'all' | PrimaryTaskCategory)}
-            className="w-full min-h-[40px] appearance-none bg-white/50 dark:bg-white/[0.06] backdrop-blur-xl border border-white/75 dark:border-white/12 hover:border-sky-300/80 dark:hover:border-white/25 rounded-xl pl-3.5 pr-8 py-2 text-xs font-bold text-slate-900 dark:text-neutral-50 focus:outline-none cursor-pointer shadow-2xs"
+            className="w-full min-h-[40px] appearance-none bg-white/50 dark:bg-white/[0.06] backdrop-blur-xl border border-white/75 dark:border-white/12 hover:border-slate-900/20 dark:hover:border-white/25 rounded-xl pl-3.5 pr-8 py-2 text-xs font-bold text-slate-900 dark:text-neutral-50 focus:outline-none cursor-pointer shadow-2xs"
           >
             <option value="all" className="dark:bg-[#18191D]">
               {lang === 'zh' ? '全部動態' : 'All Tasks'}
@@ -548,7 +553,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
               ? '搜尋任務標題、內容或政大地標...'
               : 'Search tasks, details, or NCCU landmarks...'
           }
-          className="w-full min-h-[44px] bg-white/50 dark:bg-white/[0.06] backdrop-blur-xl border border-white/75 dark:border-white/12 focus:border-sky-400 dark:focus:border-sky-400 rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 shadow-2xs focus:outline-none transition-colors"
+          className="w-full min-h-[44px] bg-white/50 dark:bg-white/[0.06] backdrop-blur-xl border border-white/75 dark:border-white/12 focus:border-slate-900/40 dark:focus:border-white/40 rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 shadow-2xs focus:outline-none transition-colors"
         />
         {searchQuery.length > 0 && (
           <button
@@ -633,7 +638,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
             <div key={group.dateKey} className="flex items-start gap-3">
               {/* Borderless Sticky Oversized Date Rail */}
               <div className="sticky top-[68px] z-10 w-14 sm:w-16 self-start shrink-0 flex flex-col items-center justify-center py-2 text-center select-none">
-                <span className="text-[10px] font-bold tracking-wide text-sky-600 dark:text-sky-300">
+                <span className="text-[10px] font-bold tracking-wide text-slate-500 dark:text-neutral-400">
                   {group.monthLabel}
                 </span>
                 <span className="text-2xl font-extrabold font-mono leading-tight text-slate-900 dark:text-neutral-50 tabular-nums">

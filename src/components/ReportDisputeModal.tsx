@@ -119,14 +119,14 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
   }
 
   const categoryOptions: { id: DisputeCategory; zh: string; en: string }[] = [
-    { id: 'harassment', zh: '⚠️ 暴力威脅與人身安全', en: '⚠️ Violence & Personal Safety' },
-    { id: 'dangerous_items', zh: '🔥 公共危險與違禁物品', en: '🔥 Dangerous or Prohibited Items' },
-    { id: 'fraud', zh: '💰 詐騙與惡意收款不履約', en: '💰 Fraud & Unfulfilled Payment' },
-    { id: 'verbal_abuse', zh: '🤬 言語騷擾、歧視與人身攻擊', en: '🤬 Verbal Harassment & Discrimination' },
-    { id: 'sex_restriction_violation', zh: '🚻 違反宿舍／廁所生理性別規定', en: '🚻 Dorm / Restroom Sex Restriction Violation' },
-    { id: 'no_show', zh: '👻 無故放鳥與惡意爽約', en: '👻 No-Show & Malicious Absence' },
-    { id: 'spam', zh: '📢 廣告洗版與非校園相關內容', en: '📢 Spam & Non-Campus Content' },
-    { id: 'other', zh: '📝 其他違規事項', en: '📝 Other Violations' },
+    { id: 'harassment', zh: '暴力威脅與人身安全', en: 'Violence & Personal Safety' },
+    { id: 'dangerous_items', zh: '公共危險與違禁物品', en: 'Dangerous or Prohibited Items' },
+    { id: 'fraud', zh: '詐騙與惡意收款不履約', en: 'Fraud & Unfulfilled Payment' },
+    { id: 'verbal_abuse', zh: '言語騷擾、歧視與人身攻擊', en: 'Verbal Harassment & Discrimination' },
+    { id: 'sex_restriction_violation', zh: '違反宿舍／廁所生理性別規定', en: 'Dorm / Restroom Sex Restriction Violation' },
+    { id: 'no_show', zh: '無故放鳥與惡意爽約', en: 'No-Show & Malicious Absence' },
+    { id: 'spam', zh: '廣告洗版與非校園相關內容', en: 'Spam & Non-Campus Content' },
+    { id: 'other', zh: '其他違規事項', en: 'Other Violations' },
   ];
 
   const toggleCategory = (id: DisputeCategory) => {
@@ -213,11 +213,11 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         onShowToast(
           order
             ? lang === 'zh'
-              ? '✅ 舉報已送出，聊天室已即時安全鎖定，管理員將儘速審查。'
-              : '✅ Report submitted. Chat is locked securely for admin review.'
+              ? '舉報已送出，聊天室已即時安全鎖定，管理員將儘速審查。'
+              : 'Report submitted. Chat is locked securely for admin review.'
             : lang === 'zh'
-              ? '✅ 檢舉已送出，管理員將儘速審核該則任務內容。'
-              : '✅ Report submitted. Admins will review this task shortly.'
+              ? '檢舉已送出，管理員將儘速審核該則任務內容。'
+              : 'Report submitted. Admins will review this task shortly.'
         );
       }
       onClose();

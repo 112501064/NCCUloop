@@ -52,8 +52,8 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
       >
         <div className="flex items-center justify-between">
           <NccuLoopLogo size="sm" />
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-neutral-300 bg-white/60 dark:bg-white/[0.08] px-2.5 py-1 rounded-lg border border-white/75 dark:border-white/12">
-            <Smartphone className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-neutral-300 bg-white/60 dark:bg-white/[0.08] px-2.5 py-1 rounded-lg border border-white/60 dark:border-white/15">
+            <Smartphone className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200" />
             PWA App
           </span>
         </div>
@@ -72,8 +72,8 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
         </div>
 
         {(isInstalled || justInstalled) && (
-          <div className="bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 rounded-xl p-3.5 flex items-center gap-2.5 text-xs font-bold text-sky-800 dark:text-sky-300">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-400" />
+          <div className="bg-white/65 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 rounded-xl p-3.5 flex items-center gap-2.5 text-xs font-bold text-slate-900 dark:text-neutral-100">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-slate-800 dark:text-neutral-100" />
             {lang === 'zh'
               ? '太棒了！NCCU Loop 已成功安裝為獨立應用程式。'
               : 'NCCU Loop is installed as a standalone app!'}
@@ -141,7 +141,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
               </div>
               <div className="space-y-1">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-neutral-50">
-                  <PlusSquare className="w-4 h-4 text-sky-500 dark:text-sky-400" />
+                  <PlusSquare className="w-4 h-4 text-slate-800 dark:text-neutral-200" />
                   {lang === 'zh' ? '選擇「加入主畫面」並點選新增' : 'Select "Add to Home Screen"'}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
@@ -179,7 +179,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
               </div>
               <div className="space-y-1">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-neutral-50">
-                  <Download className="w-4 h-4 text-sky-500 dark:text-sky-400" />
+                  <Download className="w-4 h-4 text-slate-800 dark:text-neutral-200" />
                   {lang === 'zh' ? '點選「安裝應用程式 / 加到主畫面」' : 'Tap "Install app" or "Add to Home screen"'}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">

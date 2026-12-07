@@ -77,14 +77,14 @@ const CalendarEventRow: React.FC<{
     <button
       type="button"
       onClick={onClick}
-      className="w-full p-3.5 rounded-2xl bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 hover:border-sky-300/60 dark:hover:border-sky-300/35 text-left flex items-center justify-between gap-3 transition-all cursor-pointer shadow-2xs backdrop-blur-md"
+      className="w-full p-3.5 rounded-2xl bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 hover:border-slate-900/20 dark:hover:border-white/30 text-left flex items-center justify-between gap-3 transition-all cursor-pointer shadow-2xs backdrop-blur-md"
     >
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center gap-1.5 text-[10px]">
           <span
             className={`px-1.5 py-0.5 rounded font-bold ${
               ev.isDone
-                ? 'bg-sky-400/18 dark:bg-sky-400/20 text-sky-700 dark:text-sky-200 border border-sky-300/40 dark:border-sky-300/25'
+                ? 'bg-white/75 dark:bg-white/12 text-slate-900 dark:text-neutral-100 border border-white/85 dark:border-white/20'
                 : 'bg-white/65 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 border border-white/70 dark:border-white/12'
             }`}
           >
@@ -109,7 +109,7 @@ const CalendarEventRow: React.FC<{
         </div>
       </div>
 
-      <span className="text-xs font-mono font-bold text-sky-600 dark:text-sky-300 shrink-0 tabular-nums">
+      <span className="text-xs font-mono font-bold text-slate-900 dark:text-neutral-100 shrink-0 tabular-nums">
         {ev.price === 0 ? (lang === 'zh' ? '免費' : 'Free') : `NT$ ${ev.price}`}
       </span>
     </button>
@@ -268,7 +268,7 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
         {/* Header */}
         <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
           <div className="flex items-center gap-2 min-w-0">
-            <CalendarIcon className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
+            <CalendarIcon className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0" />
             <h3 className="text-sm font-bold truncate text-slate-900 dark:text-neutral-50">
               {lang === 'zh' ? '我的任務行事曆' : 'My Task Calendar'}
             </h3>
@@ -350,7 +350,7 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
                         {monthNum}月
                       </span>
                       {isToday && (
-                        <span className="mt-1 px-1.5 py-0.2 rounded-full bg-sky-400/25 text-sky-900 dark:text-sky-100 border border-sky-300/60 dark:border-sky-300/35 text-[9px] font-bold shadow-[0_0_8px_rgba(56,189,248,0.45)]">
+                        <span className="mt-1 px-1.5 py-0.2 rounded-full bg-[#18191D] text-white dark:bg-white dark:text-[#121316] text-[9px] font-bold">
                           {lang === 'zh' ? '今天' : 'NOW'}
                         </span>
                       )}
@@ -423,7 +423,7 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
                           isSelected
                             ? `${HIGH_CONTRAST_BUTTON} font-bold`
                             : isToday
-                              ? 'bg-sky-400/15 dark:bg-sky-400/15 text-sky-700 dark:text-sky-300 font-bold border border-sky-300/45 dark:border-sky-300/30'
+                              ? 'bg-white/80 dark:bg-white/15 text-slate-900 dark:text-white font-bold border border-slate-900/20 dark:border-white/25'
                               : 'text-slate-700 dark:text-neutral-200 hover:bg-white/60 dark:hover:bg-white/10'
                         }`}
                       >
@@ -431,7 +431,7 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
                         {dayEvs.length > 0 && (
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
-                              isSelected ? 'bg-sky-300 dark:bg-sky-600' : 'bg-rose-500'
+                              isSelected ? 'bg-white dark:bg-[#121316]' : 'bg-rose-500'
                             }`}
                           />
                         )}

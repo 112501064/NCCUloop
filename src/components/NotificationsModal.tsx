@@ -125,7 +125,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         {/* Header */}
         <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-3.5 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
           <div className="flex items-center gap-2 min-w-0">
-            <Bell className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
+            <Bell className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0" />
             <h3 className="text-sm font-bold flex items-center gap-2 truncate text-slate-900 dark:text-neutral-50">
               <span>{lang === 'zh' ? '通知中心' : 'Notifications'}</span>
               {unreadCount > 0 && (
@@ -142,7 +142,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                 onClick={() => void onMarkAllAsRead()}
                 title={lang === 'zh' ? '全部標為已讀' : 'Mark all as read'}
                 aria-label={lang === 'zh' ? '全部標為已讀' : 'Mark all as read'}
-                className="w-8 h-8 rounded-full bg-white/65 dark:bg-white/[0.08] hover:bg-sky-400/20 text-sky-600 dark:text-sky-300 border border-white/75 dark:border-white/12 flex items-center justify-center cursor-pointer transition-colors"
+                className="w-8 h-8 rounded-full bg-white/65 dark:bg-white/[0.08] hover:bg-white dark:hover:bg-white/15 text-slate-700 dark:text-neutral-200 border border-white/75 dark:border-white/12 flex items-center justify-center cursor-pointer transition-colors"
               >
                 <CheckCheck className="w-4 h-4" />
               </button>
@@ -204,7 +204,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                   key={notif.id}
                   className={`rounded-2xl border transition-all overflow-hidden backdrop-blur-xl ${
                     !notif.read
-                      ? 'bg-white/78 dark:bg-white/[0.11] border-sky-300/70 dark:border-sky-300/35 shadow-[0_4px_16px_rgba(56,189,248,0.1)]'
+                      ? 'bg-white/78 dark:bg-white/[0.11] border-slate-900/20 dark:border-white/25 shadow-sm'
                       : 'bg-white/52 dark:bg-white/[0.05] border-white/75 dark:border-white/10'
                   }`}
                 >
@@ -222,7 +222,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                       <div
                         className={`text-[11px] leading-tight truncate ${
                           !notif.read
-                            ? 'font-bold text-sky-700 dark:text-sky-300'
+                            ? 'font-bold text-slate-900 dark:text-neutral-100'
                             : 'font-semibold text-slate-500 dark:text-neutral-400'
                         }`}
                       >
@@ -245,7 +245,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                       </span>
                       {!notif.read && (
                         <span
-                          className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.85)] shrink-0"
+                          className="w-1.5 h-1.5 rounded-full bg-[#18191D] dark:bg-white shrink-0"
                           aria-label="Unread"
                         />
                       )}

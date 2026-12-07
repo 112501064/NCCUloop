@@ -44,13 +44,15 @@ const FrostedSwitch: React.FC<{
     onClick={onToggle}
     className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition-colors duration-200 cursor-pointer disabled:opacity-50 ${
       checked
-        ? 'bg-sky-500 dark:bg-sky-400 border-sky-400/80 shadow-[0_2px_10px_rgba(14,165,233,0.35)]'
-        : 'bg-slate-200/85 dark:bg-white/15 border-slate-300/70 dark:border-white/20'
+        ? 'bg-[#18191D] dark:bg-white border-[#18191D] dark:border-white shadow-xs'
+        : 'bg-neutral-300 dark:bg-neutral-700 border-neutral-300 dark:border-neutral-600'
     }`}
   >
     <span
-      className={`inline-block h-5.5 w-5.5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-        checked ? 'translate-x-5' : 'translate-x-0'
+      className={`inline-block h-5.5 w-5.5 rounded-full shadow-sm transition-transform duration-200 ${
+        checked
+          ? 'translate-x-5 bg-white dark:bg-[#121316]'
+          : 'translate-x-0 bg-white'
       }`}
     />
   </button>
@@ -129,8 +131,8 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
     if (geoStatus === 'granted') {
       onShowToast?.(
         lang === 'zh'
-          ? '📍 定位已授權。若要關閉，請至手機或瀏覽器設定調整。'
-          : '📍 Location is enabled. Manage revocation in browser/device settings.'
+          ? '定位已授權。若要關閉，請至手機或瀏覽器設定調整。'
+          : 'Location is enabled. Manage revocation in browser/device settings.'
       );
       return;
     }
@@ -158,8 +160,8 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
         onUpdateLocation?.(coords, areaLabel, nearest.landmark.zone, true);
         onShowToast?.(
           lang === 'zh'
-            ? `📍 已開啟定位（目前靠近 ${nearest.landmark.name}）`
-            : `📍 Location enabled (near ${nearest.landmark.nameEn})`
+            ? `已開啟定位（目前靠近 ${nearest.landmark.name}）`
+            : `Location enabled (near ${nearest.landmark.nameEn})`
         );
       },
       (err) => {
@@ -168,14 +170,14 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
           setGeoStatus('denied');
           onShowToast?.(
             lang === 'zh'
-              ? '⚠️ 定位權限被拒，請至手機或瀏覽器設定開啟定位權限'
-              : '⚠️ Location denied. Please enable it in device settings.'
+              ? '定位權限被拒，請至手機或瀏覽器設定開啟定位權限'
+              : 'Location denied. Please enable it in device settings.'
           );
         } else {
           onShowToast?.(
             lang === 'zh'
-              ? '⚠️ 暫時無法取得 GPS 訊號，請稍後再試'
-              : '⚠️ Unable to fetch GPS location right now.'
+              ? '暫時無法取得 GPS 訊號，請稍後再試'
+              : 'Unable to fetch GPS location right now.'
           );
         }
       },
@@ -189,8 +191,8 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
     if (notifStatus === 'granted') {
       onShowToast?.(
         lang === 'zh'
-          ? '🔔 即時通知已開啟。若要關閉，請至裝置系統設定調整。'
-          : '🔔 Notifications are enabled. Manage revocation in device settings.'
+          ? '即時通知已開啟。若要關閉，請至裝置系統設定調整。'
+          : 'Notifications are enabled. Manage revocation in device settings.'
       );
       return;
     }
@@ -199,8 +201,8 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
       setNotifStatus('unsupported');
       onShowToast?.(
         lang === 'zh'
-          ? '📱 iPhone 請先將網頁「加入主畫面」並從桌面圖示開啟'
-          : '📱 On iPhone, please Add to Home Screen first to enable push alerts.'
+          ? 'iPhone 請先將網頁「加入主畫面」並從桌面圖示開啟'
+          : 'On iPhone, please Add to Home Screen first to enable push alerts.'
       );
       return;
     }
@@ -213,13 +215,13 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
       setNotifStatus(nextState);
       if (res === 'granted') {
         onShowToast?.(
-          lang === 'zh' ? '🔔 已開啟即時推播通知！' : '🔔 Push notifications enabled!'
+          lang === 'zh' ? '已開啟即時推播通知' : 'Push notifications enabled'
         );
       } else if (res === 'denied') {
         onShowToast?.(
           lang === 'zh'
-            ? '⚠️ 通知權限已被封鎖，請至手機或瀏覽器設定開啟'
-            : '⚠️ Notification permission blocked in browser settings.'
+            ? '通知權限已被封鎖，請至手機或瀏覽器設定開啟'
+            : 'Notification permission blocked in browser settings.'
         );
       }
     } catch {
@@ -242,7 +244,7 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
     <div className={`relative overflow-hidden rounded-2xl ${LIQUID_GLASS_CARD}`}>
       <div className={`px-4 ${compact ? 'py-3' : 'py-3.5'} border-b border-slate-200/50 dark:border-white/10 flex items-center justify-between gap-2`}>
         <div className="flex items-center gap-2 min-w-0">
-          <Shield className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+          <Shield className="w-4 h-4 text-slate-800 dark:text-neutral-200 shrink-0" />
           <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
             {lang === 'zh' ? '裝置與系統權限' : 'Device & System Permissions'}
           </h3>
@@ -256,7 +258,7 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
         {/* 1. Location */}
         <div className={`px-4 ${compact ? 'py-3' : 'py-3.5'} flex items-center justify-between gap-3`}>
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-sky-500/15 dark:bg-sky-400/20 border border-sky-300/60 dark:border-sky-400/35 text-sky-600 dark:text-sky-300 backdrop-blur-md flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-white/55 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 text-slate-800 dark:text-neutral-100 backdrop-blur-md flex items-center justify-center shrink-0">
               <MapPin className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -285,7 +287,7 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
         {/* 2. Push Notifications */}
         <div className={`px-4 ${compact ? 'py-3' : 'py-3.5'} flex items-center justify-between gap-3`}>
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-500/15 dark:bg-indigo-400/20 border border-indigo-300/60 dark:border-indigo-400/35 text-indigo-600 dark:text-indigo-300 backdrop-blur-md flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-white/55 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 text-slate-800 dark:text-neutral-100 backdrop-blur-md flex items-center justify-center shrink-0">
               <Bell className="w-5 h-5" />
             </div>
             <div className="min-w-0 flex-1">
@@ -310,7 +312,7 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
                   <button
                     type="button"
                     onClick={onOpenPwaGuide}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 dark:bg-sky-400/20 border border-sky-300/60 dark:border-sky-400/35 text-sky-700 dark:text-sky-300 text-[10px] font-bold cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 text-slate-800 dark:text-neutral-200 text-[10px] font-bold cursor-pointer whitespace-nowrap"
                   >
                     <Smartphone className="w-2.5 h-2.5" />
                     <span>{lang === 'zh' ? '安裝教學' : 'Guide'}</span>
@@ -330,7 +332,7 @@ export const DevicePermissionsCard: React.FC<DevicePermissionsCardProps> = ({
         {/* 3. Local Calendar Sync */}
         <div className={`px-4 ${compact ? 'py-3' : 'py-3.5'} flex items-center justify-between gap-3`}>
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/15 dark:bg-amber-400/20 border border-amber-300/60 dark:border-amber-400/35 text-amber-600 dark:text-amber-300 backdrop-blur-md flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-white/55 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 text-slate-800 dark:text-neutral-100 backdrop-blur-md flex items-center justify-center shrink-0">
               <Calendar className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -389,9 +391,9 @@ export const ThreePermissionsOnboardingModal: React.FC<
         transition={SPRING_PHYSICS}
         className={`relative max-w-md w-full p-6 sm:p-7 space-y-4 bg-white/86 dark:bg-[#16181D]/88 ${FROSTED_GLOW_CAPSULE_CARD}`}
       >
-        {/* Localized Bottom Ambient Glow */}
+        {/* Localized Bottom Monochrome Glow */}
         <div
-          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none transition-all duration-700 blur-[65px] bg-sky-400/28 dark:bg-sky-400/20"
+          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none transition-all duration-700 blur-[65px] bg-white/40 dark:bg-white/10"
           aria-hidden="true"
         />
 

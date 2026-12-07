@@ -7,7 +7,8 @@
     <script>
       (function () {
         try {
-          var pref = localStorage.getItem('nccu_loop_theme_v1') || 'system';
+          var rawPref = localStorage.getItem('nccu_loop_theme_v1') || 'system';
+          var pref = rawPref.replace(/"/g, '');
           var isDark =
             pref === 'dark' ||
             (pref === 'system' &&

@@ -34,6 +34,7 @@
         "seenTips": { "type": "object", "description": "One-time contextual feature tips dismissal flags" },
         "autoCalendarSync": { "type": "boolean" },
         "bookmarkedTaskIds": { "type": "array" },
+        "blockedUsers": { "type": "array" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "nccuEmail", "nickname", "isVerifiedStudent", "updatedAt"]
@@ -254,6 +255,18 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "nickname", "category", "content", "status", "createdAt", "updatedAt"]
+    },
+    "UserBlockItem": {
+      "title": "UserBlockItem",
+      "description": "Bidirectional safety block relationship stored under user_blocks/{blockId}",
+      "type": "object",
+      "properties": {
+        "blockerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedName": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockerUid", "blockedUid", "createdAt"]
     }
   },
   "firestore": {
@@ -292,6 +305,10 @@
     "/feedbacks/{feedbackId}": {
       "schema": { "$ref": "#/entities/FeedbackItem" },
       "description": "User feedback & admin support tickets"
+    },
+    "/user_blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/UserBlockItem" },
+      "description": "Bidirectional user blocking records readable by either party"
     }
   }
 }

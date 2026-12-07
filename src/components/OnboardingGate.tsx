@@ -313,9 +313,9 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
       {/* Center Card Gate */}
       <main className="relative z-10 w-full max-w-md my-auto py-4">
         <div className={`p-6 sm:p-8 space-y-5 bg-white/84 dark:bg-[#16181D]/88 ${FROSTED_GLOW_CAPSULE_CARD}`}>
-          {/* Localized Bottom Cyan Glow */}
+          {/* Localized Bottom Monochrome Glow */}
           <div
-            className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none transition-all duration-700 blur-[65px] bg-sky-400/35 dark:bg-sky-500/25"
+            className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none transition-all duration-700 blur-[65px] bg-white/45 dark:bg-white/10"
             aria-hidden="true"
           />
 
@@ -332,9 +332,9 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                 key={s}
                 className={`h-1.5 rounded-full transition-all duration-300 ${
                   step === s
-                    ? 'w-8 bg-sky-500 dark:bg-sky-400 shadow-[0_0_10px_rgba(14,165,233,0.5)]'
+                    ? 'w-8 bg-slate-900 dark:bg-white'
                     : step > s
-                      ? 'w-4 bg-slate-800 dark:bg-neutral-400'
+                      ? 'w-4 bg-slate-700 dark:bg-neutral-400'
                       : 'w-4 bg-slate-200 dark:bg-white/15'
                 }`}
               />
@@ -370,7 +370,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                   className={`w-full py-3.5 px-5 text-xs ${SHIMMER_CAPSULE_BUTTON} disabled:opacity-60 flex items-center justify-center gap-2.5`}
                 >
                   {isSigningIn ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-sky-50" />
+                    <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-neutral-100" />
                   ) : (
                     <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                       <path
@@ -416,14 +416,14 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
           {step === 2 && (
             <div className="space-y-4 pt-1 animate-in fade-in duration-150">
               <div className="space-y-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
                   STEP 2 / 3
                 </span>
                 <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
                   {lang === 'zh' ? '建立個人與學籍檔案' : 'Create Profile & Academic Info'}
                 </h2>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 text-[11px] font-mono font-semibold text-sky-700 dark:text-sky-300">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/60 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 text-[11px] font-mono font-semibold text-slate-700 dark:text-neutral-200">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-slate-800 dark:text-neutral-100 shrink-0" />
                   <span className="truncate">{verifiedEmail}</span>
                 </div>
               </div>
@@ -439,7 +439,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                     value={nickname}
                     onChange={(e) => setNickname(e.target.value)}
                     placeholder={lang === 'zh' ? '例：政大巧芸、山道騎手' : 'e.g. Audrey'}
-                    className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-sky-400 transition-all"
+                    className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30 transition-all"
                   />
                 </div>
 
@@ -453,7 +453,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                     value={realName}
                     onChange={(e) => setRealName(e.target.value)}
                     placeholder={lang === 'zh' ? '例：陳巧芸' : 'e.g. Audrey Chen'}
-                    className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-sky-400 transition-all"
+                    className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30 transition-all"
                   />
                 </div>
               </div>
@@ -466,7 +466,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
               {/* Academic Background Section */}
               <div className="p-3.5 rounded-2xl bg-white/40 dark:bg-white/[0.04] border border-white/65 dark:border-white/10 space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
-                  <GraduationCap className="w-4 h-4 text-sky-500 dark:text-sky-400" />
+                  <GraduationCap className="w-4 h-4 text-slate-700 dark:text-neutral-200" />
                   <span>{lang === 'zh' ? '學籍背景設定' : 'Academic Background'}</span>
                 </div>
 
@@ -485,7 +485,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                         ? '輸入系級，如：資管三、法律二'
                         : 'Enter major & grade, e.g. MIS Junior'
                     }
-                      className="w-full bg-white/55 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                      className="w-full bg-white/55 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30"
                   />
                 </div>
 
@@ -717,16 +717,16 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                       {programs.map((item) => (
                         <span
                           key={`pg-${item}`}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 text-sky-900 dark:text-sky-200 text-[11px] font-medium"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/75 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 text-slate-800 dark:text-neutral-200 text-[11px] font-medium"
                         >
-                          <span className="text-[10px] text-sky-600 dark:text-sky-300 font-semibold">
+                          <span className="text-[10px] text-slate-500 dark:text-neutral-400 font-semibold">
                             {lang === 'zh' ? '[學程]' : '[Prog]'}
                           </span>
                           <span>{item}</span>
                           <button
                             type="button"
                             onClick={() => setPrograms(programs.filter((x) => x !== item))}
-                            className="text-sky-600 dark:text-sky-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                            className="text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -821,7 +821,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
           {step === 3 && (
             <div className="space-y-4 pt-1 animate-in fade-in duration-150">
               <div className="space-y-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
                   STEP 3 / 3
                 </span>
                 <h2 className="text-base font-bold text-slate-900 dark:text-neutral-50">
@@ -885,9 +885,10 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="text-[11px] text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                 >
-                  ← {lang === 'zh' ? '返回修改基本資料' : 'Back to Profile'}
+                  <ArrowLeft className="w-3 h-3" />
+                  <span>{lang === 'zh' ? '返回修改基本資料' : 'Back to Profile'}</span>
                 </button>
               </div>
             </div>

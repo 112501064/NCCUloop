@@ -1,11 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import {
-  FROSTED_GLOW_CAPSULE_CARD,
-  HIGH_CONTRAST_BUTTON,
-  SHIMMER_CAPSULE_BUTTON,
-  SPRING_PHYSICS,
-} from '../utils/glass';
+import { HIGH_CONTRAST_BUTTON } from '../utils/glass';
 import {
   ShieldCheck,
   ArrowRight,
@@ -33,60 +28,45 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
   onComplete,
 }) => {
   const [pageIndex, setPageIndex] = useState<number>(0);
-  const [subStep, setSubStep] = useState<number>(0);
   const touchStartXRef = useRef<number | null>(null);
 
   const page4Items = [
     {
       icon: Link2,
-      titleZh: '支援多平台同步發佈',
+      titleZh: '多平台同步',
       titleEn: 'Multi-Platform Sync',
-      descZh: '一鍵貼上 FB 交流版 / Dcard 貼文自動整理',
-      descEn: 'Auto-fill from FB Exchange & Dcard posts',
+      descZh: '貼上交流版與 Dcard 貼文即可整理發佈',
+      descEn: 'Sync FB Exchange & Dcard posts quickly',
     },
     {
       icon: Tags,
-      titleZh: '個性化興趣泡泡',
-      titleEn: 'Custom Topic Bubbles',
-      descZh: '追蹤最常幫忙或關心的校園話題',
-      descEn: 'Follow campus topics you care about most',
+      titleZh: '精準不洗版',
+      titleEn: 'Focused Feed',
+      descZh: '依系級校區與興趣泡泡篩選校園任務',
+      descEn: 'Filter campus tasks by zone & interest tags',
     },
     {
       icon: BellRing,
-      titleZh: '即時通知 × 本機日曆',
-      titleEn: 'Live Alerts × Calendar',
-      descZh: '接單進度與面交行程自動同步提醒',
-      descEn: 'Real-time updates synced to device calendar',
+      titleZh: '實名更安心',
+      titleEn: 'Verified Safety',
+      descZh: '進度通知即時提醒並自動同步本機日曆',
+      descEn: 'Live alerts with automatic calendar sync',
     },
   ];
 
-  const isLastPage = pageIndex === TOTAL_PAGES - 1 && (pageIndex !== 3 || subStep === page4Items.length - 1);
+  const isLastPage = pageIndex === TOTAL_PAGES - 1;
   const stepLabel = `0${pageIndex + 1} / 0${TOTAL_PAGES}`;
 
   const handleNext = () => {
-    if (pageIndex === 3 && subStep < page4Items.length - 1) {
-      setSubStep((s) => s + 1);
-    } else if (isLastPage) {
+    if (isLastPage) {
       onComplete();
     } else {
-      setPageIndex((prev) => {
-        const next = Math.min(TOTAL_PAGES - 1, prev + 1);
-        if (next === 3) setSubStep(0);
-        return next;
-      });
+      setPageIndex((prev) => Math.min(TOTAL_PAGES - 1, prev + 1));
     }
   };
 
   const handlePrev = () => {
-    if (pageIndex === 3 && subStep > 0) {
-      setSubStep((s) => s - 1);
-    } else {
-      setPageIndex((prev) => {
-        const next = Math.max(0, prev - 1);
-        if (next === 3) setSubStep(page4Items.length - 1);
-        return next;
-      });
-    }
+    setPageIndex((prev) => Math.max(0, prev - 1));
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -100,126 +80,105 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
     touchStartXRef.current = null;
 
     if (deltaX < -45 && pageIndex < TOTAL_PAGES - 1) {
-      setPageIndex((prev) => {
-        const next = Math.min(TOTAL_PAGES - 1, prev + 1);
-        if (next === 3) setSubStep(0);
-        return next;
-      });
+      setPageIndex((prev) => Math.min(TOTAL_PAGES - 1, prev + 1));
     } else if (deltaX > 45 && pageIndex > 0) {
-      setPageIndex((prev) => {
-        const next = Math.max(0, prev - 1);
-        if (next === 3) setSubStep(page4Items.length - 1);
-        return next;
-      });
+      setPageIndex((prev) => Math.max(0, prev - 1));
     }
   };
 
   const tagCloudItems =
     lang === 'zh'
       ? [
-          { label: '麥側代拿', rotate: -5, delay: 0, accent: 'from-sky-200/80 to-white/75 dark:from-sky-400/25 dark:to-white/10' },
-          { label: '總圖借充電器', rotate: 4, delay: 0.35, accent: 'from-purple-200/80 to-white/75 dark:from-purple-400/25 dark:to-white/10' },
-          { label: '山上共乘', rotate: 3, delay: 0.7, accent: 'from-teal-200/80 to-white/75 dark:from-teal-400/25 dark:to-white/10' },
-          { label: '二手教科書', rotate: -4, delay: 1.05, accent: 'from-pink-200/80 to-white/75 dark:from-pink-400/25 dark:to-white/10' },
+          { label: '麥側代拿', rotate: -4, delay: 0 },
+          { label: '總圖借充電器', rotate: 3, delay: 0.35 },
+          { label: '山上共乘', rotate: 2.5, delay: 0.7 },
+          { label: '二手教科書', rotate: -3.5, delay: 1.05 },
         ]
       : [
-          { label: 'McDonald’s Pickup', rotate: -5, delay: 0, accent: 'from-sky-200/80 to-white/75 dark:from-sky-400/25 dark:to-white/10' },
-          { label: 'Library Charger', rotate: 4, delay: 0.35, accent: 'from-purple-200/80 to-white/75 dark:from-purple-400/25 dark:to-white/10' },
-          { label: 'Uphill Carpool', rotate: 3, delay: 0.7, accent: 'from-teal-200/80 to-white/75 dark:from-teal-400/25 dark:to-white/10' },
-          { label: 'Used Textbooks', rotate: -4, delay: 1.05, accent: 'from-pink-200/80 to-white/75 dark:from-pink-400/25 dark:to-white/10' },
+          { label: 'McDonald’s Pickup', rotate: -4, delay: 0 },
+          { label: 'Library Charger', rotate: 3, delay: 0.35 },
+          { label: 'Uphill Carpool', rotate: 2.5, delay: 0.7 },
+          { label: 'Used Textbooks', rotate: -3.5, delay: 1.05 },
         ];
 
   const pageMeta = [
     {
       titleZh: '政大人的即時互助圈',
       titleEn: "NCCU's Live Mutual-Aid Circle",
-      bodyZh: '順路順手，一鍵解決校園大小事。從麥側取餐、圖書館借物到上下山共乘，隨時找到就在身邊的政大同學。',
-      bodyEn: 'Run campus errands effortlessly with peers nearby — from meal pickups and charger loans to uphill carpools.',
-      glowClass: 'bg-sky-400/32 dark:bg-sky-500/22',
+      bodyZh: '順路順手解決校園大小事，隨時找到身邊的政大同學。',
+      bodyEn: 'Handle daily campus errands with peers right around you.',
     },
     {
-      titleZh: '政大信箱實名 × AI 智慧防護',
+      titleZh: '政大實名 × AI 安全守護',
       titleEn: 'NCCU Verified ID × AI Safety',
-      bodyZh: '僅限 @g.nccu.edu.tw 實名驗證，宿舍生理性別隔離、發布前 AI 違規攔截，日常匿名且雙向同意才揭露身分。',
-      bodyEn: 'Verified @g.nccu.edu.tw members only, dorm sex isolation, AI pre-publish screening & mutual ID reveal.',
-      glowClass: 'bg-indigo-400/30 dark:bg-indigo-500/22',
+      bodyZh: '限 @g.nccu.edu.tw 實名驗證，宿區生理性別隔離與雙向授權才揭露身分。',
+      bodyEn: '@g.nccu.edu.tw verified accounts, dorm sex isolation & mutual ID reveal.',
     },
     {
-      titleZh: '從接單到行事曆零摩擦履約',
-      titleEn: 'Zero-Friction Flow to Calendar',
-      bodyZh: '申請接單先審核檔案，進入聊天室即時協作溝通，確認後自動將面交時間同步至手機本機行事曆。',
-      bodyEn: 'Review profiles first, coordinate in real-time chat, and sync meetup times straight to your device calendar.',
-      glowClass: 'bg-teal-400/30 dark:bg-teal-500/22',
+      titleZh: '一鍵接單 × 日曆自動同步',
+      titleEn: 'One-Tap Claim × Calendar Sync',
+      bodyZh: '先看檔案再聊天協作，確認後自動將面交時間同步至手機本機行事曆。',
+      bodyEn: 'Review profiles, coordinate in chat, and sync meetups straight to your calendar.',
     },
     {
-      titleZh: '搭配 FB 交流版、Dcard 一起用，互助更給力',
+      titleZh: '搭配交流版與 Dcard，互助更給力',
       titleEn: 'Stronger Together with FB & Dcard',
-      bodyZh: '彙整貼文需求、整合即時通知與行事曆提醒，讓每一次政大互助更快找到對的人。',
-      bodyEn: 'Bring your FB Exchange & Dcard posts into one smart hub with instant alerts and calendar sync.',
-      glowClass: 'bg-fuchsia-300/32 dark:bg-purple-500/22',
+      bodyZh: '彙整各平台貼文與通知提醒，讓政大互助更快找到對的人。',
+      bodyEn: 'Bring posts and alerts into one clean campus hub.',
     },
   ][pageIndex];
 
   return (
-    <div className="fixed inset-0 z-50 ambient-mesh-bg flex flex-col items-center justify-center p-4 sm:p-6 pt-[max(env(safe-area-inset-top),16px)] pb-[max(env(safe-area-inset-bottom),16px)] overflow-y-auto transition-colors">
-      {/* Floating Ambient Mesh Orbs */}
+    <div
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className="fixed inset-0 z-50 w-screen h-screen ambient-mesh-bg flex flex-col justify-between px-5 sm:px-8 pt-[max(env(safe-area-inset-top),24px)] pb-[max(env(safe-area-inset-bottom),24px)] overflow-y-auto select-none transition-colors"
+    >
+      {/* Floating Neutral Monochrome Ambient Mesh Orbs */}
       <div className="mesh-orb mesh-orb-1" aria-hidden="true" />
       <div className="mesh-orb mesh-orb-2" aria-hidden="true" />
       <div className="mesh-orb mesh-orb-3" aria-hidden="true" />
 
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 12 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={SPRING_PHYSICS}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        className={`relative z-10 w-full max-w-md p-6 sm:p-7 flex flex-col justify-between min-h-[530px] select-none bg-white/86 dark:bg-[#16181D]/88 ${FROSTED_GLOW_CAPSULE_CARD}`}
-      >
-        {/* Localized Bottom Ambient Glow */}
-        <div
-          className={`absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none transition-all duration-700 blur-[65px] ${pageMeta.glowClass}`}
-          aria-hidden="true"
-        />
-
-        {/* Top Bar: Logo + Step Badge + Skip */}
-        <div className="relative z-10 flex items-center justify-between gap-3">
-          <NccuLoopLogo size="sm" />
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-neutral-400 tabular-nums px-2.5 py-1 rounded-full bg-white/70 dark:bg-white/[0.07] border border-white/80 dark:border-white/12">
-              {stepLabel}
-            </span>
-            <button
-              type="button"
-              onClick={onComplete}
-              className="min-h-[34px] px-3 py-1 rounded-full text-xs font-bold text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-50 hover:bg-white/75 dark:hover:bg-white/10 border border-transparent hover:border-white/70 transition-colors cursor-pointer"
-            >
-              {lang === 'zh' ? '跳過' : 'Skip'}
-            </button>
-          </div>
+      {/* Top Bar: Logo + Step Badge + Skip */}
+      <header className="relative z-10 w-full max-w-xl mx-auto flex items-center justify-between gap-3 pt-1">
+        <NccuLoopLogo size="sm" />
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-300 tabular-nums px-3 py-1 rounded-full bg-white/45 dark:bg-black/35 border border-white/60 dark:border-white/15 backdrop-blur-xl">
+            {stepLabel}
+          </span>
+          <button
+            type="button"
+            onClick={onComplete}
+            className="min-h-[36px] px-3.5 py-1 rounded-full text-xs font-bold text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white bg-white/40 dark:bg-white/[0.06] hover:bg-white/70 dark:hover:bg-white/12 border border-white/60 dark:border-white/15 backdrop-blur-xl transition-colors cursor-pointer"
+          >
+            {lang === 'zh' ? '跳過' : 'Skip'}
+          </button>
         </div>
+      </header>
 
-        {/* Dynamic Motion Stage */}
+      {/* Center Dynamic Fullscreen Stage */}
+      <main className="relative z-10 w-full max-w-xl mx-auto flex-1 flex flex-col justify-center py-6">
         <AnimatePresence mode="wait">
           <motion.div
             key={pageIndex}
-            initial={{ opacity: 0, x: 14 }}
+            initial={{ opacity: 0, x: 18 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -14 }}
-            transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="relative z-10 py-4 space-y-4 flex-1 flex flex-col justify-center"
+            exit={{ opacity: 0, x: -18 }}
+            transition={{ duration: 0.24, ease: 'easeOut' }}
+            className="w-full space-y-6 flex flex-col items-center"
           >
-            {/* Visual Stage per Slide */}
+            {/* Visual Showcase */}
             {pageIndex === 0 && (
-              <div className="relative h-44 rounded-3xl bg-gradient-to-br from-sky-100/65 via-white/75 to-purple-100/55 dark:from-white/[0.06] dark:via-white/[0.04] dark:to-sky-500/10 border border-white/85 dark:border-white/14 p-4 flex flex-wrap items-center justify-center gap-2.5 overflow-hidden shadow-inner">
+              <div className="w-full min-h-[220px] sm:min-h-[250px] rounded-[36px] bg-white/42 dark:bg-[#141519]/52 border border-white/60 dark:border-white/15 backdrop-blur-2xl backdrop-saturate-[150%] p-6 flex flex-wrap items-center justify-center gap-3 shadow-[0_18px_50px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.4)]">
                 {tagCloudItems.map((item, idx) => (
                   <motion.div
                     key={item.label}
-                    initial={{ opacity: 0, scale: 0.88 }}
+                    initial={{ opacity: 0, scale: 0.9 }}
                     animate={{
                       opacity: 1,
                       scale: 1,
                       y: [0, idx % 2 === 0 ? -5 : 5, 0],
-                      rotate: [item.rotate, item.rotate + (idx % 2 === 0 ? 1.5 : -1.5), item.rotate],
+                      rotate: [item.rotate, item.rotate + (idx % 2 === 0 ? 1.2 : -1.2), item.rotate],
                     }}
                     transition={{
                       opacity: { duration: 0.35, delay: idx * 0.06 },
@@ -227,9 +186,9 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
                       y: { repeat: Infinity, duration: 3.4 + idx * 0.4, ease: 'easeInOut', delay: item.delay },
                       rotate: { repeat: Infinity, duration: 4.2 + idx * 0.4, ease: 'easeInOut', delay: item.delay },
                     }}
-                    className={`px-3.5 py-2 rounded-full bg-gradient-to-br ${item.accent} border border-white/90 dark:border-white/20 backdrop-blur-xl shadow-[0_6px_18px_rgba(14,165,233,0.14)] text-xs font-bold text-slate-800 dark:text-neutral-100 flex items-center gap-1.5`}
+                    className="px-4 py-2.5 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/75 dark:border-white/18 backdrop-blur-xl shadow-[0_8px_20px_rgba(15,23,42,0.05)] text-xs sm:text-sm font-bold text-slate-800 dark:text-neutral-100 flex items-center gap-1.5"
                   >
-                    <Sparkles className="w-3 h-3 text-sky-500 dark:text-sky-300 shrink-0" />
+                    <Sparkles className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200 shrink-0" />
                     <span>{item.label}</span>
                   </motion.div>
                 ))}
@@ -237,41 +196,39 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
             )}
 
             {pageIndex === 1 && (
-              <div className="relative h-44 rounded-3xl bg-gradient-to-br from-indigo-100/60 via-white/80 to-sky-100/60 dark:from-white/[0.06] dark:via-white/[0.04] dark:to-indigo-500/10 border border-white/85 dark:border-white/14 p-4 flex flex-col items-center justify-center gap-3 overflow-hidden">
-                {/* Verified NCCU Avatar Ring */}
+              <div className="w-full min-h-[220px] sm:min-h-[250px] rounded-[36px] bg-white/42 dark:bg-[#141519]/52 border border-white/60 dark:border-white/15 backdrop-blur-2xl backdrop-saturate-[150%] p-6 flex flex-col items-center justify-center gap-4 shadow-[0_18px_50px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.4)]">
                 <motion.div
-                  initial={{ scale: 0.9, opacity: 0 }}
+                  initial={{ scale: 0.92, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
                   transition={{ duration: 0.35 }}
-                  className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-white/85 dark:bg-white/[0.1] border border-sky-200/80 dark:border-sky-400/35 shadow-sm"
+                  className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-white/65 dark:bg-white/[0.09] border border-white/75 dark:border-white/18 shadow-2xs"
                 >
-                  <span className="w-6 h-6 rounded-full bg-gradient-to-tr from-sky-400 to-indigo-400 flex items-center justify-center text-white shadow-xs">
+                  <span className="w-6 h-6 rounded-full bg-[#18191D] dark:bg-white text-white dark:text-[#121316] flex items-center justify-center">
                     <ShieldCheck className="w-3.5 h-3.5" />
                   </span>
-                  <span className="text-[11px] font-mono font-bold text-slate-800 dark:text-neutral-100">
+                  <span className="text-xs font-mono font-bold text-slate-800 dark:text-neutral-100">
                     @g.nccu.edu.tw
                   </span>
                 </motion.div>
 
-                {/* Sliding 3D-Layered Glass Notification Card */}
                 <motion.div
-                  initial={{ y: 14, opacity: 0 }}
+                  initial={{ y: 12, opacity: 0 }}
                   animate={{ y: [0, -3, 0], opacity: 1 }}
                   transition={{
                     opacity: { duration: 0.35, delay: 0.1 },
                     y: { repeat: Infinity, duration: 3.6, ease: 'easeInOut' },
                   }}
-                  className="w-full max-w-[290px] rounded-2xl bg-white/90 dark:bg-white/[0.1] border border-white/95 dark:border-white/20 backdrop-blur-2xl p-3 shadow-[0_12px_28px_rgba(15,23,42,0.08)] space-y-1.5"
+                  className="w-full max-w-[320px] rounded-2xl bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/18 backdrop-blur-2xl p-4 shadow-[0_12px_28px_rgba(15,23,42,0.06)] space-y-1.5"
                 >
-                  <div className="flex items-center justify-between text-[10px] font-bold">
-                    <span className="text-sky-600 dark:text-sky-300">
+                  <div className="flex items-center justify-between text-[11px] font-bold">
+                    <span className="text-slate-900 dark:text-neutral-100">
                       {lang === 'zh' ? 'AI 安全預檢通過' : 'AI Safety Verified'}
                     </span>
-                    <span className="text-slate-400 font-mono">90+ Trust</span>
+                    <span className="text-slate-500 dark:text-neutral-400 font-mono">90+ Trust</span>
                   </div>
-                  <div className="text-[11px] font-semibold text-slate-700 dark:text-neutral-200 truncate">
+                  <div className="text-xs font-semibold text-slate-700 dark:text-neutral-300 truncate">
                     {lang === 'zh'
-                      ? '宿舍性別隔離守護 · 雙方同意才揭露實名'
+                      ? '宿舍生理性別隔離 · 雙方同意才揭露身分'
                       : 'Dorm Sex Isolation · Mutual ID Reveal'}
                   </div>
                 </motion.div>
@@ -279,38 +236,36 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
             )}
 
             {pageIndex === 2 && (
-              <div className="relative h-44 rounded-3xl bg-gradient-to-br from-teal-100/55 via-white/80 to-sky-100/60 dark:from-white/[0.06] dark:via-white/[0.04] dark:to-teal-500/10 border border-white/85 dark:border-white/14 p-4 flex flex-col items-center justify-center gap-3.5 overflow-hidden">
-                {/* Rotating 3D Translucent Double-Ring LOOP Emblem */}
-                <div className="relative w-20 h-20 flex items-center justify-center">
+              <div className="w-full min-h-[220px] sm:min-h-[250px] rounded-[36px] bg-white/42 dark:bg-[#141519]/52 border border-white/60 dark:border-white/15 backdrop-blur-2xl backdrop-saturate-[150%] p-6 flex flex-col items-center justify-center gap-5 shadow-[0_18px_50px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.4)]">
+                <div className="relative w-24 h-24 flex items-center justify-center">
                   <motion.div
                     animate={{ rotate: 360 }}
                     transition={{ repeat: Infinity, duration: 14, ease: 'linear' }}
-                    className="absolute inset-0 rounded-full border-2 border-dashed border-sky-400/65 dark:border-sky-300/50"
+                    className="absolute inset-0 rounded-full border-2 border-dashed border-slate-400/60 dark:border-white/30"
                   />
                   <motion.div
                     animate={{ rotate: -360 }}
                     transition={{ repeat: Infinity, duration: 10, ease: 'linear' }}
-                    className="absolute inset-2 rounded-full border-2 border-teal-400/70 dark:border-teal-300/55 bg-white/65 dark:bg-white/[0.07] backdrop-blur-xl shadow-[0_0_24px_rgba(45,212,191,0.28)]"
+                    className="absolute inset-2.5 rounded-full border-2 border-slate-700/65 dark:border-white/50 bg-white/55 dark:bg-white/[0.08] backdrop-blur-xl shadow-xs"
                   />
                   <span className="relative z-10 text-xs font-extrabold tracking-widest text-slate-900 dark:text-white">
                     LOOP
                   </span>
                 </div>
 
-                {/* Frictionless Mini Pipeline */}
-                <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-700 dark:text-neutral-200">
-                  <span className="px-2.5 py-1 rounded-full bg-white/80 dark:bg-white/[0.09] border border-white/90 dark:border-white/15 inline-flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3 text-sky-500" />
+                <div className="flex items-center gap-2 text-[11px] font-bold text-slate-800 dark:text-neutral-100">
+                  <span className="px-3 py-1.5 rounded-full bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-slate-800 dark:text-neutral-100" />
                     <span>{lang === 'zh' ? '接單' : 'Claim'}</span>
                   </span>
                   <span className="text-slate-400">→</span>
-                  <span className="px-2.5 py-1 rounded-full bg-white/80 dark:bg-white/[0.09] border border-white/90 dark:border-white/15 inline-flex items-center gap-1">
-                    <MessageSquare className="w-3 h-3 text-indigo-500" />
+                  <span className="px-3 py-1.5 rounded-full bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 inline-flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5 text-slate-800 dark:text-neutral-100" />
                     <span>{lang === 'zh' ? '聊天' : 'Chat'}</span>
                   </span>
                   <span className="text-slate-400">→</span>
-                  <span className="px-2.5 py-1 rounded-full bg-white/80 dark:bg-white/[0.09] border border-white/90 dark:border-white/15 inline-flex items-center gap-1">
-                    <CalendarCheck2 className="w-3 h-3 text-teal-500" />
+                  <span className="px-3 py-1.5 rounded-full bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 inline-flex items-center gap-1.5">
+                    <CalendarCheck2 className="w-3.5 h-3.5 text-slate-800 dark:text-neutral-100" />
                     <span>{lang === 'zh' ? '本機日曆' : 'Calendar'}</span>
                   </span>
                 </div>
@@ -318,102 +273,92 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
             )}
 
             {pageIndex === 3 && (
-              <div className="relative h-44 rounded-3xl bg-gradient-to-br from-fuchsia-100/55 via-white/80 to-sky-100/60 dark:from-white/[0.06] dark:via-white/[0.04] dark:to-purple-500/10 p-5 flex flex-col items-center justify-center text-center space-y-3 overflow-hidden shadow-sm">
-                <div className="w-12 h-12 rounded-2xl bg-white/90 dark:bg-white/[0.12] flex items-center justify-center shadow-md">
-                  {React.createElement(page4Items[subStep].icon, {
-                    className: 'w-6 h-6 text-sky-600 dark:text-sky-300',
-                  })}
-                </div>
-                <div className="space-y-1">
-                  <div className="text-xs font-bold text-slate-900 dark:text-neutral-50">
-                    {lang === 'zh' ? page4Items[subStep].titleZh : page4Items[subStep].titleEn}
-                  </div>
-                  <p className="text-[11px] text-slate-600 dark:text-neutral-300 max-w-[260px] leading-relaxed">
-                    {lang === 'zh' ? page4Items[subStep].descZh : page4Items[subStep].descEn}
-                  </p>
-                </div>
-                {/* Sub-step Dots */}
-                <div className="flex items-center gap-1.5 pt-1">
-                  {page4Items.map((_, idx) => (
-                    <span
-                      key={idx}
-                      className={`h-1.5 rounded-full transition-all duration-300 ${
-                        idx === subStep
-                          ? 'w-5 bg-slate-900 dark:bg-white'
-                          : 'w-1.5 bg-slate-300 dark:bg-white/30'
-                      }`}
-                    />
-                  ))}
-                </div>
+              <div className="w-full rounded-[36px] bg-white/42 dark:bg-[#141519]/52 border border-white/60 dark:border-white/15 backdrop-blur-2xl backdrop-saturate-[150%] p-5 sm:p-6 space-y-3 shadow-[0_18px_50px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.4)]">
+                {page4Items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={item.titleZh}
+                      className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/55 dark:bg-white/[0.06] border border-white/70 dark:border-white/12"
+                    >
+                      <div className="w-10 h-10 rounded-xl bg-white/75 dark:bg-white/[0.1] border border-white/75 dark:border-white/15 flex items-center justify-center shrink-0">
+                        <Icon className="w-5 h-5 text-slate-900 dark:text-white" />
+                      </div>
+                      <div className="min-w-0 text-left">
+                        <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-neutral-50">
+                          {lang === 'zh' ? item.titleZh : item.titleEn}
+                        </div>
+                        <p className="text-[11px] sm:text-xs text-slate-600 dark:text-neutral-300 leading-snug">
+                          {lang === 'zh' ? item.descZh : item.descEn}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
             {/* Text Title & Copy */}
-            <div className="space-y-1.5 text-center px-1">
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-neutral-50 tracking-tight text-balance">
+            <div className="space-y-2 text-center px-2 max-w-md">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-neutral-50 tracking-tight text-balance">
                 {lang === 'zh' ? pageMeta.titleZh : pageMeta.titleEn}
               </h2>
-              <p className="text-xs sm:text-[13px] text-slate-600 dark:text-neutral-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-300 leading-relaxed">
                 {lang === 'zh' ? pageMeta.bodyZh : pageMeta.bodyEn}
               </p>
             </div>
           </motion.div>
         </AnimatePresence>
+      </main>
 
-        {/* Bottom Controls: Pagination Dots + Nav Buttons */}
-        <div className="relative z-10 space-y-3.5 pt-3 border-t border-slate-200/60 dark:border-white/10">
-          <div className="flex items-center justify-center gap-2">
-            {Array.from({ length: TOTAL_PAGES }).map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                aria-label={`Page ${idx + 1}`}
-                onClick={() => {
-                  setPageIndex(idx);
-                  if (idx === 3) setSubStep(0);
-                }}
-                className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                  idx === pageIndex
-                    ? 'w-7 bg-slate-900 dark:bg-white'
-                    : 'w-2 bg-slate-300/80 dark:bg-white/25 hover:bg-slate-400 dark:hover:bg-white/40'
-                }`}
-              />
-            ))}
-          </div>
+      {/* Bottom Controls: Pagination Dots + Nav Buttons */}
+      <footer className="relative z-10 w-full max-w-xl mx-auto space-y-4 pt-3">
+        <div className="flex items-center justify-center gap-2">
+          {Array.from({ length: TOTAL_PAGES }).map((_, idx) => (
+            <button
+              key={idx}
+              type="button"
+              aria-label={`Page ${idx + 1}`}
+              onClick={() => setPageIndex(idx)}
+              className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                idx === pageIndex
+                  ? 'w-8 bg-slate-900 dark:bg-white'
+                  : 'w-2 bg-slate-300/80 dark:bg-white/25 hover:bg-slate-400 dark:hover:bg-white/40'
+              }`}
+            />
+          ))}
+        </div>
 
-          <div className="flex items-center gap-2.5">
-            {pageIndex > 0 && (
-              <button
-                type="button"
-                onClick={handlePrev}
-                className="min-h-[46px] px-4 py-2.5 bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 border border-white/90 dark:border-white/15 text-slate-700 dark:text-neutral-200 rounded-full text-sm font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0 backdrop-blur-md shadow-2xs"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                <span>{lang === 'zh' ? '上一步' : 'Back'}</span>
-              </button>
-            )}
-
+        <div className="flex items-center gap-2.5">
+          {pageIndex > 0 && (
             <button
               type="button"
-              onClick={handleNext}
-              className={`flex-1 min-h-[46px] py-2.5 px-5 rounded-full text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-all ${
-                isLastPage ? SHIMMER_CAPSULE_BUTTON : HIGH_CONTRAST_BUTTON
-              }`}
+              onClick={handlePrev}
+              className="min-h-[48px] px-5 py-3 bg-white/55 dark:bg-white/10 hover:bg-white/80 dark:hover:bg-white/18 border border-white/70 dark:border-white/15 text-slate-700 dark:text-neutral-200 rounded-full text-sm font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0 backdrop-blur-xl shadow-2xs"
             >
-              <span>
-                {isLastPage
-                  ? lang === 'zh'
-                    ? '立即開啟 LOOP NCCU'
-                    : 'Enter LOOP NCCU Now'
-                  : lang === 'zh'
-                    ? '下一步'
-                    : 'Next'}
-              </span>
-              <ArrowRight className="w-4 h-4" />
+              <ChevronLeft className="w-4 h-4" />
+              <span>{lang === 'zh' ? '上一步' : 'Back'}</span>
             </button>
-          </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleNext}
+            className={`flex-1 min-h-[48px] py-3 px-6 rounded-full text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
+          >
+            <span>
+              {isLastPage
+                ? lang === 'zh'
+                  ? '立即開啟 LOOP NCCU'
+                  : 'Enter LOOP NCCU Now'
+                : lang === 'zh'
+                  ? '下一步'
+                  : 'Next'}
+            </span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </div>
-      </motion.div>
+      </footer>
     </div>
   );
 };

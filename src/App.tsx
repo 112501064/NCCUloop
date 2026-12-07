@@ -67,6 +67,8 @@ import {
   FeedbackItem,
   FeedbackCategory,
   FeedbackStatus,
+  UserBlockItem,
+  LowScoreUserSummary,
 } from './types';
 import { DEMO_USERS, INITIAL_POSTS } from './data/mockData';
 import { formatRemainingMinutes } from './utils/formatters';
@@ -123,6 +125,7 @@ const STORAGE_KEYS = {
   REPORTS: 'nccu_loop_reports_v1',
   NOTIFICATIONS: 'nccu_loop_notifications_v1',
   FEEDBACKS: 'nccu_loop_feedbacks_v1',
+  BLOCKS: 'nccu_loop_blocks_v1',
   CHAT_READ: 'nccu_loop_chat_read_v1',
   SEEN_TIPS: 'nccu_loop_seen_tips_v1',
   SEEN_NOTIFS: 'nccu_loop_seen_notifs_v1',
@@ -567,6 +570,9 @@ export default function App() {
   const [localFeedbacks, setLocalFeedbacks] = useState<FeedbackItem[]>(() =>
     readStorage<FeedbackItem[]>(STORAGE_KEYS.FEEDBACKS, [])
   );
+  const [localBlocks, setLocalBlocks] = useState<UserBlockItem[]>(() =>
+    readStorage<UserBlockItem[]>(STORAGE_KEYS.BLOCKS, [])
+  );
   const [chatReadMap, setChatReadMap] = useState<Record<string, number>>(() =>
     readStorage<Record<string, number>>(STORAGE_KEYS.CHAT_READ, {})
   );
@@ -589,6 +595,9 @@ export default function App() {
   const [firestoreNotifications, setFirestoreNotifications] = useState<NotificationItem[]>([]);
   const [firestoreMyFeedbacks, setFirestoreMyFeedbacks] = useState<FeedbackItem[]>([]);
   const [firestoreAdminFeedbacks, setFirestoreAdminFeedbacks] = useState<FeedbackItem[]>([]);
+  const [firestoreMyBlocks, setFirestoreMyBlocks] = useState<UserBlockItem[]>([]);
+  const [firestoreBlockedByOthers, setFirestoreBlockedByOthers] = useState<UserBlockItem[]>([]);
+  const [firestoreLowScoreUsers, setFirestoreLowScoreUsers] = useState<LowScoreUserSummary[]>([]);
   const [ordersReady, setOrdersReady] = useState<boolean>(false);
   const [reviewsReady, setReviewsReady] = useState<boolean>(false);
   const [reportsReady, setReportsReady] = useState<boolean>(false);
@@ -1019,7 +1028,6 @@ export default function App() {
   const [showPwaGuide, setShowPwaGuide] = useState<boolean>(false);
   const [showPermissionsOnboarding, setShowPermissionsOnboarding] = useState<boolean>(false);
   const [showTagsBubbleOnboarding, setShowTagsBubbleOnboarding] = useState<boolean>(false);
-  const [activeFeedCategory, setActiveFeedCategory] = useState<'menu' | 'all' | PrimaryTaskCategory>('menu');
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     try {
       return typeof window !== 'undefined' && window.sessionStorage.getItem(SPLASH_SESSION_KEY) !== '1';
@@ -1159,6 +1167,9 @@ export default function App() {
         bookmarkedTaskIds: Array.isArray(u.bookmarkedTaskIds)
           ? u.bookmarkedTaskIds.map(String)
           : prev.bookmarkedTaskIds || [],
+        blockedUsers: Array.isArray(u.blockedUsers)
+          ? u.blockedUsers.map(String)
+          : prev.blockedUsers || [],
         isVerifiedStudent: true,
       }));
 
@@ -1554,6 +1565,72 @@ export default function App() {
       setAdminFeedbacksSynced(false);
     }
 
+    let unsubMyBlocks: (() => void) | null = null;
+    let unsubBlockedByOthers: (() => void) | null = null;
+    let unsubLowScoreUsers: (() => void) | null = null;
+
+    unsubMyBlocks = onSnapshot(
+      query(collection(db, 'user_blocks'), where('blockerUid', '==', firebaseUser.uid)),
+      (snapshot) => {
+        const list: UserBlockItem[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+          return {
+            id: d.id,
+            blockerUid: String(data.blockerUid || firebaseUser.uid),
+            blockedUid: String(data.blockedUid || ''),
+            blockedName: data.blockedName ? String(data.blockedName) : undefined,
+            createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
+          };
+        });
+        setFirestoreMyBlocks(list);
+      },
+      () => undefined
+    );
+
+    unsubBlockedByOthers = onSnapshot(
+      query(collection(db, 'user_blocks'), where('blockedUid', '==', firebaseUser.uid)),
+      (snapshot) => {
+        const list: UserBlockItem[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+          return {
+            id: d.id,
+            blockerUid: String(data.blockerUid || ''),
+            blockedUid: String(data.blockedUid || firebaseUser.uid),
+            blockedName: data.blockedName ? String(data.blockedName) : undefined,
+            createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
+          };
+        });
+        setFirestoreBlockedByOthers(list);
+      },
+      () => undefined
+    );
+
+    if (isAdminEmail(firebaseUser.email)) {
+      unsubLowScoreUsers = onSnapshot(
+        query(collection(db, 'users'), where('trustScore', '<', 60)),
+        (snapshot) => {
+          const list: LowScoreUserSummary[] = snapshot.docs.map((d) => {
+            const u = d.data();
+            return {
+              uid: String(u.uid || d.id),
+              nickname: String(u.nickname || '政大同學'),
+              realName: u.realName ? String(u.realName) : undefined,
+              nccuEmail: String(u.nccuEmail || ''),
+              trustScore: typeof u.trustScore === 'number' ? u.trustScore : 60,
+              violationCount: 0,
+              department: u.department ? String(u.department) : undefined,
+            };
+          });
+          setFirestoreLowScoreUsers(list);
+        },
+        () => undefined
+      );
+    } else {
+      setFirestoreLowScoreUsers([]);
+    }
+
     return () => {
       unsubReceived();
       unsubGiven();
@@ -1563,6 +1640,9 @@ export default function App() {
       unsubNotifications();
       unsubMyFeedbacks();
       unsubAdminFeedbacks?.();
+      unsubMyBlocks?.();
+      unsubBlockedByOthers?.();
+      unsubLowScoreUsers?.();
     };
   }, [isFirebaseVerified, firebaseUser]);
 
@@ -1690,6 +1770,100 @@ export default function App() {
     };
     return map;
   }, [isFirebaseVerified, firestorePublicProfiles, currentUser]);
+
+  const blockedByMeList = useMemo<UserBlockItem[]>(() => {
+    const map = new Map<string, UserBlockItem>();
+    localBlocks
+      .filter((b) => b.blockerUid === currentUser.id && b.blockedUid)
+      .forEach((b) => {
+        const prof = publicProfilesByUid[b.blockedUid];
+        map.set(b.blockedUid, {
+          ...b,
+          blockedName: b.blockedName || prof?.nickname || b.blockedUid,
+        });
+      });
+    if (isFirebaseVerified) {
+      firestoreMyBlocks.forEach((b) => {
+        if (!b.blockedUid) return;
+        const prof = publicProfilesByUid[b.blockedUid];
+        map.set(b.blockedUid, {
+          ...b,
+          blockedName: b.blockedName || prof?.nickname || b.blockedUid,
+        });
+      });
+    }
+    (currentUser.blockedUsers || []).forEach((uid) => {
+      if (!uid || map.has(uid)) return;
+      const prof = publicProfilesByUid[uid];
+      map.set(uid, {
+        id: `${currentUser.id}_${uid}`,
+        blockerUid: currentUser.id,
+        blockedUid: uid,
+        blockedName: prof?.nickname || uid,
+      });
+    });
+    return Array.from(map.values()).sort(
+      (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
+    );
+  }, [localBlocks, firestoreMyBlocks, currentUser.id, currentUser.blockedUsers, isFirebaseVerified, publicProfilesByUid]);
+
+  const blockedPeerUids = useMemo<Set<string>>(() => {
+    const set = new Set<string>();
+    blockedByMeList.forEach((b) => set.add(b.blockedUid));
+    localBlocks
+      .filter((b) => b.blockedUid === currentUser.id && b.blockerUid)
+      .forEach((b) => set.add(b.blockerUid));
+    if (isFirebaseVerified) {
+      firestoreBlockedByOthers.forEach((b) => {
+        if (b.blockerUid) set.add(b.blockerUid);
+      });
+    }
+    return set;
+  }, [blockedByMeList, localBlocks, firestoreBlockedByOthers, isFirebaseVerified, currentUser.id]);
+
+  const lowScoreUsers = useMemo<LowScoreUserSummary[]>(() => {
+    const violationCountMap = new Map<string, number>();
+    adminReports.forEach((r) => {
+      if (
+        r.status === 'confirmed_violation' &&
+        r.reasonCategory !== 'sex_change_request' &&
+        r.reportedUserId
+      ) {
+        violationCountMap.set(
+          r.reportedUserId,
+          (violationCountMap.get(r.reportedUserId) ?? 0) + 1
+        );
+      }
+    });
+
+    const map = new Map<string, LowScoreUserSummary>();
+    if (isFirebaseVerified) {
+      firestoreLowScoreUsers.forEach((u) => {
+        if (u.trustScore < 60) {
+          map.set(u.uid, {
+            ...u,
+            violationCount: violationCountMap.get(u.uid) ?? u.violationCount ?? 0,
+          });
+        }
+      });
+    } else {
+      const candidates = [currentUser, ...DEMO_USERS];
+      candidates.forEach((u) => {
+        if (u.trustScore < 60 && !map.has(u.id)) {
+          map.set(u.id, {
+            uid: u.id,
+            nickname: u.nickname || u.name,
+            realName: u.realName,
+            nccuEmail: u.nccuEmail,
+            trustScore: u.trustScore,
+            violationCount: violationCountMap.get(u.id) ?? u.disputeCount ?? 0,
+            department: u.majorGrade || u.department,
+          });
+        }
+      });
+    }
+    return Array.from(map.values()).sort((a, b) => a.trustScore - b.trustScore);
+  }, [isFirebaseVerified, firestoreLowScoreUsers, adminReports, currentUser]);
 
   const ratingStatsByUid = useMemo<Record<string, RatingStats>>(() => {
     const stats: Record<string, RatingStats> = {};
@@ -1965,6 +2139,14 @@ export default function App() {
 
   useEffect(() => {
     try {
+      window.localStorage.setItem(STORAGE_KEYS.BLOCKS, JSON.stringify(localBlocks));
+    } catch {
+      // ignore
+    }
+  }, [localBlocks]);
+
+  useEffect(() => {
+    try {
       window.localStorage.setItem(STORAGE_KEYS.CHAT_READ, JSON.stringify(chatReadMap));
     } catch {
       // ignore
@@ -2068,8 +2250,8 @@ export default function App() {
     setShowFeatureTour(true);
     showToast(
       lang === 'zh'
-        ? '🎓 已開啟新手體驗模式，為您重新導覽核心功能與頁面提示！'
-        : '🎓 Onboarding tour & contextual tips reset!'
+        ? '已開啟新手體驗模式，為您重新導覽核心功能與頁面提示！'
+        : 'Onboarding tour & contextual tips reset!'
     );
   };
 
@@ -2211,7 +2393,7 @@ export default function App() {
         void dispatchPwaNotification(
           {
             title:
-              lang === 'zh' ? `💬 ${peerName} 傳來新訊息` : `💬 New message from ${peerName}`,
+              lang === 'zh' ? `${peerName} 傳來新訊息` : `New message from ${peerName}`,
             body: `${o.taskTitle}：${o.lastMessageText || (lang === 'zh' ? '新訊息' : 'New message')}`,
             tag: msgEventId,
             data: { tab: 'chats', orderId: o.id },
@@ -2228,7 +2410,7 @@ export default function App() {
         const applyEventId = `apply_${o.id}`;
         void dispatchPwaNotification(
           {
-            title: lang === 'zh' ? '🙋 收到新的接單申請' : '🙋 New Order Application',
+            title: lang === 'zh' ? '收到新的接單申請' : 'New Order Application',
             body:
               lang === 'zh'
                 ? `「${o.taskTitle}」有新同學申請接單，點擊查看對方檔案並審核。`
@@ -2286,8 +2468,8 @@ export default function App() {
           {
             title:
               lang === 'zh'
-                ? `🏷️ 追蹤標籤 #${matchedTag} 有新任務`
-                : `🏷️ New task matching #${matchedTag}`,
+                ? `追蹤標籤 #${matchedTag} 有新任務`
+                : `New task matching #${matchedTag}`,
             body: `${p.title} · ${p.locationName}`,
             tag: tagEventId,
             data: { tab: 'tasks', taskId: p.id },
@@ -2302,7 +2484,7 @@ export default function App() {
         const interestEventId = `interest_${p.id}`;
         void dispatchPwaNotification(
           {
-            title: lang === 'zh' ? '✨ 你可能有興趣的新任務' : '✨ New Task You May Like',
+            title: lang === 'zh' ? '你可能有興趣的新任務' : 'New Task You May Like',
             body: `${p.title}（${lang === 'zh' ? interest.reasonZh : interest.reasonEn}）`,
             tag: interestEventId,
             data: { tab: 'tasks', taskId: p.id },
@@ -2339,7 +2521,7 @@ export default function App() {
         const upcomingEventId = `upcoming_${o.id}`;
         void dispatchPwaNotification(
           {
-            title: lang === 'zh' ? '⏰ 即將到來的任務提醒' : '⏰ Upcoming Task Reminder',
+            title: lang === 'zh' ? '即將到來的任務提醒' : 'Upcoming Task Reminder',
             body:
               lang === 'zh'
                 ? `「${o.taskTitle}」將於 ${minsLeft} 分鐘後到期（${o.taskLocation}）`
@@ -2386,7 +2568,7 @@ export default function App() {
         const repEventId = `admin_rep_${rep.id}`;
         void dispatchPwaNotification(
           {
-            title: lang === 'zh' ? '🚨 管理員通知：收到新的舉報案件' : '🚨 Admin: New Safety Report',
+            title: lang === 'zh' ? '管理員通知：收到新的舉報案件' : 'Admin: New Safety Report',
             body: `${rep.taskTitle || (lang === 'zh' ? '校園互助' : 'Campus Order')} · ${rep.description}`,
             tag: repEventId,
             data: { openAdmin: true },
@@ -2418,7 +2600,7 @@ export default function App() {
         void dispatchPwaNotification(
           {
             title:
-              lang === 'zh' ? '💬 管理員通知：收到新的問題／轉接留言' : '💬 Admin: New Support Ticket',
+              lang === 'zh' ? '管理員通知：收到新的問題／轉接留言' : 'Admin: New Support Ticket',
             body: `${fb.nickname}：${fb.content}`,
             tag: fbEventId,
             data: { openAdmin: true },
@@ -2542,6 +2724,7 @@ export default function App() {
           subscribedTags: (profile.subscribedTags || []).slice(0, 30),
           boundPaymentGateways: (profile.boundPaymentGateways || ['cash_meetup']).slice(0, 20),
           bookmarkedTaskIds: (profile.bookmarkedTaskIds || []).slice(0, 200),
+          blockedUsers: (profile.blockedUsers || []).slice(0, 200),
           autoCalendarSync: Boolean(profile.autoCalendarSync),
           updatedAt: serverTimestamp(),
         });
@@ -2574,6 +2757,7 @@ export default function App() {
           subscribedTags: (profile.subscribedTags || []).slice(0, 30),
           boundPaymentGateways: (profile.boundPaymentGateways || ['cash_meetup']).slice(0, 20),
           bookmarkedTaskIds: (profile.bookmarkedTaskIds || []).slice(0, 200),
+          blockedUsers: (profile.blockedUsers || []).slice(0, 200),
           trustScore: 90,
           helpCount: 0,
           completedTasks: 0,
@@ -2598,6 +2782,14 @@ export default function App() {
 
   // Publish new task
   const handleCreatePost = async (newPostData: Partial<PostItem>) => {
+    if (currentUser.trustScore < 60) {
+      showToast(
+        lang === 'zh'
+          ? '信任指數低於 60 分，暫停發佈新任務功能。如需申訴請至客服中心。'
+          : 'Trust Score below 60: creating new tasks is restricted.'
+      );
+      return;
+    }
     const mins =
       newPostData.remainingMinutes !== undefined ? newPostData.remainingMinutes : 120;
     const expireAtMs = newPostData.expireAtMs ?? Date.now() + mins * 60000;
@@ -2692,8 +2884,8 @@ export default function App() {
         await addDoc(collection(db, 'tasks'), payload);
         showToast(
           lang === 'zh'
-            ? `✅「${title.slice(0, 16)}」已發布至大廳！`
-            : '✅ Task published to the campus feed!'
+            ? `「${title.slice(0, 16)}」已發布至大廳！`
+            : 'Task published to the campus feed!'
         );
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, 'tasks');
@@ -2754,8 +2946,8 @@ export default function App() {
     setLocalPosts((prev) => [newPost, ...prev]);
     showToast(
       lang === 'zh'
-        ? `✅「${newPost.title.slice(0, 16)}」發布成功！`
-        : '✅ Task published to campus feed!'
+        ? `「${newPost.title.slice(0, 16)}」發布成功！`
+        : 'Task published to campus feed!'
     );
   };
 
@@ -2845,7 +3037,7 @@ export default function App() {
         }));
       }
       showToast(
-        lang === 'zh' ? '✅ 已更新補充說明與名額設定！' : '✅ Updated description and quota!'
+        lang === 'zh' ? '已更新補充說明與名額設定！' : 'Updated description and quota!'
       );
       return;
     }
@@ -2986,7 +3178,7 @@ export default function App() {
       }));
     }
 
-    showToast(lang === 'zh' ? '✅ 任務內容已更新！' : '✅ Task updated!');
+    showToast(lang === 'zh' ? '任務內容已更新！' : 'Task updated!');
   };
 
   // Delete existing task (triggered from in-app confirmation modal)
@@ -2994,8 +3186,8 @@ export default function App() {
     if (hasActiveOrdersForPost(post.id)) {
       showToast(
         lang === 'zh'
-          ? '⚠️ 已有進行中或待審核的訂單，請先於聊天室處理完畢，不可直接刪除任務。'
-          : '⚠️ Cannot delete a task while active orders exist.'
+          ? '已有進行中或待審核的訂單，請先於聊天室處理完畢，不可直接刪除任務。'
+          : 'Cannot delete a task while active orders exist.'
       );
       return;
     }
@@ -3010,8 +3202,8 @@ export default function App() {
     if (hasActiveOrdersForPost(target.id)) {
       showToast(
         lang === 'zh'
-          ? '⚠️ 已有進行中或待審核的訂單，不可刪除任務。'
-          : '⚠️ Cannot delete a task while active orders exist.'
+          ? '已有進行中或待審核的訂單，不可刪除任務。'
+          : 'Cannot delete a task while active orders exist.'
       );
       return;
     }
@@ -3031,7 +3223,7 @@ export default function App() {
     if (selectedDetailPostId === target.id) {
       setSelectedDetailPostId(null);
     }
-    showToast(lang === 'zh' ? '🗑️ 已刪除任務！' : '🗑️ Task deleted!');
+    showToast(lang === 'zh' ? '已刪除任務！' : 'Task deleted!');
   };
 
   // Claim / Apply for Post: sets initial order status to `pending_approval`
@@ -3047,6 +3239,26 @@ export default function App() {
       return {
         success: false,
         message: lang === 'zh' ? '不能接自己發布的任務。' : 'Cannot claim your own task.',
+      };
+    }
+
+    if (blockedPeerUids.has(post.creatorId)) {
+      return {
+        success: false,
+        message:
+          lang === 'zh'
+            ? '雙方已處於封鎖狀態，無法申請接單。'
+            : 'Cannot apply because a user block exists.',
+      };
+    }
+
+    if (currentUser.trustScore < 60) {
+      return {
+        success: false,
+        message:
+          lang === 'zh'
+            ? '信任指數低於 60 分，暫停接單功能。請完成既有任務或透過客服申訴。'
+            : 'Trust Score below 60: claiming new tasks is restricted.',
       };
     }
 
@@ -3242,8 +3454,8 @@ export default function App() {
             success: true,
             message:
               lang === 'zh'
-                ? '✅ 已送出接單申請並建立 1-on-1 聊天室！'
-                : '✅ Application sent & 1-on-1 chat opened!',
+                ? '已送出接單申請並建立 1-on-1 聊天室！'
+                : 'Application sent & 1-on-1 chat opened!',
             order: createdOrder,
           };
         }
@@ -3338,8 +3550,8 @@ export default function App() {
       success: true,
       message:
         lang === 'zh'
-          ? '✅ 已送出接單申請並建立專屬 1-on-1 聊天室！'
-          : '✅ Application sent & 1-on-1 chat opened!',
+          ? '已送出接單申請並建立專屬 1-on-1 聊天室！'
+          : 'Application sent & 1-on-1 chat opened!',
       order: demoOrder,
     };
   };
@@ -3496,8 +3708,8 @@ export default function App() {
         if (msg === 'SOLD_OUT' || msg === 'TASK_NOT_OPEN') {
           showToast(
             lang === 'zh'
-              ? '⚠️ 此任務開放名額已額滿或已結束，無法再確認接單！'
-              : '⚠️ Task quota is already full or closed.'
+              ? '此任務開放名額已額滿或已結束，無法再確認接單！'
+              : 'Task quota is already full or closed.'
           );
           return;
         }
@@ -3509,8 +3721,8 @@ export default function App() {
       if (targetPost && ((targetPost.remainingQuota ?? 1) <= 0 || targetPost.status !== 'open')) {
         showToast(
           lang === 'zh'
-            ? '⚠️ 此任務開放名額已額滿或已結束，無法再確認接單！'
-            : '⚠️ Task quota is already full or closed.'
+            ? '此任務開放名額已額滿或已結束，無法再確認接單！'
+            : 'Task quota is already full or closed.'
         );
         return;
       }
@@ -3550,11 +3762,11 @@ export default function App() {
     showToast(
       lang === 'zh'
         ? currentUser.autoCalendarSync
-          ? '✅ 已正式確認接單，並已自動同步任務行程至本機行事曆！'
-          : '✅ 已正式確認接單（已扣減 1 個開放名額），進入 1-on-1 聊天室！'
+          ? '已正式確認接單，並已自動同步任務行程至本機行事曆！'
+          : '已正式確認接單（已扣減 1 個開放名額），進入 1-on-1 聊天室！'
         : currentUser.autoCalendarSync
-          ? '✅ Applicant approved & event synced to your local calendar!'
-          : '✅ Applicant approved! Chat room opened.'
+          ? 'Applicant approved & event synced to your local calendar!'
+          : 'Applicant approved! Chat room opened.'
     );
   };
 
@@ -3566,8 +3778,8 @@ export default function App() {
     if (order.status !== 'pending_approval' && order.status !== 'pending_confirm') {
       showToast(
         lang === 'zh'
-          ? '⚠️ 訂單成立後不可單方面取消，請於右上「•••」使用「申請協商取消」。'
-          : '⚠️ Orders cannot be unilaterally cancelled after confirmation. Use Negotiated Cancel in •••.'
+          ? '訂單成立後不可單方面取消，請於右上「•••」使用「申請協商取消」。'
+          : 'Orders cannot be unilaterally cancelled after confirmation. Use Negotiated Cancel in •••.'
       );
       return;
     }
@@ -3620,8 +3832,8 @@ export default function App() {
     if (order.creatorPaidConfirmed || order.accepterPaidConfirmed) {
       showToast(
         lang === 'zh'
-          ? '⚠️ 已進入付款／履約階段，無法申請取消；若有爭議請使用舉報功能。'
-          : '⚠️ Cancellation is locked after payment confirmation. Please use Report if needed.'
+          ? '已進入付款／履約階段，無法申請取消；若有爭議請使用舉報功能。'
+          : 'Cancellation is locked after payment confirmation. Please use Report if needed.'
       );
       return;
     }
@@ -3629,7 +3841,7 @@ export default function App() {
       return;
     }
 
-    const reqText = '🤝 我已提出「協商取消訂單」申請，需對方點擊同意後才解除並釋出名額（雙方不扣分）。';
+    const reqText = '我已提出「協商取消訂單」申請，需對方點擊同意後才解除並釋出名額（雙方不扣分）。';
     const nowMs = Date.now();
 
     if (isFirestoreOrder(order) && firebaseUser) {
@@ -3662,8 +3874,8 @@ export default function App() {
 
     showToast(
       lang === 'zh'
-        ? '🤝 已提出協商取消申請，待對方確認同意後生效。'
-        : '🤝 Negotiated cancel requested. Waiting for peer confirmation.'
+        ? '已提出協商取消申請，待對方確認同意後生效。'
+        : 'Negotiated cancel requested. Waiting for peer confirmation.'
     );
   };
 
@@ -3680,8 +3892,8 @@ export default function App() {
     if (order.creatorPaidConfirmed || order.accepterPaidConfirmed) {
       showToast(
         lang === 'zh'
-          ? '⚠️ 已確認付款，訂單無法再取消；若有爭議請使用舉報功能。'
-          : '⚠️ Order cannot be cancelled after payment confirmation.'
+          ? '已確認付款，訂單無法再取消；若有爭議請使用舉報功能。'
+          : 'Order cannot be cancelled after payment confirmation.'
       );
       return;
     }
@@ -3689,7 +3901,7 @@ export default function App() {
     const nowMs = Date.now();
     if (accept) {
       const agreedText =
-        '🤝 雙方已達成協商取消共識，訂單已解除且雙方皆不扣信任指數，任務名額已釋出回大廳。';
+        '雙方已達成協商取消共識，訂單已解除且雙方皆不扣信任指數，任務名額已釋出回大廳。';
       if (isFirestoreOrder(order) && firebaseUser) {
         try {
           await addDoc(collection(db, 'orders', order.id, 'messages'), {
@@ -3763,15 +3975,15 @@ export default function App() {
       }
       showToast(
         lang === 'zh'
-          ? '🤝 雙方已同意協商取消（不扣分），任務名額已釋出回大廳！'
-          : '🤝 Negotiated cancellation confirmed; task spot released!'
+          ? '雙方已同意協商取消（不扣分），任務名額已釋出回大廳！'
+          : 'Negotiated cancellation confirmed; task spot released!'
       );
       return;
     }
 
     const declineText = isRequester
-      ? '↩️ 已撤回協商取消申請，任務繼續進行。'
-      : '📌 對方未同意協商取消，任務將繼續進行（若有糾紛可使用舉報機制）。';
+      ? '已撤回協商取消申請，任務繼續進行。'
+      : '對方未同意協商取消，任務將繼續進行（若有糾紛可使用舉報機制）。';
 
     if (isFirestoreOrder(order) && firebaseUser) {
       try {
@@ -3814,7 +4026,7 @@ export default function App() {
   // Explicit "Continue Task" lock after dismissed report: permanently disables no-fault cancel
   const handleContinueTaskAfterResume = async (order: OrderItem) => {
     if (order.status !== 'in_progress' || !order.canNoFaultCancel) return;
-    const noticeText = '✅ 已選擇「繼續任務」，無責取消選項已鎖定關閉，祝合作順利！';
+    const noticeText = '已選擇「繼續任務」，無責取消選項已鎖定關閉，祝合作順利！';
     const nowMs = Date.now();
 
     if (isFirestoreOrder(order) && firebaseUser) {
@@ -3846,8 +4058,8 @@ export default function App() {
     }
     showToast(
       lang === 'zh'
-        ? '✅ 已選擇繼續任務，無責取消已關閉！'
-        : '✅ Task continued; no-fault cancel disabled.'
+        ? '已選擇繼續任務，無責取消已關閉！'
+        : 'Task continued; no-fault cancel disabled.'
     );
   };
 
@@ -4009,8 +4221,8 @@ export default function App() {
 
     showToast(
       lang === 'zh'
-        ? `⭐ 感謝留下 ${rating} 顆星互助評價！`
-        : `⭐ Thank you for your ${rating}-star review!`
+        ? `感謝留下 ${rating} 顆星互助評價！`
+        : `Thank you for your ${rating}-star review!`
     );
   };
 
@@ -4192,11 +4404,11 @@ export default function App() {
     showToast(
       order
         ? lang === 'zh'
-          ? '🛡️ 舉報憑證已送出，對話已暫時凍結並保密交由管理員審核！'
-          : '🛡️ Report submitted privately. Chat is temporarily frozen pending admin review.'
+          ? '舉報憑證已送出，對話已暫時凍結並保密交由管理員審核！'
+          : 'Report submitted privately. Chat is temporarily frozen pending admin review.'
         : lang === 'zh'
-          ? '✅ 檢舉已送出，管理員將儘速審核該則任務內容。'
-          : '✅ Report submitted. Admins will review this task shortly.'
+          ? '檢舉已送出，管理員將儘速審核該則任務內容。'
+          : 'Report submitted. Admins will review this task shortly.'
     );
     return true;
   };
@@ -4245,8 +4457,8 @@ export default function App() {
 
     showToast(
       lang === 'zh'
-        ? '✅ 已送出生理性別異動申請，管理員審核後將為您更新。'
-        : '✅ Biological sex change request submitted for admin review.'
+        ? '已送出生理性別異動申請，管理員審核後將為您更新。'
+        : 'Biological sex change request submitted for admin review.'
     );
   };
 
@@ -4421,7 +4633,7 @@ export default function App() {
               const targetNotifPayload: Record<string, unknown> = {
                 recipientUid: targetUid,
                 type: 'violation_confirmed',
-                title: '⚠️ 違規裁決與懲戒通知',
+                title: '違規裁決與懲戒通知',
                 message: targetMsg.slice(0, 1000),
                 eventId: `notif_${report.id}_target`.slice(0, 128),
                 read: false,
@@ -4448,7 +4660,7 @@ export default function App() {
               const reporterNotifPayload: Record<string, unknown> = {
                 recipientUid: report.reporterId,
                 type: 'report_resolved',
-                title: '✅ 檢舉案件已裁決成立',
+                title: '檢舉案件已裁決成立',
                 message: reporterMsg.slice(0, 1000),
                 eventId: `notif_${report.id}_reporter`.slice(0, 128),
                 read: false,
@@ -4584,7 +4796,7 @@ export default function App() {
                 const reporterWarnPayload: Record<string, unknown> = {
                   recipientUid: report.reporterId,
                   type: 'malicious_report_warning',
-                  title: '⚠️ 惡意舉報裁決與懲戒通知',
+                  title: '惡意舉報裁決與懲戒通知',
                   message: maliciousMsg.slice(0, 1000),
                   eventId: `notif_${report.id}_malicious`.slice(0, 128),
                   read: false,
@@ -4612,7 +4824,7 @@ export default function App() {
                 const reporterNotifPayload: Record<string, unknown> = {
                   recipientUid: report.reporterId,
                   type: 'report_resolved',
-                  title: 'ℹ️ 案件審核結案通知',
+                  title: '案件審核結案通知',
                   message: dismissMsg.slice(0, 1000),
                   eventId: `notif_${report.id}_reporter`.slice(0, 128),
                   read: false,
@@ -4710,7 +4922,7 @@ export default function App() {
               eventId: `notif_${report.id}_target`,
               recipientUid: report.reportedUserId,
               type: 'violation_confirmed',
-              title: '⚠️ 違規裁決與懲戒通知',
+              title: '違規裁決與懲戒通知',
               message: isOrderReport
                 ? `您在任務「${report.taskTitle || '校園互助'}」中因「${getDisputeCategoryLabel(
                     report.reasonCategory
@@ -4731,7 +4943,7 @@ export default function App() {
               eventId: `notif_${report.id}_reporter`,
               recipientUid: report.reporterId,
               type: 'report_resolved',
-              title: '✅ 檢舉案件已裁決成立',
+              title: '檢舉案件已裁決成立',
               message: isOrderReport
                 ? `您針對「${report.taskTitle || '校園互助'}」提交的舉報已裁決違規，訂單已終止。`
                 : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉已確認違規，系統已下架該則任務。`,
@@ -4815,7 +5027,7 @@ export default function App() {
                   eventId: `notif_${report.id}_malicious`,
                   recipientUid: report.reporterId,
                   type: 'malicious_report_warning',
-                  title: '⚠️ 惡意舉報裁決與懲戒通知',
+                  title: '惡意舉報裁決與懲戒通知',
                   message: (isOrderReport
                     ? `您針對「${report.taskTitle || '校園互助'}」提交的舉報經審核判定為惡意舉報，對話已恢復並扣除您 10 分信任指數。`
                     : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉經審核判定為惡意／不實舉報，系統已扣除您 10 分信任指數。`) +
@@ -4859,11 +5071,11 @@ export default function App() {
       showToast(
         decision === 'confirmed_violation'
           ? lang === 'zh'
-            ? '✅ 已核准生理性別變更申請並更新該帳號資料。'
-            : '✅ Biological sex change approved.'
+            ? '已核准生理性別變更申請並更新該帳號資料。'
+            : 'Biological sex change approved.'
           : lang === 'zh'
-            ? '✅ 已駁回該筆生理性別變更申請。'
-            : '✅ Biological sex change request rejected.'
+            ? '已駁回該筆生理性別變更申請。'
+            : 'Biological sex change request rejected.'
       );
       return;
     }
@@ -4873,26 +5085,26 @@ export default function App() {
       decision === 'confirmed_violation'
         ? hasOrder
           ? lang === 'zh'
-            ? '✅ 已確認違規：扣除 10 分信任指數、終止訂單並發送裁決通知。'
-            : '✅ Violation confirmed: -10 trust pts, order terminated & notices sent.'
+            ? '已確認違規：扣除 10 分信任指數、終止訂單並發送裁決通知。'
+            : 'Violation confirmed: -10 trust pts, order terminated & notices sent.'
           : lang === 'zh'
-            ? '✅ 已確認違規：已下架違規任務、扣除發布者 10 分信任指數並發送通知。'
-            : '✅ Violation confirmed: task delisted, -10 trust pts & notices sent.'
+            ? '已確認違規：已下架違規任務、扣除發布者 10 分信任指數並發送通知。'
+            : 'Violation confirmed: task delisted, -10 trust pts & notices sent.'
         : decision === 'malicious_report'
           ? hasOrder
             ? lang === 'zh'
-              ? '⚠️ 已判定為惡意舉報：恢復對話、扣除舉報者 10 分並累計違規次數。'
-              : '⚠️ Flagged as malicious report: chat resumed & -10 trust pts applied to reporter.'
+              ? '已判定為惡意舉報：恢復對話、扣除舉報者 10 分並累計違規次數。'
+              : 'Flagged as malicious report: chat resumed & -10 trust pts applied to reporter.'
             : lang === 'zh'
-              ? '⚠️ 已判定為惡意檢舉：扣除檢舉者 10 分信任指數並累計違規次數。'
-              : '⚠️ Flagged as malicious report: -10 trust pts applied to reporter.'
+              ? '已判定為惡意檢舉：扣除檢舉者 10 分信任指數並累計違規次數。'
+              : 'Flagged as malicious report: -10 trust pts applied to reporter.'
           : hasOrder
             ? lang === 'zh'
-              ? '✅ 已駁回檢舉：對話已恢復並開放雙方「無責取消訂單」。'
-              : '✅ Report dismissed: chat resumed with no-fault cancel enabled.'
+              ? '已駁回檢舉：對話已恢復並開放雙方「無責取消訂單」。'
+              : 'Report dismissed: chat resumed with no-fault cancel enabled.'
             : lang === 'zh'
-              ? '✅ 已駁回檢舉：已結案並發送審核結果通知。'
-              : '✅ Task report dismissed and closed.'
+              ? '已駁回檢舉：已結案並發送審核結果通知。'
+              : 'Task report dismissed and closed.'
     );
   };
 
@@ -4939,8 +5151,8 @@ export default function App() {
 
     showToast(
       lang === 'zh'
-        ? '✅ 意見回饋已送出至管理員後台，感謝您的協助！'
-        : '✅ Feedback submitted to admin console!'
+        ? '意見回饋已送出至管理員後台，感謝您的協助！'
+        : 'Feedback submitted to admin console!'
     );
     return true;
   };
@@ -4990,9 +5202,9 @@ export default function App() {
     showToast(
       lang === 'zh'
         ? status === 'resolved'
-          ? '✅ 已回覆並結案該筆意見回饋。'
-          : '✅ 已將該筆回饋標記為處理中。'
-        : '✅ Feedback ticket updated.'
+          ? '已回覆並結案該筆意見回饋。'
+          : '已將該筆回饋標記為處理中。'
+        : 'Feedback ticket updated.'
     );
   };
 
@@ -5002,13 +5214,13 @@ export default function App() {
     if (order.creatorPaidConfirmed || order.accepterPaidConfirmed) {
       showToast(
         lang === 'zh'
-          ? '⚠️ 已進入付款／履約階段，嚴禁使用無責取消；若有爭議請直接舉報！'
-          : '⚠️ No-fault cancellation is strictly disabled after payment confirmation.'
+          ? '已進入付款／履約階段，嚴禁使用無責取消；若有爭議請直接舉報！'
+          : 'No-fault cancellation is strictly disabled after payment confirmation.'
       );
       return;
     }
     const cancelNoticeText =
-      '🤝 訂單已透過「無責取消」結束（雙方皆不扣信任指數），任務名額已自動釋出回大廳。';
+      '訂單已透過「無責取消」結束（雙方皆不扣信任指數），任務名額已自動釋出回大廳。';
     const nowMs = Date.now();
 
     if (isFirestoreOrder(order) && firebaseUser) {
@@ -5088,8 +5300,8 @@ export default function App() {
 
     showToast(
       lang === 'zh'
-        ? '🤝 已完成無責取消（雙方皆不扣分），原任務名額已自動釋出回大廳！'
-        : '🤝 Order cancelled with zero trust penalty; task spot released to Feed!'
+        ? '已完成無責取消（雙方皆不扣分），原任務名額已自動釋出回大廳！'
+        : 'Order cancelled with zero trust penalty; task spot released to Feed!'
     );
   };
 
@@ -5238,8 +5450,8 @@ export default function App() {
 
     showToast(
       lang === 'zh'
-        ? '✅ 已更新任務金額與截止時間，雙方聊天室已同步紀錄！'
-        : '✅ Task price and deadline updated!'
+        ? '已更新任務金額與截止時間，雙方聊天室已同步紀錄！'
+        : 'Task price and deadline updated!'
     );
   };
 
@@ -5312,7 +5524,7 @@ export default function App() {
     }));
     if (!silent) {
       showToast(
-        lang === 'zh' ? `📍 已更新目前位置：${areaLabel}` : `📍 Location updated: ${areaLabel}`
+        lang === 'zh' ? `已更新目前位置：${areaLabel}` : `Location updated: ${areaLabel}`
       );
     }
   };
@@ -5349,8 +5561,8 @@ export default function App() {
 
     showToast(
       lang === 'zh'
-        ? `💰 已加價 +NT$${delta}！大廳卡片金額已即時更新。`
-        : `💰 Boosted reward by +NT$${delta}!`
+        ? `已加價 +NT$${delta}！大廳卡片金額已即時更新。`
+        : `Boosted reward by +NT$${delta}!`
     );
   };
 
@@ -5393,8 +5605,8 @@ export default function App() {
 
     showToast(
       lang === 'zh'
-        ? `⏳ 已延長有效時間 +${minutes} 分鐘！`
-        : `⏳ Extended duration by +${minutes}m!`
+        ? `已延長有效時間 +${minutes} 分鐘！`
+        : `Extended duration by +${minutes}m!`
     );
   };
 
@@ -5427,8 +5639,8 @@ export default function App() {
 
     showToast(
       lang === 'zh'
-        ? '🔄 已一鍵重新上架！倒數計時重設為 2 小時並重新推流至大廳。'
-        : '🔄 Republished to Feed with fresh 2h timer!'
+        ? '已一鍵重新上架！倒數計時重設為 2 小時並重新推流至大廳。'
+        : 'Republished to Feed with fresh 2h timer!'
     );
   };
 
@@ -5473,20 +5685,20 @@ export default function App() {
     if (nextRemaining === 0) {
       showToast(
         lang === 'zh'
-          ? '✅ 剩餘數量已調整為 0，任務已自動結案並從大廳下架。'
-          : '✅ Remaining quota set to 0. Task closed and delisted from Feed.'
+          ? '剩餘數量已調整為 0，任務已自動結案並從大廳下架。'
+          : 'Remaining quota set to 0. Task closed and delisted from Feed.'
       );
     } else if (post.status === 'closed' && nextStatus === 'open') {
       showToast(
         lang === 'zh'
-          ? `✅ 剩餘數量已調整為 ${nextRemaining}，任務已重新開放於大廳！`
-          : `✅ Quota updated to ${nextRemaining}. Task reopened on Feed!`
+          ? `剩餘數量已調整為 ${nextRemaining}，任務已重新開放於大廳！`
+          : `Quota updated to ${nextRemaining}. Task reopened on Feed!`
       );
     } else {
       showToast(
         lang === 'zh'
-          ? `✅ 已調整剩餘數量為 ${nextRemaining}`
-          : `✅ Remaining quota updated to ${nextRemaining}`
+          ? `已調整剩餘數量為 ${nextRemaining}`
+          : `Remaining quota updated to ${nextRemaining}`
       );
     }
   };
@@ -5507,7 +5719,7 @@ export default function App() {
     };
     setCurrentUser(nextUser);
     void syncUserToFirestore(nextUser);
-    showToast(lang === 'zh' ? '✅ 個人資料已儲存並同步更新！' : '✅ Profile updated!');
+    showToast(lang === 'zh' ? '個人資料已儲存並同步更新！' : 'Profile updated!');
   };
 
   const handleToggleAutoCalendarSync = (enabled: boolean) => {
@@ -5520,8 +5732,8 @@ export default function App() {
     showToast(
       enabled
         ? lang === 'zh'
-          ? '📅 已開啟本機行事曆同步，成立接單時將自動匯出 .ics 行程！'
-          : '📅 Local calendar auto-sync enabled for confirmed orders!'
+          ? '已開啟本機行事曆同步，成立接單時將自動匯出 .ics 行程！'
+          : 'Local calendar auto-sync enabled for confirmed orders!'
         : lang === 'zh'
           ? '已關閉本機行事曆自動同步'
           : 'Local calendar auto-sync disabled.'
@@ -5542,7 +5754,7 @@ export default function App() {
     };
     setCurrentUser(nextUser);
     void syncUserToFirestore(nextUser);
-    showToast(lang === 'zh' ? `🎓 已新增專長 / 輔導項目：${skill}` : `🎓 Added skill: ${skill}`);
+    showToast(lang === 'zh' ? `已新增專長 / 輔導項目：${skill}` : `Added skill: ${skill}`);
   };
 
   const handleRemoveTutorSkill = (skill: string) => {
@@ -5572,8 +5784,8 @@ export default function App() {
     void syncUserToFirestore(nextUser);
     showToast(
       lang === 'zh'
-        ? `🔔 已追蹤 ${formatted}！首頁「追蹤推薦」已即時同步更新。`
-        : `🔔 Following ${formatted}! Feed recommendations synced.`
+        ? `已追蹤 ${formatted}！首頁「追蹤推薦」已即時同步更新。`
+        : `Following ${formatted}! Feed recommendations synced.`
     );
   };
 
@@ -5616,8 +5828,145 @@ export default function App() {
           ? '已取消收藏任務'
           : 'Removed from bookmarks'
         : lang === 'zh'
-          ? '🔖 已加入我的收藏'
-          : '🔖 Added to bookmarks'
+          ? '已加入我的收藏'
+          : 'Added to bookmarks'
+    );
+  };
+
+  // Bidirectional User Blocking
+  const handleBlockUser = async (targetUid: string, targetName?: string) => {
+    if (!targetUid || targetUid === currentUser.id) return;
+    const cleanName = (targetName || publicProfilesByUid[targetUid]?.nickname || '').trim().slice(0, 64);
+    const nextBlocked = Array.from(new Set([...(currentUser.blockedUsers || []), targetUid])).slice(0, 200);
+    setCurrentUser((prev) => ({ ...prev, blockedUsers: nextBlocked }));
+
+    const sanitizedBlockId = `${currentUser.id}_${targetUid}`
+      .replace(/[^a-zA-Z0-9_\-]/g, '_')
+      .slice(0, 128);
+
+    setLocalBlocks((prev) => {
+      if (prev.some((b) => b.blockerUid === currentUser.id && b.blockedUid === targetUid)) {
+        return prev;
+      }
+      return [
+        {
+          id: sanitizedBlockId,
+          blockerUid: currentUser.id,
+          blockedUid: targetUid,
+          blockedName: cleanName || undefined,
+          createdAtMs: Date.now(),
+        },
+        ...prev,
+      ];
+    });
+
+    if (isFirebaseVerified && firebaseUser && /^[a-zA-Z0-9_\-]+$/.test(targetUid)) {
+      try {
+        const blockDocRef = doc(db, 'user_blocks', sanitizedBlockId);
+        await setDoc(blockDocRef, {
+          blockerUid: firebaseUser.uid,
+          blockedUid: targetUid,
+          ...(cleanName ? { blockedName: cleanName } : {}),
+          createdAt: serverTimestamp(),
+        });
+        await updateDoc(doc(db, 'users', firebaseUser.uid), {
+          blockedUsers: nextBlocked,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `user_blocks/${sanitizedBlockId}`);
+      }
+    }
+
+    showToast(
+      lang === 'zh'
+        ? '已封鎖此用戶，雙方將無法互相檢視任務、申請接單或發送訊息。'
+        : 'User blocked mutually.'
+    );
+  };
+
+  const handleUnblockUser = async (targetUid: string) => {
+    if (!targetUid) return;
+    const nextBlocked = (currentUser.blockedUsers || []).filter((id) => id !== targetUid);
+    setCurrentUser((prev) => ({ ...prev, blockedUsers: nextBlocked }));
+    setLocalBlocks((prev) =>
+      prev.filter((b) => !(b.blockerUid === currentUser.id && b.blockedUid === targetUid))
+    );
+
+    if (isFirebaseVerified && firebaseUser) {
+      const sanitizedBlockId = `${firebaseUser.uid}_${targetUid}`
+        .replace(/[^a-zA-Z0-9_\-]/g, '_')
+        .slice(0, 128);
+      const matchingIds = Array.from(
+        new Set([
+          sanitizedBlockId,
+          ...firestoreMyBlocks
+            .filter((b) => b.blockedUid === targetUid)
+            .map((b) => b.id),
+        ])
+      );
+      try {
+        await Promise.all(
+          matchingIds.map((docId) =>
+            deleteDoc(doc(db, 'user_blocks', docId)).catch(() => undefined)
+          )
+        );
+        await updateDoc(doc(db, 'users', firebaseUser.uid), {
+          blockedUsers: nextBlocked,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `users/${firebaseUser.uid}`);
+      }
+    }
+
+    showToast(lang === 'zh' ? '已解除封鎖該用戶。' : 'User unblocked.');
+  };
+
+  // Admin Low-Score Warning Notification (< 60 trust score)
+  const handleAdminSendLowScoreWarning = async (targetUser: LowScoreUserSummary) => {
+    if (!isAdminUser) return;
+    const warningMsg =
+      '系統提醒：您的校園互助信任指數已低於 60 分，請務必遵守約定、謹言慎行，以免功能受限。';
+    const eventId = `low_score_warn_${targetUser.uid}_${Math.floor(Date.now() / 60000)}`.slice(0, 128);
+
+    if (isFirebaseVerified && firebaseUser && /^[a-zA-Z0-9_\-]+$/.test(targetUser.uid)) {
+      try {
+        await addDoc(collection(db, 'notifications'), {
+          recipientUid: targetUser.uid,
+          type: 'system',
+          title: '信任指數低分預警通知',
+          message: warningMsg,
+          eventId,
+          read: false,
+          createdAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, 'notifications');
+        return;
+      }
+    } else {
+      setLocalNotifications((prev) => [
+        {
+          id: `notif_low_${Date.now()}`,
+          eventId,
+          recipientUid: targetUser.uid,
+          type: 'system',
+          categoryTab: 'system',
+          subCategory: 'credit_score',
+          title: '信任指數低分預警通知',
+          message: warningMsg,
+          read: false,
+          createdAtMs: Date.now(),
+        },
+        ...prev,
+      ]);
+    }
+
+    showToast(
+      lang === 'zh'
+        ? `已發送低分提醒通知給「${targetUser.nickname}」`
+        : `Sent low-score warning notification to ${targetUser.nickname}`
     );
   };
 
@@ -5634,8 +5983,8 @@ export default function App() {
     if (selectedTags.length > 0) {
       showToast(
         lang === 'zh'
-          ? `✨ 已追蹤 ${selectedTags.length} 個校園互助話題！`
-          : `✨ Following ${selectedTags.length} campus topics!`
+          ? `已追蹤 ${selectedTags.length} 個校園互助話題！`
+          : `Following ${selectedTags.length} campus topics!`
       );
     }
   };
@@ -5652,7 +6001,7 @@ export default function App() {
     setCurrentUser(nextUser);
     void syncUserToFirestore(nextUser);
     setIsTranscriptModalOpen(false);
-    showToast(`🎓 修課證明截圖已核對：已新增「${subjectName}」專長認證！`);
+    showToast(`修課證明截圖已核對：已新增「${subjectName}」專長認證！`);
   };
 
   // Logout
@@ -5740,7 +6089,7 @@ export default function App() {
           <div className="mesh-orb mesh-orb-1" aria-hidden="true" />
           <div className="mesh-orb mesh-orb-2" aria-hidden="true" />
           <div className="mesh-orb mesh-orb-3" aria-hidden="true" />
-          <Loader2 className="relative z-10 w-7 h-7 animate-spin text-sky-500 dark:text-sky-400" />
+          <Loader2 className="relative z-10 w-7 h-7 animate-spin text-slate-700 dark:text-neutral-200" />
           <p className="relative z-10 text-xs font-semibold">
             {lang === 'zh' ? '政大圈圈帳號驗證與同步中...' : 'Verifying NCCU Loop session...'}
           </p>
@@ -5755,7 +6104,7 @@ export default function App() {
                 transition={SPRING_PHYSICS}
                 className={`pointer-events-auto relative max-w-sm w-auto rounded-2xl px-4 py-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.14)] flex items-center gap-2.5 text-xs font-semibold text-slate-900 dark:text-neutral-50 ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
               >
-                <CheckCircle2 className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0" />
                 <span className="leading-relaxed">{toastMessage}</span>
                 <button
                   type="button"
@@ -5829,8 +6178,8 @@ export default function App() {
             void syncUserToFirestore(nextUser, { markSetupComplete: true });
             showToast(
               lang === 'zh'
-                ? '🎉 政大 Google 帳號驗證完成！歡迎進入 NCCU Loop 政大圈圈。'
-                : '🎉 NCCU Google account verified! Welcome to NCCU Loop.'
+                ? '政大 Google 帳號驗證完成！歡迎進入 NCCU Loop 政大圈圈。'
+                : 'NCCU Google account verified! Welcome to NCCU Loop.'
             );
           }}
           onQuickDemoLogin={
@@ -5841,8 +6190,8 @@ export default function App() {
                   setShowFeatureTour(true);
                   showToast(
                     lang === 'zh'
-                      ? '⚡ 已以測試帳號（政大巧芸）快速登入'
-                      : '⚡ Dev quick demo login'
+                      ? '已以測試帳號（政大巧芸）快速登入'
+                      : 'Dev quick demo login'
                   );
                 }
               : undefined
@@ -5856,30 +6205,6 @@ export default function App() {
         <div className="mesh-orb mesh-orb-1" aria-hidden="true" />
         <div className="mesh-orb mesh-orb-2" aria-hidden="true" />
         <div className="mesh-orb mesh-orb-3" aria-hidden="true" />
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none fixed inset-0 z-0 transition-colors duration-700 ${
-            currentNavTab !== 'tasks'
-              ? 'bg-transparent'
-              : activeFeedCategory === 'leftovers'
-                ? 'bg-teal-300/[0.13] dark:bg-teal-400/[0.10]'
-                : activeFeedCategory === 'emergency'
-                  ? 'bg-orange-400/[0.12] dark:bg-orange-500/[0.10]'
-                  : activeFeedCategory === 'lost_found'
-                    ? 'bg-amber-300/[0.13] dark:bg-amber-400/[0.10]'
-                    : activeFeedCategory === 'marketplace'
-                      ? 'bg-emerald-300/[0.13] dark:bg-emerald-400/[0.10]'
-                      : activeFeedCategory === 'traffic'
-                        ? 'bg-sky-300/[0.14] dark:bg-sky-400/[0.10]'
-                        : activeFeedCategory === 'group_buy'
-                          ? 'bg-pink-300/[0.13] dark:bg-pink-400/[0.10]'
-                          : activeFeedCategory === 'tutor'
-                            ? 'bg-violet-300/[0.14] dark:bg-violet-400/[0.10]'
-                            : activeFeedCategory === 'other'
-                              ? 'bg-zinc-300/[0.14] dark:bg-zinc-400/[0.08]'
-                              : 'bg-transparent'
-          }`}
-        />
         <OfflineIndicator lang={lang} />
 
         {/* Center-Screen Liquid Glass Floating Toast */}
@@ -5891,7 +6216,7 @@ export default function App() {
               transition={SPRING_PHYSICS}
               className={`pointer-events-auto relative max-w-sm w-auto rounded-2xl px-4 py-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.14)] flex items-center gap-2.5 text-xs font-semibold text-slate-900 dark:text-neutral-50 ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
-              <CheckCircle2 className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0" />
               <span className="leading-relaxed">{toastMessage}</span>
               <button
                 type="button"
@@ -5921,9 +6246,9 @@ export default function App() {
             nowMs={nowTick}
             underReviewTaskIds={underReviewTaskIds}
             myActiveOrderTaskIds={myActiveOrderTaskIds}
+            blockedPeerUids={blockedPeerUids}
             bookmarkedTaskIds={currentUser.bookmarkedTaskIds || []}
             onToggleBookmark={handleToggleBookmark}
-            onActiveCategoryChange={setActiveFeedCategory}
             onSelectPost={(post) => setSelectedDetailPostId(post.id)}
             onUpdateLocation={handleUpdateLocation}
             mode="tasks"
@@ -5938,6 +6263,7 @@ export default function App() {
             nowMs={nowTick}
             underReviewTaskIds={underReviewTaskIds}
             myActiveOrderTaskIds={myActiveOrderTaskIds}
+            blockedPeerUids={blockedPeerUids}
             bookmarkedTaskIds={currentUser.bookmarkedTaskIds || []}
             onToggleBookmark={handleToggleBookmark}
             onSelectPost={(post) => setSelectedDetailPostId(post.id)}
@@ -6030,6 +6356,8 @@ export default function App() {
             onOpenTranscriptVerify={() => setIsTranscriptModalOpen(true)}
             allPosts={posts}
             onToggleBookmark={handleToggleBookmark}
+            blockedUsersList={blockedByMeList}
+            onUnblockUser={handleUnblockUser}
             onLogout={handleLogout}
             nowMs={nowTick}
             lang={lang}
@@ -6043,10 +6371,12 @@ export default function App() {
             onClose={() => setCurrentNavTab('tasks')}
             reports={adminReports}
             feedbacks={adminFeedbacks}
+            lowScoreUsers={lowScoreUsers}
             useFirestoreRealtime={isFirebaseVerified}
             localOrderMessagesMap={localOrderMessagesMap}
             onDecideReport={handleAdminDecideReport}
             onReplyFeedback={handleAdminReplyFeedback}
+            onSendLowScoreWarning={handleAdminSendLowScoreWarning}
             lang={lang}
           />
         )}
@@ -6057,6 +6387,14 @@ export default function App() {
         activeTab={currentNavTab}
         onChangeTab={(tab) => {
           if (tab === 'post') {
+            if (currentUser.trustScore < 60) {
+              showToast(
+                lang === 'zh'
+                  ? '信任指數低於 60 分，暫停發佈新任務功能。如需申訴請至客服中心。'
+                  : 'Trust Score below 60: creating new tasks is restricted.'
+              );
+              return;
+            }
             setEditingPost(null);
             setIsCreateModalOpen(true);
           } else {
@@ -6064,9 +6402,18 @@ export default function App() {
           }
         }}
         onOpenCreatePost={() => {
+          if (currentUser.trustScore < 60) {
+            showToast(
+              lang === 'zh'
+                ? '信任指數低於 60 分，暫停發佈新任務功能。如需申訴請至客服中心。'
+                : 'Trust Score below 60: creating new tasks is restricted.'
+            );
+            return;
+          }
           setEditingPost(null);
           setIsCreateModalOpen(true);
         }}
+        isCreateRestricted={currentUser.trustScore < 60}
         activeChatsCount={activeChatsCount}
         isAdmin={isAdminUser}
         pendingAdminCount={pendingAdminTotalCount}
@@ -6084,6 +6431,7 @@ export default function App() {
           creatorRating={ratingStatsByUid[selectedDetailPost.creatorId]}
           nowMs={nowTick}
           isPausedByReview={underReviewTaskIds.has(selectedDetailPost.id)}
+          isCreatorBlocked={blockedPeerUids.has(selectedDetailPost.creatorId)}
           isBookmarked={(currentUser.bookmarkedTaskIds || []).includes(selectedDetailPost.id)}
           onToggleBookmark={handleToggleBookmark}
           existingOrder={existingOrderForDetail}
@@ -6138,7 +6486,7 @@ export default function App() {
             >
               <div className={`${CHARCOAL_MODAL_HEADER} px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between`}>
                 <div className="flex items-center gap-2 min-w-0">
-                  <ShieldCheck className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0" />
                   <h3 className="text-sm font-bold truncate">
                     {lang === 'zh' ? '發佈者互助檔案' : 'Creator Profile'}
                   </h3>
@@ -6163,7 +6511,7 @@ export default function App() {
                           : 'Anonymous Member'
                         : profile?.nickname || viewingCreatorPost.creatorName}
                     </h4>
-                    <span className="px-2.5 py-1 rounded-lg bg-sky-400/18 dark:bg-sky-400/18 border border-sky-300/55 dark:border-sky-300/35 text-sky-800 dark:text-sky-200 font-mono font-bold tabular-nums">
+                    <span className="px-2.5 py-1 rounded-lg bg-white/60 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 text-slate-800 dark:text-neutral-100 font-mono font-bold tabular-nums">
                       {lang === 'zh'
                         ? `信任指數 ${profile?.trustScore ?? viewingCreatorPost.creatorTrustScore}`
                         : `Trust ${profile?.trustScore ?? viewingCreatorPost.creatorTrustScore}`}
@@ -6172,7 +6520,7 @@ export default function App() {
 
                   {!isAnonMasked && (profile?.majorGrade || profile?.department) && (
                     <div className="flex items-center gap-1.5 text-slate-600 dark:text-neutral-300">
-                      <GraduationCap className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
+                      <GraduationCap className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200 shrink-0" />
                       <span>
                         {profile.majorGrade || `${profile.department} ${profile.year}`}
                       </span>
@@ -6223,7 +6571,7 @@ export default function App() {
                         {profile.canTutorSubjects.map((sub) => (
                           <span
                             key={sub}
-                            className="px-2 py-0.5 rounded-md bg-sky-400/18 dark:bg-sky-400/18 border border-sky-300/55 dark:border-sky-300/35 text-sky-800 dark:text-sky-200 text-[11px] font-semibold"
+                            className="px-2 py-0.5 rounded-md bg-white/60 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 text-slate-800 dark:text-neutral-100 text-[11px] font-semibold"
                           >
                             {sub}
                           </span>
@@ -6309,6 +6657,17 @@ export default function App() {
             setActiveChatOrderId(null);
             handleOpenDisputeTarget({ order: ord });
           }}
+          isPeerBlocked={blockedPeerUids.has(
+            activeChatOrder.creatorUid === currentUser.id
+              ? activeChatOrder.accepterUid
+              : activeChatOrder.creatorUid
+          )}
+          onBlockUser={handleBlockUser}
+          onUnblockUser={handleUnblockUser}
+          onNavigateToLobby={() => {
+            setActiveChatOrderId(null);
+            setCurrentNavTab('tasks');
+          }}
           onShowToast={showToast}
           lang={lang}
         />
@@ -6323,9 +6682,16 @@ export default function App() {
           currentUser={currentUser}
           useFirestoreRealtime={isFirebaseVerified}
           localReviews={isFirebaseVerified ? [] : localReviews}
+          isPeerBlocked={blockedPeerUids.has(
+            reviewModalOrder.creatorUid === currentUser.id
+              ? reviewModalOrder.accepterUid
+              : reviewModalOrder.creatorUid
+          )}
           onApproveOrder={handleApproveOrder}
           onDeclineOrder={handleDeclineOrder}
           onRequestMutualReveal={handleRequestMutualReveal}
+          onBlockUser={handleBlockUser}
+          onUnblockUser={handleUnblockUser}
           onOpenChat={(ord) => setActiveChatOrderId(ord.id)}
           lang={lang}
         />

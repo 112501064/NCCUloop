@@ -67,6 +67,7 @@ interface TaskDetailModalProps {
   creatorRating?: RatingStats;
   nowMs?: number;
   isPausedByReview?: boolean;
+  isCreatorBlocked?: boolean;
   isBookmarked?: boolean;
   onToggleBookmark?: (postId: string) => void;
   existingOrder?: OrderItem | null;
@@ -91,6 +92,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   creatorRating,
   nowMs = Date.now(),
   isPausedByReview = false,
+  isCreatorBlocked = false,
   isBookmarked = false,
   onToggleBookmark,
   existingOrder,
@@ -140,6 +142,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const isBlockedBySex =
     (effSex === 'female' && currentUser.biologicalSex !== 'female') ||
     (effSex === 'male' && currentUser.biologicalSex !== 'male');
+  const isLowTrustLocked = currentUser.trustScore < 60;
 
   const showQuotaPanel =
     (isLeftovers || isGroupBuy) &&
@@ -210,7 +213,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               className={`font-mono text-[10px] px-2 py-0.5 rounded font-bold uppercase flex items-center gap-1 ${
                 isEmergency
                   ? 'bg-rose-500/15 dark:bg-rose-500/30 text-rose-700 dark:text-rose-100 border border-rose-300/70 dark:border-rose-400/50'
-                  : 'bg-sky-400/18 dark:bg-sky-400/20 text-sky-700 dark:text-sky-200 border border-sky-300/50 dark:border-sky-300/35'
+                  : 'bg-white/65 dark:bg-white/[0.08] text-slate-800 dark:text-neutral-100 border border-white/75 dark:border-white/15'
               }`}
             >
               {isEmergency && <Siren className="w-3 h-3" />}
@@ -267,7 +270,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               >
                 <Bookmark
                   className={`w-4 h-4 transition-colors ${
-                    isBookmarked ? 'fill-sky-500 text-sky-500 dark:fill-sky-400 dark:text-sky-400' : 'text-slate-500 dark:text-slate-300'
+                    isBookmarked ? 'fill-[#18191D] text-[#18191D] dark:fill-white dark:text-white' : 'text-slate-500 dark:text-slate-300'
                   }`}
                 />
               </button>
@@ -303,7 +306,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   {creatorProfile.majorGrade}
                 </span>
               )}
-              <span className="text-sky-600 dark:text-sky-300 font-mono font-semibold">
+              <span className="text-slate-700 dark:text-neutral-200 font-mono font-semibold">
                 {lang === 'zh' ? `信任 ${resolvedTrustScore}` : `Trust ${resolvedTrustScore}`}
               </span>
               {creatorRating && creatorRating.count > 0 && creatorRating.avgRating !== null && (
@@ -317,7 +320,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               </span>
             </div>
 
-            <span className="font-mono text-xs text-sky-600 dark:text-sky-300 bg-sky-400/15 dark:bg-sky-400/20 border border-sky-300/45 dark:border-sky-300/30 px-2.5 py-1 rounded-lg font-bold shrink-0 tabular-nums">
+            <span className="font-mono text-xs text-slate-900 dark:text-neutral-100 bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 px-2.5 py-1 rounded-lg font-bold shrink-0 tabular-nums">
               {post.rewardAmount === 0 ? t.free : `NT$ ${post.rewardAmount}`}
             </span>
           </div>
@@ -349,8 +352,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
           {/* Tutor / Study Threshold Badge (#16) */}
           {post.tutorThreshold && post.tutorThreshold.trim().length > 0 && (
-            <div className="p-3 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 rounded-xl flex items-start gap-2 text-xs text-sky-900 dark:text-sky-200">
-              <GraduationCap className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0 mt-0.5" />
+            <div className="p-3 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 rounded-xl flex items-start gap-2 text-xs text-slate-900 dark:text-neutral-100">
+              <GraduationCap className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <div className="font-bold">
                   {lang === 'zh' ? '家教／伴讀門檻條件' : 'Tutoring Threshold'}
@@ -388,11 +391,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
           {/* 2 Split Side-by-Side Stat Cards: Distance & Countdown (#39) */}
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="p-3 bg-sky-50/75 dark:bg-sky-500/15 backdrop-blur-md border border-sky-200/70 dark:border-sky-400/30 rounded-xl flex items-center gap-2.5 text-sky-900 dark:text-sky-100">
-              <MapPin className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
+            <div className="p-3 bg-white/55 dark:bg-white/[0.06] backdrop-blur-md border border-white/75 dark:border-white/15 rounded-xl flex items-center gap-2.5 text-slate-900 dark:text-neutral-100">
+              <MapPin className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />
               <div className="min-w-0">
                 <div className="font-bold text-xs truncate">{displayLocation}</div>
-                <div className="text-[11px] text-sky-600 dark:text-sky-300 font-mono tabular-nums">
+                <div className="text-[11px] text-slate-500 dark:text-neutral-400 font-mono tabular-nums">
                   {lang === 'zh' ? `距離 ${formattedDist}` : `${formattedDist} away`}
                 </div>
               </div>
@@ -421,7 +424,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   {paymentLabel}
                 </span>
               </div>
-              <span className="text-[11px] font-semibold text-sky-600 dark:text-sky-300 bg-sky-50/80 dark:bg-sky-500/20 border border-sky-200/70 dark:border-sky-400/30 px-2 py-0.5 rounded-md">
+              <span className="text-[11px] font-semibold text-slate-800 dark:text-neutral-100 bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 px-2 py-0.5 rounded-md">
                 {directionLabel}
               </span>
             </div>
@@ -464,7 +467,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               onClick={() => onViewCreatorProfile(post)}
               className="min-h-[40px] px-3 py-2 rounded-full border border-white/80 dark:border-white/15 bg-white/60 dark:bg-white/[0.08] hover:bg-white/85 dark:hover:bg-white/[0.15] text-slate-700 dark:text-slate-200 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 backdrop-blur-md"
             >
-              <UserCheck className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+              <UserCheck className="w-3.5 h-3.5 text-slate-600 dark:text-neutral-300" />
               <span>{lang === 'zh' ? '查看發佈者檔案' : 'Creator Profile'}</span>
             </button>
           ) : (
@@ -528,6 +531,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 <MessageSquare className="w-3.5 h-3.5" />
                 <span>{lang === 'zh' ? '進入聊天室' : 'Open Chat'}</span>
               </button>
+            ) : isCreatorBlocked ? (
+              <span className="px-3 py-2 bg-rose-50/80 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 border border-rose-200/80 dark:border-rose-700/50 font-bold rounded-xl text-[11px] whitespace-nowrap">
+                {lang === 'zh' ? '已封鎖或遭對方封鎖' : 'Blocked'}
+              </span>
             ) : isBlockedBySex ? (
               <span className="px-3 py-2 bg-white/60 dark:bg-white/[0.08] text-slate-800 dark:text-neutral-200 border border-white/75 dark:border-white/12 font-bold rounded-xl text-[11px] whitespace-nowrap">
                 {effSex === 'female'
@@ -537,6 +544,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   : lang === 'zh'
                     ? '限定生理男接單'
                     : 'Bio Male Only'}
+              </span>
+            ) : isLowTrustLocked && post.status === 'open' && !isSoldOut && !isExpired ? (
+              <span className="px-3 py-2 bg-rose-50/80 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 border border-rose-200/80 dark:border-rose-700/50 font-bold rounded-xl text-[11px] whitespace-nowrap">
+                {lang === 'zh' ? '信任指數低於 60，暫停接單' : 'Trust < 60: Claiming Locked'}
               </span>
             ) : post.status === 'open' && !isSoldOut && !isExpired ? (
               <button
@@ -552,7 +563,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 {isApplying && (
                   <Loader2
                     className={`w-3.5 h-3.5 animate-spin ${
-                      isEmergency ? 'text-white' : 'text-slate-900 dark:text-sky-50'
+                      isEmergency ? 'text-white' : 'text-slate-900 dark:text-neutral-900'
                     }`}
                   />
                 )}

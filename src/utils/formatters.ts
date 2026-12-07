@@ -4,15 +4,21 @@ export function formatRemainingMinutes(minutes: number, lang: Language = 'zh'): 
   if (minutes <= 0) {
     return lang === 'zh' ? '已過期' : 'Expired';
   }
-  const h = Math.floor(minutes / 60);
+  const d = Math.floor(minutes / 1440);
+  const h = Math.floor((minutes % 1440) / 60);
   const m = minutes % 60;
-  if (h > 0 && m > 0) {
-    return `⏳ ${h}h ${m}m`;
+  if (lang === 'zh') {
+    if (d > 0 && h > 0) return `${d}天 ${h}小時`;
+    if (d > 0) return `${d}天`;
+    if (h > 0 && m > 0) return `${h}小時 ${m}分`;
+    if (h > 0) return `${h}小時`;
+    return `${m}分`;
   }
-  if (h > 0) {
-    return `⏳ ${h}h`;
-  }
-  return `⏳ ${m}m`;
+  if (d > 0 && h > 0) return `${d}d ${h}h`;
+  if (d > 0) return `${d}d`;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
 }
 
 export function isPostExpired(

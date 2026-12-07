@@ -28,7 +28,6 @@ import {
   GLASS_SEGMENTED_PILL_ACTIVE,
   HIGH_CONTRAST_BUTTON,
   LIQUID_GLASS_CARD,
-  MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
   TACTILE_SPRING,
 } from '../utils/glass';
@@ -40,6 +39,7 @@ interface CampusMapViewProps {
   currentUser: UserProfile;
   nowMs?: number;
   underReviewTaskIds?: Set<string>;
+  blockedPeerUids?: Set<string>;
   onSelectPost: (post: PostItem) => void;
   onUpdateLocation: (
     coords: Coordinates,
@@ -158,7 +158,7 @@ const MapPreviewCard: React.FC<{
           <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 flex-wrap">
             <span
               className={`font-semibold ${
-                isEmergency ? 'text-rose-600 dark:text-rose-400' : 'text-sky-600 dark:text-sky-300'
+                isEmergency ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-neutral-100'
               }`}
             >
               {getCategoryLabel(post.category, lang)}
@@ -166,7 +166,7 @@ const MapPreviewCard: React.FC<{
             <span aria-hidden="true">·</span>
             <span className="truncate max-w-[140px]">{displayLocation}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono font-semibold text-sky-600 dark:text-sky-300 tabular-nums">
+            <span className="font-mono font-semibold text-slate-800 dark:text-neutral-100 tabular-nums">
               {lang === 'zh'
                 ? `距您 ${formatDistance(distanceMeters)}`
                 : `${formatDistance(distanceMeters)} away`}
@@ -191,7 +191,7 @@ const MapPreviewCard: React.FC<{
       <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between gap-3">
         <div className="font-mono font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-50 tabular-nums">
           {post.rewardAmount === 0 ? (
-            <span className="text-sky-600 dark:text-sky-300">{t.free}</span>
+            <span className="text-slate-800 dark:text-neutral-100">{t.free}</span>
           ) : (
             <span>NT$ {post.rewardAmount}</span>
           )}
@@ -266,10 +266,10 @@ const DistanceSortedTaskCard: React.FC<{
       }}
       className={`relative overflow-hidden rounded-2xl p-3.5 transition-all cursor-pointer space-y-2.5 active:scale-[0.99] ${LIQUID_GLASS_CARD} ${
         isFocused
-          ? 'border-sky-400/90 dark:border-sky-400/70 ring-2 ring-sky-400/30'
+          ? 'border-slate-900/50 dark:border-white/50 ring-2 ring-black/10 dark:ring-white/15'
           : isEmergency
             ? 'ring-1 ring-rose-300/60 dark:ring-rose-500/30'
-            : 'hover:border-sky-300/80 dark:hover:border-sky-400/40'
+            : 'hover:border-slate-900/20 dark:hover:border-white/30'
       }`}
     >
       <div className="flex items-start justify-between gap-2.5">
@@ -285,7 +285,7 @@ const DistanceSortedTaskCard: React.FC<{
               {getCategoryLabel(post.category, lang)}
             </span>
 
-            <span className={`inline-flex items-center gap-1 font-mono font-bold px-2 py-0.5 rounded-lg tabular-nums ${MISTY_ICE_BLUE_GLOW}`}>
+            <span className="inline-flex items-center gap-1 font-mono font-bold px-2 py-0.5 rounded-lg tabular-nums bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/12 text-slate-800 dark:text-neutral-100">
               <Navigation className="w-2.5 h-2.5" />
               <span>{formatDistance(distanceMeters)}</span>
             </span>
@@ -304,7 +304,7 @@ const DistanceSortedTaskCard: React.FC<{
 
         <div className="shrink-0 text-right">
           {post.rewardAmount === 0 ? (
-            <span className={`font-bold px-2 py-0.5 rounded-lg text-[11px] whitespace-nowrap ${MISTY_ICE_BLUE_GLOW}`}>
+            <span className="font-bold px-2 py-0.5 rounded-lg text-[11px] whitespace-nowrap bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/12 text-slate-800 dark:text-neutral-100">
               {t.free}
             </span>
           ) : (
@@ -318,7 +318,7 @@ const DistanceSortedTaskCard: React.FC<{
       <div className="pt-2 border-t border-black/5 dark:border-white/10 flex items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center gap-2 text-slate-600 dark:text-neutral-300 font-mono min-w-0 flex-wrap">
           <span className="inline-flex items-center gap-1 min-w-0">
-            <MapPin className="w-3 h-3 text-sky-500 dark:text-sky-400 shrink-0" />
+            <MapPin className="w-3 h-3 text-slate-500 dark:text-neutral-400 shrink-0" />
             <span className="truncate max-w-[120px]">{displayLocation}</span>
           </span>
           <span className="text-slate-300 dark:text-neutral-600">·</span>
@@ -330,7 +330,11 @@ const DistanceSortedTaskCard: React.FC<{
           <span className="inline-flex items-center gap-1 tabular-nums font-semibold">
             <Users className="w-3 h-3 text-slate-400 shrink-0" />
             <span>
-              {lang === 'zh' ? `剩 ${remainingSpots} 名額` : `${remainingSpots} left`}
+              {remainingSpots > 0
+                ? remainingSpots
+                : lang === 'zh'
+                  ? '額滿'
+                  : 'Full'}
             </span>
           </span>
         </div>
@@ -341,7 +345,7 @@ const DistanceSortedTaskCard: React.FC<{
             e.stopPropagation();
             onOpenDetail();
           }}
-          className="px-2.5 py-1 rounded-lg bg-white/60 hover:bg-sky-400/25 dark:bg-white/[0.08] dark:hover:bg-sky-400/20 text-slate-700 dark:text-neutral-100 border border-white/75 dark:border-white/12 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+          className="px-2.5 py-1 rounded-lg bg-white/60 hover:bg-white/85 dark:bg-white/[0.08] dark:hover:bg-white/[0.16] text-slate-700 dark:text-neutral-100 border border-white/75 dark:border-white/12 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
         >
           <span>{lang === 'zh' ? '詳情' : 'Details'}</span>
           <ArrowRight className="w-3 h-3" />
@@ -356,6 +360,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   currentUser,
   nowMs = Date.now(),
   underReviewTaskIds,
+  blockedPeerUids,
   onSelectPost,
   onUpdateLocation,
   lang,
@@ -389,6 +394,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   const visiblePosts = useMemo(
     () =>
       posts.filter((p) => {
+        if (p.creatorId !== currentUser.id && blockedPeerUids?.has(p.creatorId)) return false;
         if (!matchesMapZone(p, zoneFilter)) return false;
         if (
           mapCategoryFilter !== 'all' &&
@@ -398,7 +404,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
         }
         return true;
       }),
-    [posts, zoneFilter, mapCategoryFilter]
+    [posts, currentUser.id, blockedPeerUids, zoneFilter, mapCategoryFilter]
   );
 
   const activeReferenceCoords = userGpsCoords || currentUser.currentCoordinates;
@@ -609,7 +615,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
         <div
           className={`absolute top-3 right-3 z-10 rounded-2xl px-3 py-1.5 flex items-center gap-2 text-[11px] text-slate-800 dark:text-slate-100 pointer-events-none overflow-hidden max-w-[75%] ${LIQUID_GLASS_CARD}`}
         >
-          <MapPin className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
+          <MapPin className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200 shrink-0" />
           <span className="font-semibold truncate">
             {lang === 'zh' ? mapFocus.labelZh : mapFocus.labelEn}
           </span>
@@ -632,7 +638,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
         >
           {gpsStatus === 'locating' ? (
             <>
-              <Loader2 className="w-4 h-4 text-sky-600 dark:text-sky-400 animate-spin" />
+              <Loader2 className="w-4 h-4 text-slate-700 dark:text-neutral-200 animate-spin" />
               <span className="whitespace-nowrap">
                 {lang === 'zh' ? '定位中...' : 'Locating...'}
               </span>
@@ -664,7 +670,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
       <div className="space-y-2.5 pt-1">
         <div className="flex items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-neutral-100">
-            <Navigation className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+            <Navigation className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200" />
             <span>
               {lang === 'zh'
                 ? '附近任務（依距離由近到遠）'

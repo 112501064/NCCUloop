@@ -53,7 +53,7 @@ service cloud.firestore {
           'dormLocation', 'bio', 'gender', 'zone',
           'canTutorSubjects', 'subscribedTags', 'boundPaymentGateways', 'trustScore', 'helpCount',
           'completedTasks', 'maliciousReportCount', 'reportSuspendedUntil',
-          'isVerifiedStudent', 'isProfileSetup', 'seenTips', 'autoCalendarSync', 'bookmarkedTaskIds', 'updatedAt'
+          'isVerifiedStudent', 'isProfileSetup', 'seenTips', 'autoCalendarSync', 'bookmarkedTaskIds', 'blockedUsers', 'updatedAt'
         ])
         && isValidId(data.uid)
         && data.nccuEmail is string
@@ -68,6 +68,7 @@ service cloud.firestore {
         && (!('isProfileSetup' in data) || data.isProfileSetup is bool)
         && (!('autoCalendarSync' in data) || data.autoCalendarSync is bool)
         && (!('bookmarkedTaskIds' in data) || (data.bookmarkedTaskIds is list && data.bookmarkedTaskIds.size() <= 200 && (data.bookmarkedTaskIds.size() == 0 || data.bookmarkedTaskIds[0] is string)))
+        && (!('blockedUsers' in data) || (data.blockedUsers is list && data.blockedUsers.size() <= 200 && (data.blockedUsers.size() == 0 || data.blockedUsers[0] is string)))
         && (!('seenTips' in data) || (
           data.seenTips is map
           && data.seenTips.keys().hasOnly(['map', 'post', 'chatRoom', 'profile'])
@@ -355,6 +356,16 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidUserBlock(data) {
+      return data.keys().hasAll(['blockerUid', 'blockedUid', 'createdAt'])
+        && data.keys().hasOnly(['blockerUid', 'blockedUid', 'blockedName', 'createdAt'])
+        && isValidId(data.blockerUid)
+        && isValidId(data.blockedUid)
+        && data.blockerUid != data.blockedUid
+        && (!('blockedName' in data) || (data.blockedName is string && data.blockedName.size() <= 64))
+        && data.createdAt is timestamp;
+    }
+
     function isOrderParticipant(orderId) {
       let ord = get(/databases/$(database)/documents/orders/$(orderId)).data;
       return ord.creatorUid == request.auth.uid || ord.accepterUid == request.auth.uid;
@@ -390,7 +401,7 @@ service cloud.firestore {
               'nickname', 'realName', 'biologicalSex', 'isProfileSetup', 'department', 'year',
               'majorGrade', 'doubleMajors', 'minors', 'programs',
               'dormLocation', 'zone', 'bio', 'gender',
-              'canTutorSubjects', 'subscribedTags', 'boundPaymentGateways', 'seenTips', 'autoCalendarSync', 'bookmarkedTaskIds',
+              'canTutorSubjects', 'subscribedTags', 'boundPaymentGateways', 'seenTips', 'autoCalendarSync', 'bookmarkedTaskIds', 'blockedUsers',
               'trustScore', 'helpCount', 'completedTasks', 'updatedAt'
             ]))
           ||
@@ -724,6 +735,24 @@ service cloud.firestore {
           'status', 'adminReply', 'reviewedBy', 'reviewedAtMs', 'updatedAt'
         ]);
       allow delete: if false;
+    }
+
+    // 8. User Blocks (Bidirectional safety blocking readable by either involved member)
+    match /user_blocks/{blockId} {
+      allow get: if isValidId(blockId)
+        && isNccuStudent()
+        && (existing().blockerUid == request.auth.uid || existing().blockedUid == request.auth.uid || isAdmin());
+      allow list: if isNccuStudent()
+        && (resource.data.blockerUid == request.auth.uid || resource.data.blockedUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(blockId)
+        && isNccuStudent()
+        && isValidUserBlock(incoming())
+        && incoming().blockerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(blockId)
+        && isNccuStudent()
+        && (existing().blockerUid == request.auth.uid || isAdmin());
     }
   }
 }

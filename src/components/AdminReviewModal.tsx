@@ -22,6 +22,7 @@ import {
   FeedbackItem,
   FeedbackCategory,
   FeedbackStatus,
+  LowScoreUserSummary,
 } from '../types';
 import {
   X,
@@ -32,10 +33,11 @@ import {
   MessageSquare,
   Image as ImageIcon,
   Loader2,
-  Headphones,
   Send,
   ChevronLeft,
   ChevronRight,
+  AlertTriangle,
+  Bell,
 } from 'lucide-react';
 
 interface AdminReviewModalProps {
@@ -44,6 +46,7 @@ interface AdminReviewModalProps {
   onClose: () => void;
   reports: ReportItem[];
   feedbacks?: FeedbackItem[];
+  lowScoreUsers?: LowScoreUserSummary[];
   useFirestoreRealtime: boolean;
   localOrderMessagesMap: Record<string, OrderMessage[]>;
   onDecideReport: (
@@ -57,10 +60,11 @@ interface AdminReviewModalProps {
     status: FeedbackStatus,
     adminReply: string
   ) => Promise<void> | void;
+  onSendLowScoreWarning?: (user: LowScoreUserSummary) => Promise<void> | void;
   lang: Language;
 }
 
-type AdminCategoryTab = 'pending_reports' | 'sex_change' | 'feedbacks' | 'resolved';
+type AdminCategoryTab = 'pending_reports' | 'sex_change' | 'low_score' | 'feedbacks' | 'resolved';
 
 function getCategoryLabel(cat: DisputeCategory, lang: Language): string {
   switch (cat) {
@@ -180,10 +184,12 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
   onClose,
   reports,
   feedbacks = [],
+  lowScoreUsers = [],
   useFirestoreRealtime,
   localOrderMessagesMap,
   onDecideReport,
   onReplyFeedback,
+  onSendLowScoreWarning,
   lang,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminCategoryTab>('pending_reports');
@@ -195,6 +201,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
   const [aiDraftByReport, setAiDraftByReport] = useState<Record<string, string>>({});
   const [adminNoteByReport, setAdminNoteByReport] = useState<Record<string, string>>({});
   const [isDeciding, setIsDeciding] = useState<boolean>(false);
+  const [sendingWarningUid, setSendingWarningUid] = useState<string | null>(null);
 
   const isPendingStatus = (r: ReportItem) =>
     r.status === 'pending_review' || r.status === 'submitted' || r.status === 'frozen_escrow';
@@ -440,11 +447,11 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
             <>
               <div className="space-y-1.5">
                 <h4 className="font-bold text-slate-800 dark:text-neutral-100 flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+                  <ImageIcon className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200" />
                   <span>{lang === 'zh' ? '佐證截圖' : 'Evidence'}</span>
                 </h4>
                 {selectedReport.evidenceUrl ? (
-                  <div className="p-2 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-2xl">
+                  <div className="p-2 bg-white/55 dark:bg-white/[0.06] border border-white/60 dark:border-white/15 rounded-2xl">
                     <img
                       src={selectedReport.evidenceUrl}
                       alt="Report evidence"
@@ -452,7 +459,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                     />
                   </div>
                 ) : (
-                  <div className="p-3 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl text-slate-400 text-[11px]">
+                  <div className="p-3 bg-white/55 dark:bg-white/[0.06] border border-white/60 dark:border-white/15 rounded-xl text-slate-400 text-[11px]">
                     {lang === 'zh' ? '未附上佐證圖片' : 'No evidence uploaded'}
                   </div>
                 )}
@@ -460,7 +467,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
 
               <div className="space-y-1.5">
                 <h4 className="font-bold text-slate-800 dark:text-neutral-100 flex items-center gap-1.5">
-                  <MessageSquare className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+                  <MessageSquare className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200" />
                   <span>{lang === 'zh' ? '訂單對話紀錄' : 'Chat Transcript'}</span>
                 </h4>
                 <div className="bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-2xl p-3 max-h-48 overflow-y-auto space-y-2">
@@ -503,10 +510,10 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                 </div>
               </div>
 
-              <div className="p-3.5 bg-sky-400/12 dark:bg-sky-400/15 border border-sky-300/45 dark:border-sky-300/25 rounded-2xl space-y-2">
+              <div className="p-3.5 bg-white/55 dark:bg-white/[0.06] border border-white/60 dark:border-white/15 rounded-2xl space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-sky-500 dark:text-sky-400" />
+                  <span className="font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-slate-800 dark:text-neutral-100" />
                     <span>{lang === 'zh' ? 'AI 違規風險摘要' : 'AI Risk Summary'}</span>
                   </span>
                   {isSelectedPending && (
@@ -522,7 +529,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                 </div>
 
                 {(aiDraftByReport[selectedReport.id] || selectedReport.aiSummary) && (
-                  <p className="text-[11px] text-sky-950 dark:text-sky-100 whitespace-pre-line leading-relaxed bg-white/65 dark:bg-white/[0.08] border border-sky-300/45 dark:border-sky-300/25 rounded-lg p-2.5">
+                  <p className="text-[11px] text-slate-800 dark:text-neutral-200 whitespace-pre-line leading-relaxed bg-white/65 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 rounded-lg p-2.5">
                     {aiDraftByReport[selectedReport.id] || selectedReport.aiSummary}
                   </p>
                 )}
@@ -662,6 +669,70 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
       );
     }
 
+    if (activeTab === 'low_score') {
+      if (lowScoreUsers.length === 0) {
+        return (
+          <div className={`relative overflow-hidden rounded-2xl p-12 text-center text-slate-400 text-xs ${LIQUID_GLASS_CARD}`}>
+            {lang === 'zh' ? '目前沒有信任指數低於 60 分的用戶' : 'No low-trust users (< 60)'}
+          </div>
+        );
+      }
+
+      return (
+        <div className={`relative rounded-2xl divide-y divide-slate-200/50 dark:divide-white/10 overflow-hidden ${LIQUID_GLASS_CARD}`}>
+          {lowScoreUsers.map((usr) => {
+            const isSending = sendingWarningUid === usr.uid;
+            return (
+              <div
+                key={usr.uid}
+                className="px-4 py-3.5 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-slate-900 dark:text-neutral-50 truncate">
+                      {usr.nickname}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-rose-500/15 dark:bg-rose-500/20 border border-rose-300/50 dark:border-rose-400/30 text-rose-700 dark:text-rose-300 font-mono text-[10px] font-bold tabular-nums">
+                      {lang === 'zh' ? `信任指數 ${usr.trustScore}` : `Trust ${usr.trustScore}`}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 text-slate-700 dark:text-neutral-200 font-mono text-[10px] font-semibold tabular-nums">
+                      {lang === 'zh' ? `違規 ${usr.violationCount} 次` : `${usr.violationCount} violation(s)`}
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 truncate">
+                    {usr.nccuEmail}
+                  </p>
+                </div>
+
+                {onSendLowScoreWarning && (
+                  <button
+                    type="button"
+                    disabled={isSending}
+                    onClick={async () => {
+                      setSendingWarningUid(usr.uid);
+                      try {
+                        await onSendLowScoreWarning(usr);
+                      } finally {
+                        setSendingWarningUid(null);
+                      }
+                    }}
+                    className={`px-3 py-2 rounded-full text-[11px] font-bold flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
+                  >
+                    {isSending ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Bell className="w-3.5 h-3.5" />
+                    )}
+                    <span>{lang === 'zh' ? '發送提醒通知' : 'Send Warning'}</span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
     if (activeTab === 'feedbacks') {
       if (activeFeedbacks.length === 0) {
         return (
@@ -677,11 +748,11 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
               key={fb.id}
               type="button"
               onClick={() => setSelectedFeedbackId(fb.id)}
-              className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 transition-colors cursor-pointer"
+              className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="px-2 py-0.5 rounded bg-sky-50/80 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-400/30 text-[10px] font-bold shrink-0">
+                  <span className="px-2 py-0.5 rounded bg-white/65 dark:bg-white/[0.08] text-slate-800 dark:text-neutral-200 border border-white/60 dark:border-white/15 text-[10px] font-bold shrink-0">
                     {getFeedbackCategoryLabel(fb.category, lang)}
                   </span>
                   <span className="text-[10px] font-mono text-slate-400">{fb.createdAt || ''}</span>
@@ -767,6 +838,11 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
       dot: pendingSexRequests.length > 0,
     },
     {
+      id: 'low_score',
+      label: lang === 'zh' ? '低分監控' : 'Low Score',
+      dot: lowScoreUsers.length > 0,
+    },
+    {
       id: 'feedbacks',
       label: lang === 'zh' ? '用戶回饋' : 'Feedback',
       dot: activeFeedbacks.length > 0,
@@ -796,13 +872,13 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   setSelectedReportId(null);
                   setSelectedFeedbackId(null);
                 }}
-                className={`flex-1 min-w-[70px] px-2 py-2.5 rounded-t-2xl text-[11px] whitespace-nowrap flex items-center justify-center gap-1 transition-all duration-200 cursor-pointer select-none ${
+                className={`flex-1 min-w-[66px] px-2 py-2.5 rounded-t-2xl text-[11px] whitespace-nowrap flex items-center justify-center gap-1 transition-all duration-200 cursor-pointer select-none ${
                   active ? FOLDER_TAB_ACTIVE : FOLDER_TAB_INACTIVE
                 }`}
               >
                 <span>{tab.label}</span>
                 {tab.dot && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)] shrink-0" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-900 dark:bg-white shrink-0" />
                 )}
               </button>
             );

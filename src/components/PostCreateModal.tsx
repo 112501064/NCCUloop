@@ -283,6 +283,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   const t = I18N[lang];
   const isMaleUser = currentUser.biologicalSex === 'male';
   const isFemaleUser = currentUser.biologicalSex === 'female';
+  const isCreateLocked = !isEditing && currentUser.trustScore < 60;
 
   const parsedQuota = Math.max(1, Math.min(999, parseInt(quotaInput, 10) || 1));
   const parsedRemainingQuota = Math.max(
@@ -431,8 +432,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       setShowLinkImport(false);
       setLinkParseStatus(
         lang === 'zh'
-          ? '✨ AI 已自動填入表單欄位，送出前請確認地點與截止時間！'
-          : '✨ Form auto-filled by AI! Please review location and deadline before publishing.'
+          ? 'AI 已自動填入表單欄位，送出前請確認地點與截止時間！'
+          : 'Form auto-filled by AI! Please review location and deadline before publishing.'
       );
     } catch {
       setRequiresManualPaste(true);
@@ -489,6 +490,14 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCreateLocked) {
+      onShowToast?.(
+        lang === 'zh'
+          ? '信任指數低於 60 分，暫停發佈新任務功能。'
+          : 'Trust score below 60: creating new tasks is restricted.'
+      );
+      return;
+    }
     if (isSubmitting || isModerating) return;
     setIsSubmitting(true);
     setIsModerating(true);
@@ -522,8 +531,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 : modData.reasonEn || 'Content may violate campus safety or community guidelines.';
             onShowToast?.(
               lang === 'zh'
-                ? `🛡️ 無法發布：${reason}`
-                : `🛡️ Cannot publish: ${reason}`
+                ? `無法發布：${reason}`
+                : `Cannot publish: ${reason}`
             );
             return;
           }
@@ -636,22 +645,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     }
   };
 
-  const categoryWheelOptions: WheelPickerOption<PostCategory>[] = [
-    { id: 'leftovers', label: lang === 'zh' ? '即時剩食自取' : 'Leftovers', icon: <span className="text-base">🍱</span> },
-    { id: 'emergency', label: lang === 'zh' ? 'SOS 緊急求救' : 'Emergency SOS', icon: <span className="text-base">🚨</span> },
-    { id: 'lost_found', label: lang === 'zh' ? '失物招領協尋' : 'Lost & Found', icon: <span className="text-base">🔍</span> },
-    { id: 'traffic', label: lang === 'zh' ? '校園交通共乘' : 'Campus Ride / Commute', icon: <span className="text-base">🛵</span> },
-    { id: 'marketplace', label: lang === 'zh' ? '二手市集交換' : 'Marketplace / Goods', icon: <span className="text-base">🏷️</span> },
-    { id: 'tutor', label: lang === 'zh' ? '家教伴讀約會' : 'Tutor & Study Buddy', icon: <span className="text-base">📚</span> },
-    { id: 'group_buy', label: lang === 'zh' ? '校園揪團團購' : 'Group Buy', icon: <span className="text-base">🧋</span> },
-    { id: 'other', label: lang === 'zh' ? '其他校園互助' : 'Other Aid', icon: <span className="text-base">🤝</span> },
-  ];
-
   const locationWheelOptions: WheelPickerOption<string>[] = [
     ...visiblePresetLocations.map((l) => ({
       id: l.name,
       label: lang === 'zh' ? l.name : l.nameEn,
-      icon: <MapPin className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />,
+      icon: <MapPin className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />,
     })),
     {
       id: '__custom__',
@@ -669,7 +667,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           className={`w-4 h-4 shrink-0 ${
             preset.id === ''
               ? 'text-slate-400 dark:text-slate-500'
-              : 'text-sky-500 dark:text-sky-400'
+              : 'text-slate-700 dark:text-neutral-200'
           }`}
         />
       ),
@@ -687,7 +685,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     { id: '2h', label: lang === 'zh' ? '+2 小時' : '+2 hours', icon: <Clock className="w-4 h-4 text-slate-500 shrink-0" /> },
     { id: 'tonight', label: lang === 'zh' ? '今天晚上 22:00' : 'Tonight 22:00', icon: <Clock className="w-4 h-4 text-slate-500 shrink-0" /> },
     { id: 'tomorrow', label: lang === 'zh' ? '明天下午 18:00' : 'Tomorrow 18:00', icon: <Clock className="w-4 h-4 text-slate-500 shrink-0" /> },
-    { id: 'custom_time', label: lang === 'zh' ? '自訂精確時間' : 'Custom Time', icon: <Clock className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" /> },
+    { id: 'custom_time', label: lang === 'zh' ? '自訂精確時間' : 'Custom Time', icon: <Clock className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0" /> },
   ];
 
   return (
@@ -745,6 +743,17 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
         {/* Scrollable Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
+          {isCreateLocked && (
+            <div className="p-3 bg-rose-50/90 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 rounded-xl flex items-center gap-2 text-rose-800 dark:text-rose-200 font-semibold">
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              <span>
+                {lang === 'zh'
+                  ? '信任指數低於 60 分，已暫停發佈新任務功能。如有疑問可至「聯絡客服」申訴。'
+                  : 'Trust score below 60: creating new tasks is paused. Contact Support to appeal.'}
+              </span>
+            </div>
+          )}
+
           {lockCoreFields && (
             <div className="p-3 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl flex items-center gap-2 text-amber-950 dark:text-amber-200 font-semibold">
               <AlertCircle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
@@ -775,14 +784,14 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                       className="w-full flex items-center justify-between gap-2 text-left font-bold text-slate-800 dark:text-neutral-100 cursor-pointer"
                     >
                       <span className="inline-flex items-center gap-1.5">
-                        <Link2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                        <Link2 className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0" />
                         <span>
                           {lang === 'zh'
                             ? '貼上 FB 交流版 / Dcard 連結或內文'
                             : 'Auto-Fill from FB / Dcard Link or Text'}
                         </span>
                       </span>
-                      <span className="text-[11px] text-sky-600 dark:text-sky-400">
+                      <span className="text-[11px] text-slate-600 dark:text-neutral-300">
                         {showLinkImport ? '▲' : '▼'}
                       </span>
                     </button>
@@ -801,7 +810,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                               ? '貼上 facebook.com / dcard.tw 網址，或直接貼上整篇貼文文字...'
                               : 'Paste facebook.com / dcard.tw URL or full post text...'
                           }
-                          className="w-full bg-white/70 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                          className="w-full bg-white/70 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
                         />
 
                         {!requiresManualPaste && (
@@ -837,9 +846,9 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
                 {/* Tutor Threshold */}
                 {category === 'tutor' && (
-                  <div className="p-3.5 bg-sky-50/80 dark:bg-sky-500/15 border border-sky-200/70 dark:border-sky-400/30 rounded-2xl space-y-2">
-                    <label className="text-xs font-bold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
-                      <GraduationCap className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                  <div className="p-3.5 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 rounded-2xl space-y-2">
+                    <label className="text-xs font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-1.5">
+                      <GraduationCap className="w-4 h-4 text-slate-600 dark:text-neutral-300" />
                       <span>{lang === 'zh' ? '家教／伴讀門檻條件 (選填)' : 'Tutor Threshold (Optional)'}</span>
                     </label>
                     <WheelPicker
@@ -871,37 +880,102 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                             ? '例如：修過微積分甲且 A+、日文 N2 檢定合格'
                             : 'e.g. Calculus A+ or JLPT N2'
                         }
-                        className="w-full min-h-[40px] bg-white/70 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400 disabled:opacity-60"
+                        className="w-full min-h-[40px] bg-white/70 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30 disabled:opacity-60"
                       />
                     )}
                   </div>
                 )}
 
-                {/* Open Spots */}
-                {category !== 'emergency' && category !== 'lost_found' && !isEditing && (
-                  <div className="p-3.5 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <Users className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-                      <span className="font-bold text-amber-950 dark:text-amber-200 text-xs">
-                        {lang === 'zh' ? '開放名額' : 'Open Spots'}
+                {/* Open Spots (Create) OR Remaining Open Spots (Edit - always editable even when lockCoreFields is true) */}
+                {category !== 'emergency' && category !== 'lost_found' && (
+                  <div className="p-3.5 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 rounded-2xl flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Users className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />
+                      <span className="font-bold text-slate-900 dark:text-neutral-100 text-xs truncate">
+                        {isEditing
+                          ? lang === 'zh'
+                            ? '剩餘開放名額'
+                            : 'Remaining Open Spots'
+                          : lang === 'zh'
+                            ? '開放名額'
+                            : 'Open Spots'}
                       </span>
                     </div>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      value={quotaInput}
-                      onChange={(e) => {
-                        const digitsOnly = e.target.value.replace(/[^0-9]/g, '');
-                        setQuotaInput(digitsOnly.slice(0, 3));
-                      }}
-                      onBlur={() => {
-                        if (!quotaInput || parseInt(quotaInput, 10) < 1) {
-                          setQuotaInput('1');
-                        }
-                      }}
-                      className="w-20 min-h-[38px] bg-white/70 dark:bg-white/[0.07] border border-amber-300/70 dark:border-amber-700/60 rounded-xl px-3 py-1.5 text-center font-mono font-bold text-sm text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-amber-500 tabular-nums"
-                    />
+                    {isEditing ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRemainingQuotaInput(String(Math.max(0, parsedRemainingQuota - 1)))
+                          }
+                          aria-label={lang === 'zh' ? '減少名額' : 'Decrease spots'}
+                          className="w-9 h-9 rounded-xl bg-white/75 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/15 cursor-pointer"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={remainingQuotaInput}
+                          onChange={(e) => {
+                            const digitsOnly = e.target.value.replace(/[^0-9]/g, '');
+                            setRemainingQuotaInput(digitsOnly.slice(0, 3));
+                          }}
+                          onBlur={() => {
+                            if (remainingQuotaInput === '') {
+                              setRemainingQuotaInput('0');
+                            }
+                          }}
+                          className="w-16 min-h-[36px] bg-white/75 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 rounded-xl px-2 py-1.5 text-center font-mono font-bold text-sm text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30 tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRemainingQuotaInput(String(Math.min(999, parsedRemainingQuota + 1)))
+                          }
+                          aria-label={lang === 'zh' ? '增加名額' : 'Increase spots'}
+                          className="w-9 h-9 rounded-xl bg-white/75 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/15 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setQuotaInput(String(Math.max(1, parsedQuota - 1)))}
+                          aria-label={lang === 'zh' ? '減少名額' : 'Decrease spots'}
+                          className="w-9 h-9 rounded-xl bg-white/75 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/15 cursor-pointer"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={quotaInput}
+                          onChange={(e) => {
+                            const digitsOnly = e.target.value.replace(/[^0-9]/g, '');
+                            setQuotaInput(digitsOnly.slice(0, 3));
+                          }}
+                          onBlur={() => {
+                            if (!quotaInput || parseInt(quotaInput, 10) < 1) {
+                              setQuotaInput('1');
+                            }
+                          }}
+                          className="w-16 min-h-[36px] bg-white/75 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 rounded-xl px-2 py-1.5 text-center font-mono font-bold text-sm text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30 tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setQuotaInput(String(Math.min(999, parsedQuota + 1)))}
+                          aria-label={lang === 'zh' ? '增加名額' : 'Increase spots'}
+                          className="w-9 h-9 rounded-xl bg-white/75 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/15 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -941,7 +1015,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                         ? getCategoryMeta(category).defaultTitlePlaceholderZh
                         : getCategoryMeta(category).defaultTitlePlaceholderEn
                     }
-                    className="w-full bg-white/60 dark:bg-white/[0.07] disabled:opacity-60 border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                    className="w-full bg-white/60 dark:bg-white/[0.07] disabled:opacity-60 border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
                   />
                 </div>
 
@@ -960,7 +1034,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                         ? '請說明交付位置、物資細節或聯絡注意事項...'
                         : 'Meeting point, item details, or notes...'
                     }
-                    className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400 leading-relaxed font-sans"
+                    className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30 leading-relaxed font-sans"
                   />
                 </div>
               </>
@@ -972,7 +1046,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+                      <MapPin className="w-3.5 h-3.5 text-slate-600 dark:text-neutral-300" />
                       <span>{lang === 'zh' ? '面交／集合地點' : 'Campus Location'}</span>
                     </label>
                     <button
@@ -1021,7 +1095,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                           ? '請輸入政大校園或指南路地點（例：季陶樓一樓）...'
                           : 'Enter custom campus spot...'
                       }
-                      className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                      className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
                     />
                   )}
                 </fieldset>
@@ -1029,7 +1103,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 {/* Deadline */}
                 <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
                   <label className="text-slate-700 dark:text-neutral-200 font-bold flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+                    <Clock className="w-3.5 h-3.5 text-slate-600 dark:text-neutral-300" />
                     <span>{lang === 'zh' ? '截止時間設定' : 'Deadline'}</span>
                   </label>
 
@@ -1052,7 +1126,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                       value={deadlineValue}
                       min={toDatetimeLocalValue(new Date())}
                       onChange={(e) => setDeadlineValue(e.target.value)}
-                      className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 font-mono focus:outline-none focus:ring-1 focus:ring-sky-400"
+                      className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 font-mono focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
                     />
                   )}
                 </fieldset>
@@ -1069,7 +1143,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <label className="font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-1">
-                        <Wallet className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+                        <Wallet className="w-3.5 h-3.5 text-slate-600 dark:text-neutral-300" />
                         <span>{lang === 'zh' ? '價格與付款方向' : 'Price & Payment'}</span>
                       </label>
                       <div className={`grid grid-cols-2 gap-1 p-1 rounded-xl ${GLASS_SEGMENTED_BAR}`}>
@@ -1114,7 +1188,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                                 const digits = e.target.value.replace(/[^0-9]/g, '');
                                 setRewardAmount(Math.max(1, parseInt(digits, 10) || 50));
                               }}
-                              className="w-24 bg-white/70 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 rounded-xl px-3 py-1.5 text-right font-mono font-bold text-sm text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400 tabular-nums"
+                              className="w-24 bg-white/70 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 rounded-xl px-3 py-1.5 text-right font-mono font-bold text-sm text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30 tabular-nums"
                             />
                           </div>
                         </div>
@@ -1155,17 +1229,17 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             ) : (
               <button
                 type="submit"
-                disabled={isSubmitting || isModerating}
+                disabled={isSubmitting || isModerating || isCreateLocked}
                 className={`flex-1 py-3 text-sm ${SHIMMER_CAPSULE_BUTTON} disabled:opacity-50 flex items-center justify-center gap-2`}
               >
                 {isModerating ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-sky-50" />
+                    <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-neutral-900" />
                     <span>{lang === 'zh' ? 'AI 安全審核中...' : 'AI Safety Check...'}</span>
                   </>
                 ) : isSubmitting ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-sky-50" />
+                    <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-neutral-900" />
                     <span>{lang === 'zh' ? '發布中...' : 'Publishing...'}</span>
                   </>
                 ) : (
@@ -1192,9 +1266,9 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           <div className="fixed inset-0 z-[70] flex flex-col items-center justify-center p-6 bg-white/78 dark:bg-[#0B0C0E]/78 backdrop-blur-xl">
             <div className="relative flex flex-col items-center text-center space-y-4 max-w-xs animate-in fade-in duration-200">
               <div className="relative w-28 h-28 flex items-center justify-center">
-                {/* Breathing glowing orb */}
-                <div className="absolute inset-0 rounded-full breathing-orb bg-gradient-to-tr from-sky-400/40 via-purple-400/30 to-teal-300/40 blur-xl pointer-events-none" />
-                <div className="relative w-20 h-20 rounded-full bg-gradient-to-tr from-sky-400 via-sky-200 to-purple-300 shadow-[0_0_35px_rgba(56,189,248,0.7),inset_0_2px_4px_rgba(255,255,255,0.9)] flex items-center justify-center">
+                {/* Monochrome breathing luminous orb */}
+                <div className="absolute inset-0 rounded-full breathing-orb bg-slate-300/45 dark:bg-white/20 blur-xl pointer-events-none" />
+                <div className="relative w-20 h-20 rounded-full bg-gradient-to-tr from-white via-slate-100 to-slate-200 dark:from-neutral-200 dark:via-white dark:to-neutral-300 shadow-[0_0_35px_rgba(255,255,255,0.65),inset_0_2px_4px_rgba(255,255,255,0.95)] flex items-center justify-center">
                   <Wand2 className="w-8 h-8 text-slate-900 animate-pulse" />
                 </div>
               </div>
@@ -1202,7 +1276,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 <h4 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
                   {lang === 'zh' ? 'LOOP AI 智慧安全審核中' : 'LOOP AI Safety Verification'}
                 </h4>
-                <p className="text-xs text-sky-700 dark:text-sky-200/80 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
                   {lang === 'zh'
                     ? '正在即時驗證違禁詞彙、個資合規性與互助友善守則...'
                     : 'Verifying community guidelines, safety rules, and privacy compliance...'}
@@ -1224,7 +1298,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           >
             <div className={`px-5 py-4 flex items-center justify-between ${CHARCOAL_MODAL_HEADER}`}>
               <div className="flex items-center gap-2">
-                <Compass className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
+                <Compass className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
                   {lang === 'zh' ? 'Google Map 拖動圖釘精準定位' : 'Draggable Pin Meeting Location'}
                 </h3>
@@ -1255,7 +1329,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 />
                 <div className="absolute inset-x-4 bottom-4 p-2.5 rounded-xl bg-white/88 dark:bg-[#18191D]/88 backdrop-blur-xl border border-white/85 dark:border-white/15 text-slate-900 dark:text-white text-[11px] font-mono flex items-center justify-between shadow-sm">
                   <span>Lat: {meetingCoordinates.lat.toFixed(4)}, Lng: {meetingCoordinates.lng.toFixed(4)}</span>
-                  <span className="text-sky-600 dark:text-sky-400 font-bold">{lang === 'zh' ? '已鎖定圖釘座標' : 'Pin Locked'}</span>
+                  <span className="text-slate-800 dark:text-neutral-100 font-bold">{lang === 'zh' ? '已鎖定圖釘座標' : 'Pin Locked'}</span>
                 </div>
               </div>
 

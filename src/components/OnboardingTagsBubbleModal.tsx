@@ -63,14 +63,14 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
         transition={SPRING_PHYSICS}
         className={`relative max-w-md w-full rounded-[42px] p-6 sm:p-7 space-y-5 overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
-        {/* Localized Bottom Ambient Glow */}
+        {/* Localized Bottom Monochrome Glow */}
         <div
-          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none blur-[65px] bg-sky-400/28 dark:bg-sky-400/20"
+          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none blur-[65px] bg-white/40 dark:bg-white/10"
           aria-hidden="true"
         />
 
         <div className="relative z-10 space-y-1.5 text-center pt-1">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/75 dark:bg-white/[0.08] border border-white/85 dark:border-white/15 text-[11px] font-bold text-sky-700 dark:text-sky-300 mb-1 shadow-2xs">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 text-[11px] font-bold text-slate-700 dark:text-neutral-200 mb-1 shadow-2xs">
             <Sparkles className="w-3.5 h-3.5" />
             <span>{lang === 'zh' ? '個性化校園泡泡圈' : 'Campus Bubble Interests'}</span>
           </div>
@@ -102,13 +102,13 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
                 onClick={() => toggleTag(tag.id)}
                 className={`relative aspect-square rounded-full flex flex-col items-center justify-center gap-1 p-2 text-center font-semibold cursor-pointer select-none transition-colors ${tag.sizeClass} ${tag.offsetClass} ${
                   isSelected
-                    ? 'bg-gradient-to-br from-sky-300/75 via-indigo-200/70 to-fuchsia-200/65 dark:from-sky-400/35 dark:via-indigo-400/25 dark:to-purple-400/30 border border-white/95 dark:border-sky-300/50 text-slate-900 dark:text-sky-50 shadow-[0_8px_24px_rgba(56,189,248,0.38),inset_0_1px_1px_rgba(255,255,255,0.95)] ring-1 ring-sky-300/65 dark:ring-sky-300/40 font-bold backdrop-blur-2xl'
-                    : 'bg-white/62 dark:bg-white/[0.07] hover:bg-white/85 dark:hover:bg-white/[0.13] border border-white/85 dark:border-white/14 text-slate-700 dark:text-neutral-200 backdrop-blur-xl shadow-[0_4px_14px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)]'
+                    ? 'bg-gradient-to-br from-sky-300/30 via-indigo-200/28 to-fuchsia-200/28 dark:from-sky-400/25 dark:via-indigo-400/25 dark:to-purple-400/25 border border-white/75 dark:border-white/25 text-slate-900 dark:text-white shadow-[0_8px_22px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.85)] font-bold backdrop-blur-xl'
+                    : 'bg-white/45 dark:bg-white/[0.07] hover:bg-white/65 dark:hover:bg-white/[0.13] border border-white/60 dark:border-white/15 text-slate-700 dark:text-neutral-200 backdrop-blur-xl shadow-[0_4px_14px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.7)]'
                 }`}
               >
                 {isSelected && (
-                  <span className="w-4 h-4 rounded-full bg-white/85 dark:bg-sky-300/25 flex items-center justify-center shrink-0 shadow-2xs">
-                    <Check className="w-2.5 h-2.5 text-sky-600 dark:text-sky-200" strokeWidth={3} />
+                  <span className="w-4 h-4 rounded-full bg-white/75 dark:bg-white/20 flex items-center justify-center shrink-0 shadow-2xs">
+                    <Check className="w-2.5 h-2.5 text-slate-900 dark:text-white" strokeWidth={3} />
                   </span>
                 )}
                 <span className="leading-tight px-1 break-words">

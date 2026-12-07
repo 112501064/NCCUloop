@@ -121,8 +121,27 @@ export interface UserProfile {
   seenTips?: SeenTipsMap;
   autoCalendarSync?: boolean;
   bookmarkedTaskIds?: string[];
+  blockedUsers?: string[];
   walletBalance: number;
   boundPaymentGateways: string[];
+}
+
+export interface UserBlockItem {
+  id: string;
+  blockerUid: string;
+  blockedUid: string;
+  blockedName?: string;
+  createdAtMs?: number;
+}
+
+export interface LowScoreUserSummary {
+  uid: string;
+  nickname: string;
+  realName?: string;
+  nccuEmail: string;
+  trustScore: number;
+  violationCount: number;
+  department?: string;
 }
 
 export interface PublicProfileItem {

@@ -12,6 +12,7 @@ interface BottomNavigationProps {
   onChangeTab: (tab: AppNavTab) => void;
   onOpenCreatePost: () => void;
   activeChatsCount?: number;
+  isCreateRestricted?: boolean;
   isAdmin?: boolean;
   pendingAdminCount?: number;
   lang: Language;
@@ -22,6 +23,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
   onChangeTab,
   onOpenCreatePost,
   activeChatsCount = 0,
+  isCreateRestricted = false,
   isAdmin = false,
   pendingAdminCount = 0,
   lang,
@@ -92,9 +94,20 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
             whileHover={{ scale: 1.04 }}
             transition={TACTILE_SPRING}
             onClick={onOpenCreatePost}
+            aria-disabled={isCreateRestricted}
             aria-label={lang === 'zh' ? '發布任務' : 'Create Task'}
-            title={lang === 'zh' ? '發布任務' : 'Create Task'}
-            className="w-11 h-11 rounded-full bg-[#18191D] dark:bg-white text-white dark:text-[#121316] flex items-center justify-center shadow-[0_8px_22px_rgba(15,23,42,0.22)] dark:shadow-[0_6px_20px_rgba(255,255,255,0.16)] border border-white/20 dark:border-white/80 hover:bg-[#25272D] dark:hover:bg-neutral-100 transition-colors cursor-pointer"
+            title={
+              isCreateRestricted
+                ? lang === 'zh'
+                  ? '信任指數低於 60 分，暫停發佈功能'
+                  : 'Trust Score below 60: creating restricted'
+                : lang === 'zh'
+                  ? '發布任務'
+                  : 'Create Task'
+            }
+            className={`w-11 h-11 rounded-full bg-[#18191D] dark:bg-white text-white dark:text-[#121316] flex items-center justify-center shadow-[0_8px_22px_rgba(15,23,42,0.22)] dark:shadow-[0_6px_20px_rgba(255,255,255,0.16)] border border-white/20 dark:border-white/80 hover:bg-[#25272D] dark:hover:bg-neutral-100 transition-colors cursor-pointer ${
+              isCreateRestricted ? 'opacity-55' : ''
+            }`}
           >
             <Plus className="w-5 h-5 stroke-[2.6]" />
           </motion.button>

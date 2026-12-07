@@ -49,21 +49,21 @@ export const NccuLoopLogo: React.FC<NccuLoopLogoProps> = ({
           </filter>
 
           <linearGradient id={gradLeftId} x1="6" y1="4" x2="34" y2="34" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.82" />
-            <stop offset="48%" stopColor="#BAE6FD" stopOpacity="0.42" />
-            <stop offset="100%" stopColor="#94A3B8" stopOpacity="0.22" />
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.92" />
+            <stop offset="52%" stopColor="#E2E8F0" stopOpacity="0.62" />
+            <stop offset="100%" stopColor="#94A3B8" stopOpacity="0.34" />
           </linearGradient>
 
           <linearGradient id={gradRightId} x1="26" y1="4" x2="54" y2="34" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.78" />
-            <stop offset="52%" stopColor="#7DD3FC" stopOpacity="0.46" />
-            <stop offset="100%" stopColor="#0EA5E9" stopOpacity="0.28" />
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.88" />
+            <stop offset="52%" stopColor="#CBD5E1" stopOpacity="0.58" />
+            <stop offset="100%" stopColor="#64748B" stopOpacity="0.36" />
           </linearGradient>
 
           <linearGradient id={specId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.92" />
-            <stop offset="55%" stopColor="#FFFFFF" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.65" />
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.94" />
+            <stop offset="55%" stopColor="#FFFFFF" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.72" />
           </linearGradient>
         </defs>
 

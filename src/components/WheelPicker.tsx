@@ -100,7 +100,7 @@ export function WheelPicker<T extends string = string>({
       {/* Center Highlight Drum Band */}
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 top-[44px] h-[44px] bg-sky-400/12 dark:bg-white/[0.09] border-y border-white/75 dark:border-white/15 pointer-events-none z-0"
+        className="absolute inset-x-0 top-[44px] h-[44px] bg-slate-900/[0.06] dark:bg-white/[0.09] border-y border-white/75 dark:border-white/15 pointer-events-none z-0"
       />
 
       {/* Top & Bottom Cylindrical Fade Gradients */}

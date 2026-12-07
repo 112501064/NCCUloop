@@ -24,6 +24,7 @@ import {
   ReportItem,
   BiologicalSex,
   ThemePreference,
+  UserBlockItem,
 } from '../types';
 import {
   formatRemainingMinutes,
@@ -48,7 +49,6 @@ import {
   LogOut,
   Clock,
   Plus,
-  Minus,
   ClipboardList,
   Pencil,
   X,
@@ -71,6 +71,7 @@ import {
   MapPin,
   Sparkles,
   Wallet,
+  Ban,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -120,6 +121,8 @@ interface ProfileViewProps {
   onOpenTranscriptVerify: () => void;
   allPosts?: PostItem[];
   onToggleBookmark?: (postId: string) => void;
+  blockedUsersList?: UserBlockItem[];
+  onUnblockUser?: (uid: string) => Promise<void> | void;
   onLogout: () => void;
   nowMs?: number;
   lang: Language;
@@ -181,7 +184,7 @@ const ReceivedReviewCard: React.FC<{ rev: ReviewItem; lang: Language }> = ({ rev
           {displayTags.map((tg, idx) => (
             <span
               key={idx}
-              className="px-2 py-0.5 bg-sky-50/80 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-400/30 rounded-full text-[10px] font-medium"
+              className="px-2 py-0.5 bg-white/60 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 border border-white/60 dark:border-white/15 rounded-full text-[10px] font-medium"
             >
               {tg}
             </span>
@@ -255,13 +258,7 @@ const CleanOrderCard: React.FC<{
         <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-50 leading-snug line-clamp-2 min-w-0 flex-1">
           {displayTitle}
         </h3>
-        <span
-          className={`shrink-0 font-mono text-sm font-bold tabular-nums ${
-            order.taskPrice === 0
-              ? 'text-sky-600 dark:text-sky-400'
-              : 'text-slate-900 dark:text-slate-100'
-          }`}
-        >
+        <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
           {order.taskPrice === 0 ? (lang === 'zh' ? '免費' : 'Free') : `NT$ ${order.taskPrice}`}
         </span>
       </div>
@@ -306,13 +303,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onAddFollowedTag,
   onRemoveFollowedTag,
   onSelectPost,
-  onAdjustRemainingQuota,
   onUpdateLocation,
   onToggleAutoCalendarSync,
   onShowToast,
   onOpenTranscriptVerify,
   allPosts = [],
   onToggleBookmark,
+  blockedUsersList = [],
+  onUnblockUser,
   onLogout,
   nowMs = Date.now(),
   lang,
@@ -721,7 +719,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         )}
 
-        {/* Clean 5-Element Card List (#33) + Inline Remaining Quota Stepper (#12) */}
+        {/* Clean 5-Element Card List */}
         {myTasksTopTab === 'posted' && (
           <div className="space-y-3">
             {displayedPosted.length === 0 ? (
@@ -729,67 +727,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {lang === 'zh' ? '此分類目前沒有任務' : 'No tasks in this category.'}
               </div>
             ) : (
-              displayedPosted.map((post) => {
-                const canAdjustQuota =
-                  Boolean(onAdjustRemainingQuota) &&
-                  (postedSubTab === 'lobby' || postedSubTab === 'closed') &&
-                  (post.status === 'open' || post.status === 'closed') &&
-                  post.category !== 'emergency' &&
-                  post.category !== 'lost_found';
-                const currentRem = post.remainingQuota ?? (post.status === 'closed' ? 0 : 1);
-                const currentTotal = Math.max(post.totalQuota ?? 1, currentRem);
-
-                return (
-                  <div key={post.id} className="space-y-1.5">
-                    <CleanTaskCard
-                      post={post}
-                      currentUser={currentUser}
-                      nowMs={nowMs}
-                      onClick={() => onSelectPost(post)}
-                      isPausedByReview={Boolean(underReviewTaskIds?.has(post.id))}
-                      lang={lang}
-                    />
-                    {canAdjustQuota && (
-                      <div className="px-3.5 py-2 rounded-xl bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-slate-600 dark:text-neutral-300 flex items-center gap-1.5 truncate">
-                          <span>{lang === 'zh' ? '調整剩餘數量' : 'Adjust Quota'}</span>
-                          <span className="font-mono text-[10px] text-slate-400 dark:text-neutral-500 tabular-nums">
-                            ({currentRem}/{currentTotal})
-                          </span>
-                        </span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={currentRem <= 0}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void onAdjustRemainingQuota?.(post.id, Math.max(0, currentRem - 1));
-                            }}
-                            aria-label={lang === 'zh' ? '減少剩餘數量' : 'Decrease quota'}
-                            className="w-7 h-7 rounded-lg border border-white/75 dark:border-white/15 bg-white/75 dark:bg-white/[0.08] hover:bg-white dark:hover:bg-white/[0.14] disabled:opacity-35 flex items-center justify-center text-slate-700 dark:text-neutral-200 cursor-pointer"
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-                          <span className="min-w-[44px] text-center font-mono text-xs font-bold text-sky-600 dark:text-sky-400 tabular-nums">
-                            {currentRem}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void onAdjustRemainingQuota?.(post.id, currentRem + 1);
-                            }}
-                            aria-label={lang === 'zh' ? '增加剩餘數量' : 'Increase quota'}
-                            className="w-7 h-7 rounded-lg border border-sky-200 dark:border-sky-400/30 bg-sky-50/80 dark:bg-sky-500/20 hover:bg-sky-100 dark:hover:bg-sky-500/30 flex items-center justify-center text-sky-700 dark:text-sky-300 cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
+              displayedPosted.map((post) => (
+                <CleanTaskCard
+                  key={post.id}
+                  post={post}
+                  currentUser={currentUser}
+                  nowMs={nowMs}
+                  onClick={() => onSelectPost(post)}
+                  isPausedByReview={Boolean(underReviewTaskIds?.has(post.id))}
+                  lang={lang}
+                />
+              ))
             )}
           </div>
         )}
@@ -936,7 +884,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       value={editNickname}
                       onChange={(e) => setEditNickname(e.target.value)}
                       placeholder={lang === 'zh' ? '輸入校園暱稱' : 'Enter nickname'}
-                      className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                      className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/60 dark:border-white/15 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30"
                     />
                   </div>
 
@@ -977,7 +925,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowSexChangeModal(true)}
-                      className="text-[11px] font-bold text-sky-600 dark:text-sky-300 hover:text-sky-700 dark:hover:text-sky-200 underline underline-offset-2 cursor-pointer"
+                      className="text-[11px] font-bold text-slate-800 dark:text-neutral-200 hover:text-slate-950 dark:hover:text-white underline underline-offset-2 cursor-pointer"
                     >
                       {lang === 'zh' ? '申請變更' : 'Request Change'}
                     </button>
@@ -1000,7 +948,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           ? '輸入系級，如：資管三、法律二'
                           : 'Enter major & grade, e.g. MIS Junior'
                       }
-                      className="w-full bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                      className="w-full bg-white/60 dark:bg-white/[0.06] border border-white/60 dark:border-white/15 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30"
                     />
                   </div>
 
@@ -1071,7 +1019,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               ? '輸入雙主修系所（按 Enter 或 + 可連續新增）'
                               : 'Enter double major'
                           }
-                          className="flex-1 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                          className="flex-1 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30"
                         />
                         <button
                           type="button"
@@ -1114,7 +1062,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           placeholder={
                             lang === 'zh' ? '輸入輔系名稱（按 Enter 或 +）' : 'Enter minor'
                           }
-                          className="flex-1 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                          className="flex-1 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30"
                         />
                         <button
                           type="button"
@@ -1158,7 +1106,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             placeholder={
                               lang === 'zh' ? '輸入學分學程 / 微學程' : 'Enter program'
                             }
-                            className="flex-1 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                            className="flex-1 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30"
                           />
                           <button
                             type="button"
@@ -1267,7 +1215,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       value={editDormLocation}
                       onChange={(e) => setEditDormLocation(e.target.value)}
                       placeholder={lang === 'zh' ? '例如：莊敬外舍、總圖、自強十舍' : 'e.g. Main Library'}
-                      className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                      className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30"
                     />
                   </div>
 
@@ -1311,7 +1259,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         ? '簡單介紹你的出沒時段、專長或平常可以幫忙的事項...'
                         : 'Briefly share your schedule or skills...'
                     }
-                    className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                    className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30"
                   />
                 </div>
               </>
@@ -1320,7 +1268,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {editProfileTab === 'payment' && (
               <div className="p-3 rounded-2xl bg-white/40 dark:bg-white/[0.04] border border-white/60 dark:border-white/10 space-y-3">
                 <div className="flex items-center gap-1.5 text-slate-800 dark:text-neutral-100">
-                  <CreditCard className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                  <CreditCard className="w-4 h-4 text-slate-800 dark:text-neutral-200" />
                   <span className="text-[11px] font-bold">
                     {lang === 'zh' ? '偏好收付款方式（可多選與自訂）' : 'Preferred Payment Methods'}
                   </span>
@@ -1383,7 +1331,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         ? '自訂方式（如：一卡通 MONEY、郵局匯款）'
                         : 'Custom method (e.g. iPASS MONEY)'
                     }
-                    className="flex-1 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                    className="flex-1 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30"
                   />
                   <button
                     type="button"
@@ -1423,7 +1371,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50 flex items-center gap-1.5">
-                    <GraduationCap className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                    <GraduationCap className="w-4 h-4 text-slate-700 dark:text-neutral-200" />
                     <span>{lang === 'zh' ? '輔導項目 / 專長能力' : 'Tutoring & Skills'}</span>
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
@@ -1452,7 +1400,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       ? '如：微積分(甲)、日文 N1、羽球陪練'
                       : 'e.g. Calculus, JLPT N1, Badminton...'
                   }
-                  className="flex-1 bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                  className="flex-1 bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30"
                 />
                 <button
                   type="submit"
@@ -1475,7 +1423,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       key={sub}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/75 dark:bg-white/[0.12] border border-white/85 dark:border-white/20 text-slate-900 dark:text-neutral-50"
                     >
-                      <CheckCircle2 className="w-3 h-3 text-sky-500 dark:text-sky-300 shrink-0" />
+                      <CheckCircle2 className="w-3 h-3 text-slate-600 dark:text-neutral-300 shrink-0" />
                       <span>{displayTutorSkills[idx] ?? sub}</span>
                       <button
                         type="button"
@@ -1494,10 +1442,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className={`relative overflow-hidden rounded-2xl p-4 space-y-3 ${LIQUID_GLASS_CARD}`}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-slate-900 dark:text-neutral-50">
-                  <Bell className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                  <Bell className="w-4 h-4 text-slate-700 dark:text-neutral-200" />
                   <h3 className="text-sm font-bold">{lang === 'zh' ? '我的追蹤標籤' : 'Followed Tags'}</h3>
                 </div>
-                <span className="text-[10px] text-sky-600 dark:text-sky-300 font-medium">
+                <span className="text-[10px] text-slate-500 dark:text-neutral-400 font-medium">
                   {lang === 'zh' ? '即時同步大廳推薦' : 'Syncs with Feed'}
                 </span>
               </div>
@@ -1512,7 +1460,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       ? '+ 新增標籤（如：#法學院便當、#衛生棉）'
                       : '+ Add followed tag (e.g. #Leftovers)...'
                   }
-                  className="flex-1 bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                  className="flex-1 bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30"
                 />
                 <button
                   type="submit"
@@ -1589,7 +1537,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       ? '例：首次建立資料時誤選，申請由管理員協助修正。'
                       : 'Explain why you need admin review...'
                   }
-                  className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                  className="w-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 focus:outline-none focus:ring-1 focus:ring-slate-900/25 dark:focus:ring-white/30"
                 />
               </div>
 
@@ -1743,6 +1691,42 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
             </button>
           )}
+          {/* Blocked Users Management */}
+          <div className="p-4 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <Ban className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />
+              <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50">
+                {lang === 'zh' ? '已封鎖名單' : 'Blocked Users'}
+              </h3>
+            </div>
+            {blockedUsersList.length === 0 ? (
+              <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                {lang === 'zh' ? '目前沒有已封鎖的用戶' : 'No blocked users.'}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {blockedUsersList.map((blk) => (
+                  <div
+                    key={blk.id}
+                    className="px-3 py-2 rounded-xl bg-white/50 dark:bg-white/[0.06] border border-white/60 dark:border-white/15 flex items-center justify-between gap-2"
+                  >
+                    <span className="text-xs font-semibold text-slate-900 dark:text-neutral-100 truncate">
+                      {blk.blockedName || blk.blockedUid}
+                    </span>
+                    {onUnblockUser && (
+                      <button
+                        type="button"
+                        onClick={() => void onUnblockUser(blk.blockedUid)}
+                        className="px-2.5 py-1 rounded-full bg-white/75 dark:bg-white/[0.1] border border-white/60 dark:border-white/15 text-[11px] font-bold text-slate-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/[0.18] cursor-pointer shrink-0"
+                      >
+                        {lang === 'zh' ? '解除封鎖' : 'Unblock'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Log Out */}
@@ -1763,15 +1747,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // MAIN VIEW: NAMECARD (+ EARNED INCOME #27) + CLEAN MENU LIST
   return (
     <div className="space-y-4 pb-24 text-xs">
-      {/* Unread System Notifications Alert Banner (Ice-Blue Frosted Glass) */}
+      {/* Unread System Notifications Alert Banner */}
       {unreadNotificationsCount > 0 && onOpenNotifications && (
         <button
           type="button"
           onClick={onOpenNotifications}
-          className={`relative overflow-hidden w-full min-h-[52px] rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer border-sky-300/70 dark:border-sky-400/35 ${LIQUID_GLASS_CARD}`}
+          className={`relative overflow-hidden w-full min-h-[52px] rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer ${LIQUID_GLASS_CARD}`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-full bg-sky-500/15 dark:bg-sky-400/20 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
+            <div className="w-7 h-7 rounded-full bg-white/60 dark:bg-white/[0.1] border border-white/60 dark:border-white/15 text-slate-900 dark:text-neutral-100 flex items-center justify-center shrink-0">
               <Bell className="w-4 h-4" />
             </div>
             <span className="font-semibold text-xs text-slate-900 dark:text-slate-50 truncate">
@@ -1780,7 +1764,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 : `${unreadNotificationsCount} unread system notification(s)`}
             </span>
           </div>
-          <ChevronRight className="w-4 h-4 text-sky-500 shrink-0" />
+          <ChevronRight className="w-4 h-4 text-slate-500 dark:text-neutral-400 shrink-0" />
         </button>
       )}
 
@@ -1790,7 +1774,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <img
             src={currentUser.avatar}
             alt={currentUser.nickname || currentUser.name}
-            className="w-14 h-14 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+            className="w-14 h-14 rounded-2xl object-cover border border-white/60 dark:border-white/15 shrink-0"
           />
 
           <div className="min-w-0 flex-1 space-y-1">
@@ -1799,7 +1783,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {currentUser.nickname || currentUser.name}
               </h2>
               <ShieldCheck
-                className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0"
+                className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0"
                 aria-label={lang === 'zh' ? '政大實名驗證' : 'Verified NCCU Member'}
               />
             </div>
@@ -1833,13 +1817,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {/* 3 Clean Aligned Metric Columns */}
-        <div className="pt-4 border-t border-slate-100 dark:border-slate-700/80 grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-700/80 text-center">
+        <div className="pt-4 border-t border-white/40 dark:border-white/10 grid grid-cols-3 divide-x divide-white/40 dark:divide-white/10 text-center">
           <button
             type="button"
             onClick={() => setShowTrustScoreModal(true)}
-            className="py-1 px-1 flex flex-col items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700/40 rounded-xl transition-colors cursor-pointer"
+            className="py-1 px-1 flex flex-col items-center justify-center hover:bg-white/40 dark:hover:bg-white/[0.06] rounded-xl transition-colors cursor-pointer"
           >
-            <span className="text-xl font-bold font-mono text-sky-600 dark:text-sky-400 tabular-nums">
+            <span className={`text-2xl font-bold font-mono tabular-nums ${
+              currentUser.trustScore < 60
+                ? 'text-rose-600 dark:text-rose-400'
+                : 'text-slate-900 dark:text-neutral-50'
+            }`}>
               {currentUser.trustScore}
             </span>
             <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 inline-flex items-center gap-0.5">
@@ -1851,9 +1839,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={() => setShowReviewsModal(true)}
-            className="py-1 px-1 flex flex-col items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700/40 rounded-xl transition-colors cursor-pointer"
+            className="py-1 px-1 flex flex-col items-center justify-center hover:bg-white/40 dark:hover:bg-white/[0.06] rounded-xl transition-colors cursor-pointer"
           >
-            <span className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400 tabular-nums">
+            <span className="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400 tabular-nums">
               {avgStarRating ? `★ ${avgStarRating}` : '—'}
             </span>
             <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 inline-flex items-center gap-0.5">
@@ -1863,7 +1851,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </button>
 
           <div className="py-1 px-1 flex flex-col items-center justify-center">
-            <span className="text-xl font-bold font-mono text-slate-900 dark:text-slate-50 tabular-nums">
+            <span className="text-2xl font-bold font-mono text-slate-900 dark:text-slate-50 tabular-nums">
               {currentUser.helpCount}
             </span>
             <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1872,15 +1860,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </div>
 
-        {/* #27: Pure Luminous Liquid Glass Accumulated Mutual-Aid Income Card */}
-        <div className="relative overflow-hidden px-4 py-3.5 rounded-2xl bg-gradient-to-br from-white/75 via-sky-50/45 to-white/60 dark:from-white/[0.08] dark:via-sky-500/[0.06] dark:to-white/[0.04] backdrop-blur-2xl border border-white/90 dark:border-sky-300/25 shadow-[0_8px_24px_rgba(56,189,248,0.12),inset_0_1px_0_rgba(255,255,255,0.95)] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sky-900 dark:text-sky-200 font-semibold text-xs">
-            <div className="w-8 h-8 rounded-xl bg-sky-400/18 dark:bg-sky-400/20 border border-sky-300/50 dark:border-sky-300/30 flex items-center justify-center shrink-0">
-              <Wallet className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0" />
+        {/* Monochrome Translucent Liquid Glass Earned Income Card */}
+        <div className="relative overflow-hidden px-4 py-3.5 rounded-2xl bg-white/45 dark:bg-white/[0.06] backdrop-blur-2xl border border-white/60 dark:border-white/15 shadow-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-slate-800 dark:text-neutral-200 font-semibold text-xs">
+            <div className="w-8 h-8 rounded-xl bg-white/65 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 flex items-center justify-center shrink-0">
+              <Wallet className="w-4 h-4 text-slate-800 dark:text-neutral-100 shrink-0" />
             </div>
             <span>{lang === 'zh' ? '累計互助收益' : 'Earned Income'}</span>
           </div>
-          <div className="font-mono text-xl font-bold text-sky-700 dark:text-sky-300 tabular-nums tracking-tight">
+          <div className="font-mono text-2xl font-bold text-slate-900 dark:text-neutral-50 tabular-nums tracking-tight">
             NT$ {totalEarnedIncome.toLocaleString()}
           </div>
         </div>
@@ -1999,7 +1987,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           >
             <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between ${CHARCOAL_MODAL_HEADER}`}>
               <div className="flex items-center gap-2">
-                <Award className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                <Award className="w-4 h-4 text-slate-800 dark:text-neutral-100" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
                   {lang === 'zh' ? '信任指數明細' : 'Trust Score Breakdown'}
                 </h3>
@@ -2014,12 +2002,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              <div className="p-4 rounded-2xl bg-white/45 dark:bg-white/[0.05] border border-white/70 dark:border-white/10 flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-white/45 dark:bg-white/[0.05] border border-white/60 dark:border-white/15 flex items-center justify-between">
                 <div>
                   <span className="text-[11px] text-slate-500 dark:text-neutral-400 block">
                     {lang === 'zh' ? '目前信任指數' : 'Current Trust Score'}
                   </span>
-                  <span className="text-2xl font-bold font-mono text-sky-600 dark:text-sky-400 tabular-nums">
+                  <span className={`text-2xl font-bold font-mono tabular-nums ${
+                    currentUser.trustScore < 60
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-slate-900 dark:text-neutral-50'
+                  }`}>
                     {currentUser.trustScore} / 100
                   </span>
                 </div>
@@ -2041,7 +2033,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       : 'Currently at baseline 90 with no score changes yet.'}
                   </p>
                 ) : (
-                  <div className="divide-y divide-black/5 dark:divide-white/10 border border-white/70 dark:border-white/10 rounded-xl overflow-hidden">
+                  <div className="divide-y divide-black/5 dark:divide-white/10 border border-white/60 dark:border-white/15 rounded-xl overflow-hidden">
                     {reportsAgainstMe.map((rep) => (
                       <div
                         key={rep.id}
@@ -2079,7 +2071,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           <span
                             className={`font-mono font-bold tabular-nums shrink-0 ${
                               rev.scoreDelta > 0
-                                ? 'text-sky-600 dark:text-sky-400'
+                                ? 'text-slate-900 dark:text-neutral-100'
                                 : 'text-rose-600 dark:text-rose-400'
                             }`}
                           >

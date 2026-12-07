@@ -259,8 +259,8 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
         const gracefulReply =
           lang === 'zh'
             ? isTimeout
-              ? '抱歉，目前智慧客服連線較久逾時了 ⏳\n若您的問題急需處理或涉及個人帳號／訂單糾紛，歡迎直接點擊下方或右上角的「轉接管理員」按鈕，將有真人管理員為您處理！'
-              : '抱歉，目前智慧客服暫時無法連線回覆 🙏\n若您需要協助或涉及個人帳號／糾紛申訴，請直接點擊「轉接管理員」按鈕留言，政大圈圈管理員會儘速為您處理！'
+              ? '抱歉，目前智慧客服連線較久逾時了。\n若您的問題急需處理或涉及個人帳號／訂單糾紛，歡迎直接點擊下方或右上角的「轉接管理員」按鈕，將有真人管理員為您處理！'
+              : '抱歉，目前智慧客服暫時無法連線回覆。\n若您需要協助或涉及個人帳號／糾紛申訴，請直接點擊「轉接管理員」按鈕留言，政大圈圈管理員會儘速為您處理！'
             : isTimeout
               ? 'Sorry, the AI support request timed out. Please tap "Contact Admin" above or below so a human admin can assist you directly.'
               : 'Sorry, AI support is temporarily unavailable. Please tap "Contact Admin" so our admin team can help you directly.';
@@ -299,7 +299,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
       const gracefulFallback =
         lang === 'zh'
           ? isAbort
-            ? '抱歉，智慧客服回應時間過長 ⏳\n歡迎直接點擊「轉接管理員」按鈕提交您的問題或申訴，我們將由真人管理員為您處理！'
+            ? '抱歉，智慧客服回應時間過長。\n歡迎直接點擊「轉接管理員」按鈕提交您的問題或申訴，我們將由真人管理員為您處理！'
             : '抱歉，目前網路連線不穩定，智慧客服暫時無法回覆。\n您可以直接點擊「轉接管理員」按鈕留言，我們會儘快回覆您！'
           : 'The AI support request timed out or lost connection. Please tap "Contact Admin" to reach a human admin directly.';
 
@@ -344,8 +344,8 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
         {/* Header */}
         <div className={`px-4 pt-[max(env(safe-area-inset-top),14px)] sm:pt-3.5 pb-3.5 flex items-center justify-between gap-2 shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-sky-400/18 border border-sky-300/45 dark:border-sky-300/30 flex items-center justify-center shrink-0">
-              <Bot className="w-4 h-4 text-sky-500 dark:text-sky-400" />
+            <div className="w-8 h-8 rounded-xl bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center shrink-0">
+              <Bot className="w-4 h-4 text-slate-800 dark:text-neutral-100" />
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-bold truncate text-slate-900 dark:text-neutral-50">
@@ -422,7 +422,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                   <div
                     className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line shadow-2xs ${
                       msg.role === 'user'
-                        ? 'bg-sky-400/22 dark:bg-sky-400/20 text-slate-900 dark:text-sky-50 border border-sky-300/60 dark:border-sky-300/35 backdrop-blur-xl rounded-br-sm'
+                        ? 'bg-[#18191D]/90 dark:bg-white/92 text-white dark:text-[#121316] border border-white/20 dark:border-white/80 backdrop-blur-xl rounded-br-sm'
                         : 'bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/12 backdrop-blur-xl text-slate-800 dark:text-neutral-100 rounded-bl-sm'
                     }`}
                   >
@@ -444,7 +444,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
               {isAiLoading && (
                 <div className="flex items-start">
                   <div className="bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/12 rounded-2xl rounded-bl-sm px-3.5 py-2.5 text-slate-500 dark:text-neutral-400 flex items-center gap-2">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-600 dark:text-neutral-300" />
                     <span>{lang === 'zh' ? '智慧客服思考中...' : 'Thinking...'}</span>
                   </div>
                 </div>
@@ -502,7 +502,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                       ? '輸入你的疑問，或點擊上方快捷問題...'
                       : 'Ask a question...'
                   }
-                  className="flex-1 bg-white/70 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 rounded-full px-3.5 py-2 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                  className="flex-1 bg-white/70 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 rounded-full px-3.5 py-2 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
                 />
                 <button
                   type="submit"
@@ -529,14 +529,14 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
             </button>
 
             {ticketSubmitted ? (
-              <div className="p-6 rounded-2xl bg-sky-400/15 dark:bg-sky-400/15 border border-sky-300/45 dark:border-sky-300/30 text-center space-y-3">
-                <CheckCircle2 className="w-10 h-10 text-sky-500 dark:text-sky-400 mx-auto" />
-                <h4 className="text-sm font-bold text-sky-900 dark:text-sky-100">
+              <div className="p-6 rounded-2xl bg-white/65 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 text-center space-y-3">
+                <CheckCircle2 className="w-10 h-10 text-slate-800 dark:text-neutral-100 mx-auto" />
+                <h4 className="text-sm font-bold text-slate-900 dark:text-neutral-100">
                   {lang === 'zh'
                     ? '已成功送出給政大圈圈管理員！'
                     : 'Message Sent to Admin!'}
                 </h4>
-                <p className="text-[11px] text-sky-700 dark:text-sky-300 leading-relaxed">
+                <p className="text-[11px] text-slate-600 dark:text-neutral-300 leading-relaxed">
                   {lang === 'zh'
                     ? '您的意見與案件已即時同步至管理員審核後台，管理員回覆後可於「我的案件」或系統通知中查看進度。'
                     : 'Your inquiry has been synced to the admin console. Check "My Tickets" for updates.'}
@@ -602,7 +602,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                           ? '請詳細描述您遇到的問題、重現步驟、訂單資訊或平台改善建議...'
                           : 'Describe the issue, suggestion, or appeal details...'
                     }
-                    className="w-full bg-white/65 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-3 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                    className="w-full bg-white/65 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-3 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
                   />
                 </div>
 
@@ -656,7 +656,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-1 ${
                         fb.status === 'resolved'
-                          ? 'bg-sky-400/18 dark:bg-sky-400/20 text-sky-700 dark:text-sky-300 border border-sky-300/45 dark:border-sky-300/30'
+                          ? 'bg-white/80 dark:bg-white/12 text-slate-900 dark:text-neutral-100 border border-white/85 dark:border-white/20'
                           : fb.status === 'in_progress'
                             ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                             : 'bg-white/65 dark:bg-white/[0.08] text-slate-600 dark:text-neutral-300'
@@ -682,7 +682,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                     {fb.content}
                   </p>
                   {fb.adminReply && (
-                    <div className="p-2.5 rounded-xl bg-sky-400/15 dark:bg-sky-400/15 border border-sky-300/45 dark:border-sky-300/25 text-[11px] text-sky-900 dark:text-sky-200 space-y-0.5">
+                    <div className="p-2.5 rounded-xl bg-white/65 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 text-[11px] text-slate-900 dark:text-neutral-100 space-y-0.5">
                       <span className="font-bold block">
                         {lang === 'zh' ? '管理員回覆：' : 'Admin Reply:'}
                       </span>

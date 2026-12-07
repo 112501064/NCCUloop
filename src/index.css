@@ -22,12 +22,12 @@
   background-color: #121316;
 }
 
-/* Floating mesh gradient background orbs (neutral charcoal-compatible in dark mode) */
+/* Floating mesh gradient background orbs (pure neutral pearl/silver in light, neutral charcoal in dark) */
 .mesh-orb {
   position: fixed;
   border-radius: 9999px;
   pointer-events: none;
-  filter: blur(105px);
+  filter: blur(110px);
   z-index: 0;
   will-change: transform;
   transition: background 0.7s ease;
@@ -37,11 +37,11 @@
   height: min(74vw, 600px);
   top: -10%;
   left: -8%;
-  background: rgba(125, 211, 252, 0.42);
+  background: rgba(255, 255, 255, 0.92);
   animation: meshFloat1 24s ease-in-out infinite alternate;
 }
 .dark .mesh-orb-1 {
-  background: rgba(125, 211, 252, 0.09);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .mesh-orb-2 {
@@ -49,11 +49,11 @@
   height: min(78vw, 640px);
   top: 14%;
   right: -12%;
-  background: rgba(216, 180, 254, 0.38);
+  background: rgba(226, 232, 240, 0.58);
   animation: meshFloat2 28s ease-in-out infinite alternate;
 }
 .dark .mesh-orb-2 {
-  background: rgba(161, 161, 170, 0.08);
+  background: rgba(161, 161, 170, 0.045);
 }
 
 .mesh-orb-3 {
@@ -61,11 +61,11 @@
   height: min(70vw, 540px);
   bottom: 2%;
   left: 8%;
-  background: rgba(249, 168, 212, 0.36);
+  background: rgba(203, 213, 225, 0.42);
   animation: meshFloat3 22s ease-in-out infinite alternate;
 }
 .dark .mesh-orb-3 {
-  background: rgba(56, 189, 248, 0.07);
+  background: rgba(113, 113, 122, 0.04);
 }
 
 @keyframes meshFloat1 {
@@ -86,126 +86,38 @@
   100% { transform: translate3d(-46px, 20px, 0) scale(0.97); }
 }
 
-/* AI Breathing Luminous Orb Animation */
+/* Monochrome Breathing Luminous Orb Animation */
 @keyframes breathingGlow {
   0%, 100% {
     transform: scale(0.96);
-    box-shadow: 0 0 25px rgba(56, 189, 248, 0.35), inset 0 0 18px rgba(255, 255, 255, 0.7);
+    box-shadow: 0 0 24px rgba(255, 255, 255, 0.45), inset 0 0 18px rgba(255, 255, 255, 0.7);
   }
   50% {
     transform: scale(1.06);
-    box-shadow: 0 0 45px rgba(56, 189, 248, 0.75), inset 0 0 26px rgba(255, 255, 255, 0.95);
+    box-shadow: 0 0 40px rgba(255, 255, 255, 0.75), inset 0 0 24px rgba(255, 255, 255, 0.92);
   }
 }
 .breathing-orb {
   animation: breathingGlow 2.4s ease-in-out infinite;
 }
 
-/* Animated Iridescent / Ice-Blue Glowing Modal & Toast Border */
-@keyframes iridescentShift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
+/* Colorless Specular Glass Modal & Toast Elevation (Zero colored/iridescent borders) */
 .iridescent-modal-frame {
   box-shadow:
-    inset 1px 1px 0px rgba(255, 255, 255, 0.92),
-    0 0 0 1px rgba(125, 211, 252, 0.45),
-    0 0 28px rgba(56, 189, 248, 0.22),
-    0 18px 50px rgba(15, 23, 42, 0.10);
+    inset 1px 1px 0px rgba(255, 255, 255, 0.72),
+    0 18px 50px rgba(15, 23, 42, 0.08);
 }
 .dark .iridescent-modal-frame {
   box-shadow:
-    inset 1px 1px 0px rgba(255, 255, 255, 0.18),
-    0 0 0 1px rgba(125, 211, 252, 0.28),
-    0 0 32px rgba(56, 189, 248, 0.18),
-    0 24px 60px rgba(0, 0, 0, 0.68);
+    inset 1px 1px 0px rgba(255, 255, 255, 0.14),
+    0 24px 60px rgba(0, 0, 0, 0.65);
 }
 
-.iridescent-modal-frame::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.5px;
-  pointer-events: none;
-  z-index: 30;
-  background: linear-gradient(
-    125deg,
-    rgba(255, 255, 255, 0.95),
-    rgba(125, 211, 252, 0.85),
-    rgba(232, 121, 249, 0.55),
-    rgba(165, 243, 252, 0.88),
-    rgba(255, 255, 255, 0.95)
-  );
-  background-size: 260% 260%;
-  animation: iridescentShift 6s ease infinite;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-}
-.dark .iridescent-modal-frame::after {
-  background: linear-gradient(
-    125deg,
-    rgba(255, 255, 255, 0.28),
-    rgba(56, 189, 248, 0.52),
-    rgba(192, 132, 252, 0.42),
-    rgba(125, 211, 252, 0.55),
-    rgba(255, 255, 255, 0.25)
-  );
-  background-size: 260% 260%;
-}
-
-/* 4-Core CTA Iridescent Misty Ice-Blue Capsule Button */
+/* Monochrome Translucent Capsule CTA */
 .iridescent-capsule-cta {
   position: relative;
-  background: linear-gradient(
-    135deg,
-    rgba(56, 189, 248, 0.24),
-    rgba(125, 211, 252, 0.34),
-    rgba(196, 181, 253, 0.24)
-  );
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  box-shadow:
-    inset 1px 1px 0px rgba(255, 255, 255, 0.78),
-    0 0 26px rgba(56, 189, 248, 0.28),
-    0 8px 22px rgba(15, 23, 42, 0.08);
-}
-.dark .iridescent-capsule-cta {
-  background: linear-gradient(
-    135deg,
-    rgba(56, 189, 248, 0.2),
-    rgba(125, 211, 252, 0.26),
-    rgba(167, 139, 250, 0.18)
-  );
-  box-shadow:
-    inset 1px 1px 0px rgba(255, 255, 255, 0.28),
-    0 0 28px rgba(56, 189, 248, 0.26),
-    0 8px 24px rgba(0, 0, 0, 0.45);
-}
-.iridescent-capsule-cta::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 9999px;
-  padding: 1.5px;
-  pointer-events: none;
-  background: linear-gradient(
-    115deg,
-    rgba(255, 255, 255, 0.92),
-    rgba(56, 189, 248, 0.85),
-    rgba(216, 180, 254, 0.78),
-    rgba(125, 211, 252, 0.9)
-  );
-  background-size: 240% 240%;
-  animation: iridescentShift 5s ease infinite;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
 }
 
 /* Hide scrollbars on touch carousels & picker wheels while preserving smooth scroll */

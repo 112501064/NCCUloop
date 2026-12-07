@@ -34,14 +34,14 @@ export const I18N = {
     negotiable: '可議價',
     timeLeft: '剩餘',
     distance: '距離',
-    translateToEn: '🌐 翻譯為英文',
+    translateToEn: '翻譯為英文',
 
     // Post Modal & Pickers
     createTitle: '發布校園任務',
     editTitle: '編輯校園任務',
     titlePlaceholder: '請輸入標題 (支援自由輸入)...',
     descPlaceholder: '詳細內容說明...',
-    aiRefine: '✨ 潤飾內容',
+    aiRefine: '潤飾內容',
     aiRefining: '潤飾整理中...',
     locationPicker: '校園地點選擇',
     customLocation: '自填地點',
@@ -118,14 +118,14 @@ export const I18N = {
     negotiable: 'Negotiable',
     timeLeft: 'Left',
     distance: 'Distance',
-    translateToEn: '🌐 Translate to English',
+    translateToEn: 'Translate to English',
 
     // Post Modal & Pickers
     createTitle: 'Create Campus Task',
     editTitle: 'Edit Campus Task',
     titlePlaceholder: 'Enter task title...',
     descPlaceholder: 'Detailed description...',
-    aiRefine: '✨ Polish Text',
+    aiRefine: 'Polish Text',
     aiRefining: 'Polishing...',
     locationPicker: 'Campus Location',
     customLocation: 'Custom Location',
