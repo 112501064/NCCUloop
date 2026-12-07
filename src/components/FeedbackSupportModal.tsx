@@ -9,7 +9,6 @@ import {
   HIGH_CONTRAST_BUTTON,
   ICE_BLUE_GLASS_BADGE,
   IRIDESCENT_MODAL_FRAME,
-  MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
 import {
@@ -150,8 +149,8 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
       role: 'assistant',
       text:
         lang === 'zh'
-          ? `嗨 ${currentUser.nickname || currentUser.name}！我是 NCCU Loop 智慧客服機器人 🤖\n有關帳號安全、信任指數、糾紛處理或操作疑問，都可以點選下方快捷問題或直接輸入提問；若需真人協助，隨時可一鍵轉接管理員！`
-          : `Hi ${currentUser.nickname || currentUser.name}! I'm the NCCU Loop Support Bot 🤖\nPick a quick topic below or ask anything. You can also message a human admin anytime!`,
+          ? `嗨 ${currentUser.nickname || currentUser.name}！我是 NCCU Loop 智慧客服小幫手。\n有關帳號安全、信任指數、糾紛處理或操作疑問，都可以點選下方快捷問題或直接輸入提問；若需真人協助，隨時可一鍵轉接管理員。`
+          : `Hi ${currentUser.nickname || currentUser.name}! I'm the NCCU Loop Support Assistant.\nPick a quick topic below or ask anything. You can also message a human admin anytime.`,
     },
   ]);
   const [inputText, setInputText] = useState<string>('');
@@ -352,11 +351,6 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
               <h3 className="text-sm font-bold truncate text-slate-900 dark:text-neutral-50">
                 {lang === 'zh' ? 'NCCU Loop 智慧客服中心' : 'NCCU Loop Support Center'}
               </h3>
-              <p className="text-[10px] text-slate-500 dark:text-neutral-400 truncate">
-                {lang === 'zh'
-                  ? 'AI 即時解答 · 支援一鍵直通政大圈圈管理員'
-                  : 'AI Instant Help · Direct Admin Handoff'}
-              </p>
             </div>
           </div>
 
@@ -365,7 +359,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
               <button
                 type="button"
                 onClick={() => openHandoff()}
-                className={`px-2.5 py-1.5 rounded-full font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${MISTY_ICE_BLUE_GLOW}`}
+                className="px-2.5 py-1.5 rounded-full font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap bg-white/75 dark:bg-white/10 hover:bg-white dark:hover:bg-white/18 border border-white/85 dark:border-white/15 text-slate-800 dark:text-neutral-100 shadow-2xs"
               >
                 <Headphones className="w-3.5 h-3.5 shrink-0" />
                 <span>{lang === 'zh' ? '轉接管理員' : 'Contact Admin'}</span>
@@ -393,7 +387,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                   : 'text-slate-600 dark:text-neutral-300'
               }`}
             >
-              {lang === 'zh' ? '🤖 AI 智慧小幫手' : '🤖 AI Assistant'}
+              {lang === 'zh' ? 'AI 智慧小幫手' : 'AI Assistant'}
             </button>
             <button
               type="button"
@@ -438,7 +432,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                     <button
                       type="button"
                       onClick={() => openHandoff(msg.defaultCategory)}
-                      className={`px-3 py-1.5 rounded-full font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer transition-colors ${MISTY_ICE_BLUE_GLOW}`}
+                      className={`px-3 py-1.5 rounded-full font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer transition-colors ${HIGH_CONTRAST_BUTTON}`}
                     >
                       <Headphones className="w-3.5 h-3.5 shrink-0" />
                       <span>{lang === 'zh' ? '轉接管理員' : 'Contact Admin'}</span>
@@ -551,7 +545,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setStage('history')}
-                    className={`px-4 py-2 rounded-full font-bold text-xs cursor-pointer ${MISTY_ICE_BLUE_GLOW}`}
+                    className={`px-4 py-2 rounded-full font-bold text-xs cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
                   >
                     {lang === 'zh' ? '查看我的案件紀錄' : 'View My Tickets'}
                   </button>

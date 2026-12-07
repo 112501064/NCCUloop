@@ -61,7 +61,7 @@
   height: min(70vw, 540px);
   bottom: 2%;
   left: 8%;
-  background: rgba(249, 168, 212, 0.32);
+  background: rgba(249, 168, 212, 0.36);
   animation: meshFloat3 22s ease-in-out infinite alternate;
 }
 .dark .mesh-orb-3 {

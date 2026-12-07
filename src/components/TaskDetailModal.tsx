@@ -5,7 +5,6 @@ import {
   GLASS_MODAL_BACKDROP,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  MISTY_ICE_BLUE_GLOW,
   SHIMMER_CAPSULE_BUTTON,
   SPRING_PHYSICS,
 } from '../utils/glass';
@@ -482,17 +481,17 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             {isMyPost ? (
               <>
                 {isExpired && onRepublishPost && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onRepublishPost(post.id);
-                      onClose();
-                    }}
-                    className={`px-3 py-2 font-bold rounded-full text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap ${MISTY_ICE_BLUE_GLOW}`}
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>{lang === 'zh' ? '重新上架' : 'Republish'}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRepublishPost(post.id);
+                        onClose();
+                      }}
+                      className="px-3 py-2 bg-white/80 dark:bg-white/14 hover:bg-white dark:hover:bg-white/22 text-slate-900 dark:text-neutral-50 border border-white/85 dark:border-white/20 font-bold rounded-full text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-2xs"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{lang === 'zh' ? '重新上架' : 'Republish'}</span>
+                    </button>
                 )}
                 <button
                   type="button"

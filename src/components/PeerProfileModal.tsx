@@ -431,8 +431,8 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                 <div className="space-y-1">
                   <h4 className="font-bold text-amber-950 dark:text-amber-200 text-xs">
                     {lang === 'zh'
-                      ? '🛡️ 匿名保護中：尚未解除匿名'
-                      : '🛡️ Anonymous Protection Active'}
+                      ? '匿名保護中：尚未解除匿名'
+                      : 'Anonymous Protection Active'}
                   </h4>
                   <p className="text-[11px] text-amber-900 dark:text-amber-300 leading-relaxed">
                     {iRevealed
@@ -451,7 +451,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                   type="button"
                   disabled={isRevealing}
                   onClick={() => void handleRevealClick()}
-                  className={`w-full py-2.5 rounded-full font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${MISTY_ICE_BLUE_GLOW}`}
+                  className={`w-full py-2.5 rounded-full font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
                 >
                   {isRevealing ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -630,7 +630,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
                   type="button"
                   disabled={isApproving || isDeclining}
                   onClick={() => void handleApproveClick()}
-                  className={`py-2.5 rounded-full font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${MISTY_ICE_BLUE_GLOW}`}
+                  className={`py-2.5 rounded-full font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
                 >
                   {isApproving ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />

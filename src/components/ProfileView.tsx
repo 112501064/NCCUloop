@@ -12,7 +12,6 @@ import {
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
   LIQUID_GLASS_CARD,
-  MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
 import {
@@ -72,7 +71,6 @@ import {
   MapPin,
   Sparkles,
   Wallet,
-  Shield,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -96,6 +94,7 @@ interface ProfileViewProps {
   onOpenCalendar?: () => void;
   onResetOnboardingExperience?: () => void;
   onOpenOrder?: (order: OrderItem) => void;
+  onGoToLobby?: () => void;
   onUpdateProfile: (updates: Partial<UserProfile>) => void;
   onRequestSexChange?: (requestedSex: BiologicalSex, reason: string) => Promise<void> | void;
   onOpenPwaGuide?: () => void;
@@ -298,6 +297,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenCalendar,
   onResetOnboardingExperience,
   onOpenOrder,
+  onGoToLobby,
   onUpdateProfile,
   onRequestSexChange,
   onOpenPwaGuide,
@@ -327,7 +327,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [completedSubTab, setCompletedSubTab] = useState<CompletedSubTab>('claimed');
   const [showTrustScoreModal, setShowTrustScoreModal] = useState<boolean>(false);
   const [showReviewsModal, setShowReviewsModal] = useState<boolean>(false);
-  const [showPermissionsModal, setShowPermissionsModal] = useState<boolean>(false);
 
   const bookmarkedTasksList = useMemo(() => {
     const ids = new Set(currentUser.bookmarkedTaskIds || []);
@@ -839,16 +838,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {myTasksTopTab === 'bookmarked' && (
           <div className="space-y-3">
             {bookmarkedTasksList.length === 0 ? (
-              <div className={`relative overflow-hidden rounded-2xl p-10 text-center space-y-2 text-slate-400 text-xs ${LIQUID_GLASS_CARD}`}>
-                <div className="text-2xl">🔖</div>
-                <p className="font-semibold text-slate-700 dark:text-slate-200">
-                  {lang === 'zh' ? '尚未收藏任何任務' : 'No Bookmarked Tasks Yet'}
+              <div className={`relative overflow-hidden rounded-2xl p-10 text-center space-y-3 text-slate-500 dark:text-neutral-400 text-xs ${LIQUID_GLASS_CARD}`}>
+                <p className="font-semibold text-slate-800 dark:text-neutral-100">
+                  {lang === 'zh' ? '尚未收藏任何任務' : 'No bookmarked tasks yet.'}
                 </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
-                  {lang === 'zh'
-                    ? '在大廳任務卡片右上角點擊書籤圖示即可一鍵加入收藏，隨時在此追蹤。'
-                    : 'Tap the bookmark icon on any task card in the lobby to save it here for quick tracking.'}
-                </p>
+                <button
+                  type="button"
+                  onClick={() => (onGoToLobby ? onGoToLobby() : setActiveSubView('main'))}
+                  className={`px-4 py-2 rounded-full text-xs font-bold cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
+                >
+                  {lang === 'zh' ? '前往任務大廳' : 'Browse Tasks'}
+                </button>
               </div>
             ) : (
               bookmarkedTasksList.map((post) => {
@@ -1034,10 +1034,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             key={btn.id}
                             type="button"
                             onClick={() => setActiveAcademicField(isActive ? null : btn.id)}
-                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
                               isActive
-                                ? MISTY_ICE_BLUE_GLOW
-                                : 'bg-white/60 dark:bg-white/[0.06] text-slate-700 dark:text-neutral-200 border-white/70 dark:border-white/12 hover:bg-white/80 dark:hover:bg-white/[0.12]'
+                                ? HIGH_CONTRAST_BUTTON
+                                : 'border bg-white/60 dark:bg-white/[0.06] text-slate-700 dark:text-neutral-200 border-white/70 dark:border-white/12 hover:bg-white/80 dark:hover:bg-white/[0.12]'
                             }`}
                           >
                             {lang === 'zh' ? btn.zh : btn.en}
@@ -1085,7 +1085,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             )
                           }
                           disabled={!editDoubleMajorInput.trim()}
-                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-40 ${MISTY_ICE_BLUE_GLOW}`}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-40 ${HIGH_CONTRAST_BUTTON}`}
                         >
                           +
                         </button>
@@ -1128,7 +1128,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             )
                           }
                           disabled={!editMinorInput.trim()}
-                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-40 ${MISTY_ICE_BLUE_GLOW}`}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-40 ${HIGH_CONTRAST_BUTTON}`}
                         >
                           +
                         </button>
@@ -1172,7 +1172,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               )
                             }
                             disabled={!editProgramInput.trim()}
-                            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-40 ${MISTY_ICE_BLUE_GLOW}`}
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-40 ${HIGH_CONTRAST_BUTTON}`}
                           >
                             +
                           </button>
@@ -1237,7 +1237,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         {editPrograms.map((pg) => (
                           <span
                             key={`pg-${pg}`}
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] ${MISTY_ICE_BLUE_GLOW}`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] bg-white/75 dark:bg-white/[0.12] border border-white/85 dark:border-white/20 text-slate-900 dark:text-neutral-50"
                           >
                             <span className="text-[10px] opacity-80 font-semibold">
                               {lang === 'zh' ? '[學程]' : '[Prog]'}
@@ -1285,10 +1285,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           key={z.id}
                           type="button"
                           onClick={() => setEditZone(z.id as CampusZone)}
-                          className={`py-2 rounded-xl border text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-all ${
+                          className={`py-2 rounded-xl text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-all ${
                             editZone === z.id
-                              ? MISTY_ICE_BLUE_GLOW
-                              : 'bg-white/45 dark:bg-white/[0.05] border-white/70 dark:border-white/12 text-slate-600 dark:text-neutral-300'
+                              ? HIGH_CONTRAST_BUTTON
+                              : 'border bg-white/45 dark:bg-white/[0.05] border-white/70 dark:border-white/12 text-slate-600 dark:text-neutral-300'
                           }`}
                         >
                           {z.label}
@@ -1334,10 +1334,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         key={preset.id}
                         type="button"
                         onClick={() => togglePresetPaymentGateway(preset.id)}
-                        className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition-all ${
+                        className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer transition-all ${
                           selected
-                            ? MISTY_ICE_BLUE_GLOW
-                            : 'bg-white/60 dark:bg-white/[0.06] text-slate-700 dark:text-neutral-200 border-white/70 dark:border-white/12'
+                            ? HIGH_CONTRAST_BUTTON
+                            : 'border bg-white/60 dark:bg-white/[0.06] text-slate-700 dark:text-neutral-200 border-white/70 dark:border-white/12'
                         }`}
                       >
                         {selected ? '✓ ' : ''}
@@ -1349,7 +1349,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {customGateways.map((cg) => (
                     <span
                       key={cg}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold ${MISTY_ICE_BLUE_GLOW}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white/75 dark:bg-white/[0.12] border border-white/85 dark:border-white/20 text-slate-900 dark:text-neutral-50"
                     >
                       <span>{formatGatewayDisplay(cg, lang)}</span>
                       <button
@@ -1389,7 +1389,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     type="button"
                     disabled={!customPaymentInput.trim()}
                     onClick={handleAddCustomPaymentGateway}
-                    className={`px-3 py-1.5 disabled:opacity-40 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 ${MISTY_ICE_BLUE_GLOW}`}
+                    className={`px-3 py-1.5 disabled:opacity-40 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 ${HIGH_CONTRAST_BUTTON}`}
                   >
                     {lang === 'zh' ? '+ 新增' : '+ Add'}
                   </button>
@@ -1457,7 +1457,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="submit"
                   disabled={!newSkillText.trim()}
-                  className={`px-3.5 py-2 disabled:opacity-40 rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shrink-0 ${MISTY_ICE_BLUE_GLOW}`}
+                  className={`px-3.5 py-2 disabled:opacity-40 rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shrink-0 ${HIGH_CONTRAST_BUTTON}`}
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{lang === 'zh' ? '新增' : 'Add'}</span>
@@ -1473,7 +1473,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   currentUser.canTutorSubjects.map((sub, idx) => (
                     <span
                       key={sub}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium ${MISTY_ICE_BLUE_GLOW}`}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/75 dark:bg-white/[0.12] border border-white/85 dark:border-white/20 text-slate-900 dark:text-neutral-50"
                     >
                       <CheckCircle2 className="w-3 h-3 text-sky-500 dark:text-sky-300 shrink-0" />
                       <span>{displayTutorSkills[idx] ?? sub}</span>
@@ -1517,7 +1517,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="submit"
                   disabled={!newTagText.trim()}
-                  className={`px-3.5 py-2 disabled:opacity-40 rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shrink-0 ${MISTY_ICE_BLUE_GLOW}`}
+                  className={`px-3.5 py-2 disabled:opacity-40 rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shrink-0 ${HIGH_CONTRAST_BUTTON}`}
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{lang === 'zh' ? '追蹤' : 'Follow'}</span>
@@ -1699,53 +1699,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           )}
 
-          {/* #7: Device Permissions Management Row */}
-          <button
-            type="button"
-            onClick={() => setShowPermissionsModal(true)}
-            className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Shield className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-              <div className="min-w-0">
-                <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
-                  {lang === 'zh' ? '裝置權限設定' : 'Device Permissions'}
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                  {lang === 'zh'
-                    ? '檢視與手動開啟手機定位及推播通知權限'
-                    : 'Manage location & push notification permissions'}
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-          </button>
-
           {/* PWA Install Row */}
           {onOpenPwaGuide && (
             <div className="p-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <Smartphone className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                <div className="min-w-0">
-                  <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
-                    {lang === 'zh' ? '加到手機／iPad 主畫面' : 'Add to Home Screen'}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                    {isInstalled
-                      ? lang === 'zh'
-                        ? '已安裝為獨立桌面 App'
-                        : 'Installed as standalone PWA'
-                      : lang === 'zh'
-                        ? '獲得全螢幕快速開啟體驗'
-                        : 'Install standalone app on iOS / Android'}
-                  </p>
-                </div>
+                <Smartphone className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />
+                <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
+                  {lang === 'zh' ? '加到手機／iPad 主畫面' : 'Add to Home Screen'}
+                </h3>
               </div>
-              {!isInstalled && (
+              {isInstalled ? (
+                <span className="px-2.5 py-1 rounded-full bg-white/75 dark:bg-white/[0.1] border border-white/85 dark:border-white/15 text-[11px] font-semibold text-slate-600 dark:text-neutral-300 shrink-0">
+                  {lang === 'zh' ? '已安裝' : 'Installed'}
+                </span>
+              ) : (
                 <button
                   type="button"
                   onClick={onOpenPwaGuide}
-                  className="px-3 py-1.5 bg-sky-500 hover:bg-sky-600 dark:hover:bg-sky-400 text-white rounded-xl font-bold text-[11px] cursor-pointer shrink-0"
+                  className={`px-3 py-1.5 rounded-xl font-bold text-[11px] cursor-pointer shrink-0 ${HIGH_CONTRAST_BUTTON}`}
                 >
                   {lang === 'zh' ? '安裝教學' : 'Install Guide'}
                 </button>
@@ -1764,19 +1735,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <Sparkles className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                <div className="min-w-0">
-                  <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
-                    {lang === 'zh'
-                      ? '開啟新手體驗模式（重置教學提示）'
-                      : 'Replay Onboarding & Contextual Tips'}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                    {lang === 'zh'
-                      ? '重新顯示 4 頁核心導覽並重置各頁面首次教學卡'
-                      : 'Replay the 4-step feature tour & reset page tips'}
-                  </p>
-                </div>
+                <Sparkles className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />
+                <h3 className="text-xs font-bold text-slate-900 dark:text-slate-50 truncate">
+                  {lang === 'zh' ? '開啟新手體驗模式' : 'Replay Onboarding Tour'}
+                </h3>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
             </button>
@@ -1794,64 +1756,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {lang === 'zh' ? '登出帳號' : 'Log Out'}
           </span>
         </button>
-
-        {/* Device Permissions 3-Toggle Liquid Glass Modal */}
-        {showPermissionsModal && (
-          <div
-            className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}
-            onClick={() => setShowPermissionsModal(false)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={SPRING_PHYSICS}
-              onClick={(e) => e.stopPropagation()}
-              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col p-4 space-y-4 ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
-            >
-              <div className="flex items-center justify-between pt-[max(env(safe-area-inset-top),4px)] sm:pt-0">
-                <div className="flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
-                    {lang === 'zh' ? '裝置與系統權限' : 'Device & System Permissions'}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowPermissionsModal(false)}
-                  aria-label={lang === 'zh' ? '關閉' : 'Close'}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <DevicePermissionsCard
-                currentUser={currentUser}
-                onUpdateLocation={onUpdateLocation}
-                onToggleAutoCalendarSync={handleToggleCalendarSync}
-                onOpenPwaGuide={
-                  onOpenPwaGuide
-                    ? () => {
-                        setShowPermissionsModal(false);
-                        onOpenPwaGuide();
-                      }
-                    : undefined
-                }
-                onShowToast={onShowToast}
-                lang={lang}
-                compact
-              />
-
-              <button
-                type="button"
-                onClick={() => setShowPermissionsModal(false)}
-                className={`w-full py-2.5 rounded-full font-bold cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
-              >
-                {lang === 'zh' ? '完成' : 'Done'}
-              </button>
-            </motion.div>
-          </div>
-        )}
       </div>
     );
   }
@@ -1976,7 +1880,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <span>{lang === 'zh' ? '累計互助收益' : 'Earned Income'}</span>
           </div>
-          <div className="font-mono text-2xl font-extrabold text-sky-700 dark:text-sky-300 tabular-nums tracking-tight">
+          <div className="font-mono text-xl font-bold text-sky-700 dark:text-sky-300 tabular-nums tracking-tight">
             NT$ {totalEarnedIncome.toLocaleString()}
           </div>
         </div>
@@ -1997,21 +1901,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <button
           type="button"
           onClick={() => setActiveSubView('my_tasks')}
-          className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
+          className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/90 dark:hover:bg-slate-700/40 active:bg-slate-100 dark:active:bg-slate-700/60 transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-white/65 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 flex items-center justify-center shrink-0">
               <ClipboardList className="w-4 h-4" strokeWidth={1.8} />
             </div>
-            <div className="min-w-0">
-              <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
-                {lang === 'zh' ? '我的任務管理' : 'My Tasks'}
-              </div>
-              <div className="text-[11px] text-slate-400 dark:text-neutral-400 truncate mt-0.5">
-                {lang === 'zh'
-                  ? '查看我發佈、接單與已完成的任務'
-                  : 'Manage posted, claimed & completed tasks'}
-              </div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
+              {lang === 'zh' ? '我的任務管理' : 'My Tasks'}
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-400 dark:text-neutral-500 shrink-0" />
@@ -2022,21 +1919,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={onOpenCalendar}
-            className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
+            className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-white/65 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 flex items-center justify-center shrink-0">
                 <Calendar className="w-4 h-4" strokeWidth={1.8} />
               </div>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
-                  {lang === 'zh' ? '我的任務行事曆' : 'My Task Calendar'}
-                </div>
-                <div className="text-[11px] text-slate-400 dark:text-neutral-400 truncate mt-0.5">
-                  {lang === 'zh'
-                    ? '時間軸清單與月曆排程檢視'
-                    : 'Agenda timeline & monthly schedule view'}
-                </div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
+                {lang === 'zh' ? '我的任務行事曆' : 'My Task Calendar'}
               </div>
             </div>
             <ChevronRight className="w-4 h-4 text-slate-400 dark:text-neutral-500 shrink-0" />
@@ -2046,21 +1936,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <button
           type="button"
           onClick={handleOpenEditSubView}
-          className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
+          className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-white/65 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 flex items-center justify-center shrink-0">
               <Pencil className="w-4 h-4" strokeWidth={1.8} />
             </div>
-            <div className="min-w-0">
-              <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
-                {lang === 'zh' ? '編輯個人資料' : 'Edit Profile'}
-              </div>
-              <div className="text-[11px] text-slate-400 dark:text-neutral-400 truncate mt-0.5">
-                {lang === 'zh'
-                  ? '系級學籍、收付款方式、專長與標籤'
-                  : 'Major, payment methods, skills & tags'}
-              </div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
+              {lang === 'zh' ? '編輯個人資料' : 'Edit Profile'}
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-400 dark:text-neutral-500 shrink-0" />
@@ -2070,21 +1953,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={onOpenFeedbackSupport}
-            className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
+            className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-sky-400/18 dark:bg-sky-400/18 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-white/65 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 flex items-center justify-center shrink-0">
                 <Headphones className="w-4 h-4" strokeWidth={1.8} />
               </div>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
-                  {lang === 'zh' ? '意見回饋與聯繫管理員' : 'Feedback & Support'}
-                </div>
-                <div className="text-[11px] text-slate-400 dark:text-neutral-400 truncate mt-0.5">
-                  {lang === 'zh'
-                    ? 'AI 客服即時解答 · 轉接管理員'
-                    : 'AI instant Q&A · Direct message to admin'}
-                </div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-neutral-50 truncate">
+                {lang === 'zh' ? '意見回饋與聯繫管理員' : 'Feedback & Support'}
               </div>
             </div>
             <ChevronRight className="w-4 h-4 text-slate-400 dark:text-neutral-500 shrink-0" />
@@ -2094,21 +1970,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <button
           type="button"
           onClick={() => setActiveSubView('settings')}
-          className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
+          className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-white/65 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 flex items-center justify-center shrink-0">
               <Settings className="w-4 h-4" strokeWidth={1.8} />
             </div>
-            <div className="min-w-0">
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
-                {lang === 'zh' ? '系統與顯示設定' : 'System & Settings'}
-              </div>
-              <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate mt-0.5">
-                {lang === 'zh'
-                  ? '深淺色、中英文、新手體驗模式、登出'
-                  : 'Theme, language, onboarding tour & log out'}
-              </div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
+              {lang === 'zh' ? '系統與顯示設定' : 'System & Settings'}
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />

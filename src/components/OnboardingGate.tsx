@@ -8,7 +8,6 @@ import { NccuLoopLogo } from './NccuLoopLogo';
 import {
   FROSTED_GLOW_CAPSULE_CARD,
   HIGH_CONTRAST_BUTTON,
-  MISTY_ICE_BLUE_GLOW,
   SHIMMER_CAPSULE_BUTTON,
 } from '../utils/glass';
 import {
@@ -270,25 +269,21 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
       id: 'jko_pay',
       name: lang === 'zh' ? '街口支付 (JKOPAY)' : 'JKOPAY',
       desc: lang === 'zh' ? '線下或聊天室轉帳確認' : 'Manual transfer confirmation',
-      icon: '⚡',
     },
     {
       id: 'taiwan_pay',
       name: lang === 'zh' ? '台灣 Pay' : 'Taiwan Pay',
       desc: lang === 'zh' ? '學生金融卡即時轉帳' : 'Bank transfer',
-      icon: '🏛️',
     },
     {
       id: 'line_pay',
       name: 'Line Pay',
       desc: lang === 'zh' ? '好友轉帳與現場掃碼' : 'Line Pay transfer / QR',
-      icon: '💬',
     },
     {
       id: 'cash_meetup',
       name: lang === 'zh' ? '面交現金' : 'Cash on Meetup',
       desc: lang === 'zh' ? '校園碰面現場點清付款' : 'Cash exchange at campus meetup',
-      icon: '💵',
     },
   ];
 
@@ -350,25 +345,20 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
           {step === 1 && (
             <div className="relative z-10 space-y-5 pt-1 animate-in fade-in duration-150">
               <div className="space-y-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
                   STEP 1 / 3
                 </span>
                 <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
                   {lang === 'zh' ? '政大專屬身分驗證' : 'NCCU Google Verification'}
                 </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  {lang === 'zh'
-                    ? '請使用政大 Google 教育帳號 @g.nccu.edu.tw 登入，確保一人一號實名安全'
-                    : 'Please sign in with your @g.nccu.edu.tw Google Education account to ensure one-account real-name safety.'}
-                </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-white/45 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 shadow-2xs backdrop-blur-md flex items-center gap-2.5 text-[11px] text-slate-600 dark:text-neutral-300">
-                <ShieldCheck className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
+              <div className="p-3.5 rounded-2xl bg-white/55 dark:bg-white/[0.06] border border-white/80 dark:border-white/12 shadow-2xs backdrop-blur-md flex items-center gap-2.5 text-[11px] text-slate-600 dark:text-neutral-300">
+                <ShieldCheck className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0" />
                 <span>
                   {lang === 'zh'
-                    ? '僅開放 @g.nccu.edu.tw 網域登入，外部與其他網域信箱皆無法進入。'
-                    : 'Restricted strictly to verified @g.nccu.edu.tw accounts.'}
+                    ? '僅限 @g.nccu.edu.tw 政大教育帳號登入，一人一號實名驗證。'
+                    : 'Strictly limited to verified @g.nccu.edu.tw accounts.'}
                 </span>
               </div>
 
@@ -534,7 +524,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                           }
                           className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
                             isActive
-                              ? MISTY_ICE_BLUE_GLOW
+                              ? HIGH_CONTRAST_BUTTON
                               : 'bg-white/60 dark:bg-white/[0.06] text-slate-700 dark:text-neutral-200 border-white/70 dark:border-white/12 hover:bg-white/80 dark:hover:bg-white/[0.12]'
                           }`}
                         >
@@ -569,7 +559,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                             ? '輸入雙主修系所（按 Enter 或 + 可連續新增）'
                             : 'Enter double major (Enter or + to add)'
                         }
-                        className="flex-1 bg-white/75 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                        className="flex-1 bg-white/75 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-slate-400"
                       />
                       <button
                         type="button"
@@ -583,7 +573,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                           )
                         }
                         disabled={!doubleMajorInput.trim()}
-                        className="px-2.5 py-1.5 bg-sky-400/22 hover:bg-sky-400/32 border border-sky-300/55 dark:border-sky-300/35 disabled:opacity-40 text-sky-900 dark:text-sky-100 rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
+                        className={`px-2.5 py-1.5 disabled:opacity-40 rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0 ${HIGH_CONTRAST_BUTTON}`}
                       >
                         <Plus className="w-3 h-3" />
                       </button>
@@ -608,7 +598,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                             ? '輸入輔系名稱（按 Enter 或 + 可連續新增）'
                             : 'Enter minor (Enter or + to add)'
                         }
-                        className="flex-1 bg-white/75 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                        className="flex-1 bg-white/75 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-slate-400"
                       />
                       <button
                         type="button"
@@ -616,7 +606,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                           addChip(minorInput, minors, setMinors, setMinorInput, 10)
                         }
                         disabled={!minorInput.trim()}
-                        className="px-2.5 py-1.5 bg-sky-400/22 hover:bg-sky-400/32 border border-sky-300/55 dark:border-sky-300/35 disabled:opacity-40 text-sky-900 dark:text-sky-100 rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
+                        className={`px-2.5 py-1.5 disabled:opacity-40 rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0 ${HIGH_CONTRAST_BUTTON}`}
                       >
                         <Plus className="w-3 h-3" />
                       </button>
@@ -648,7 +638,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                               ? '輸入學分學程 / 微學程（按 Enter 或 + 可連續新增）'
                               : 'Enter program (Enter or + to add)'
                           }
-                          className="flex-1 bg-white/75 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                          className="flex-1 bg-white/75 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-slate-400"
                         />
                         <button
                           type="button"
@@ -662,7 +652,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                             )
                           }
                           disabled={!programInput.trim()}
-                          className="px-2.5 py-1.5 bg-sky-400/22 hover:bg-sky-400/32 border border-sky-300/55 dark:border-sky-300/35 disabled:opacity-40 text-sky-900 dark:text-sky-100 rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0"
+                          className={`px-2.5 py-1.5 disabled:opacity-40 rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-0.5 shrink-0 ${HIGH_CONTRAST_BUTTON}`}
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -768,7 +758,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                       onClick={() => setBiologicalSex(g.id as BiologicalSex)}
                       className={`py-2.5 px-3 rounded-xl border text-xs text-center cursor-pointer transition-all ${
                         biologicalSex === g.id
-                          ? `${MISTY_ICE_BLUE_GLOW} font-bold`
+                          ? `${HIGH_CONTRAST_BUTTON} border-transparent font-bold`
                           : 'bg-white/45 dark:bg-white/[0.05] text-slate-600 dark:text-neutral-300 border-white/70 dark:border-white/12 hover:bg-white/70 dark:hover:bg-white/[0.1]'
                       }`}
                     >
@@ -795,7 +785,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                       onClick={() => setSelectedZone(z.id as CampusZone)}
                       className={`py-2 px-2 rounded-xl border text-xs text-center cursor-pointer transition-all ${
                         selectedZone === z.id
-                          ? `${MISTY_ICE_BLUE_GLOW} font-bold`
+                          ? `${HIGH_CONTRAST_BUTTON} border-transparent font-bold`
                           : 'bg-white/45 dark:bg-white/[0.05] text-slate-600 dark:text-neutral-300 border-white/70 dark:border-white/12 hover:bg-white/70 dark:hover:bg-white/[0.1]'
                       }`}
                     >
@@ -853,22 +843,19 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                       onClick={() => toggleGateway(opt.id)}
                       className={`p-3 rounded-2xl border flex items-center justify-between cursor-pointer transition-all ${
                         isChecked
-                          ? MISTY_ICE_BLUE_GLOW
+                          ? 'bg-white/85 dark:bg-white/[0.14] border-slate-900/25 dark:border-white/30 text-slate-900 dark:text-neutral-50 shadow-sm'
                           : 'bg-white/45 dark:bg-white/[0.05] border-white/70 dark:border-white/10 text-slate-700 dark:text-neutral-200 hover:bg-white/70 dark:hover:bg-white/[0.1]'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-base">{opt.icon}</span>
-                        <div>
-                          <div className="font-bold text-xs text-slate-900 dark:text-neutral-50">{opt.name}</div>
-                          <div className="text-[10px] text-slate-500 dark:text-neutral-400">{opt.desc}</div>
-                        </div>
+                      <div>
+                        <div className="font-bold text-xs text-slate-900 dark:text-neutral-50">{opt.name}</div>
+                        <div className="text-[10px] text-slate-500 dark:text-neutral-400">{opt.desc}</div>
                       </div>
                       <input
                         type="checkbox"
                         checked={isChecked}
                         onChange={() => {}}
-                        className="accent-sky-500 dark:accent-sky-400 w-4 h-4 cursor-pointer"
+                        className="accent-slate-900 dark:accent-white w-4 h-4 cursor-pointer"
                       />
                     </div>
                   );

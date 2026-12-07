@@ -10,7 +10,6 @@ import {
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
   LIQUID_GLASS_CARD,
-  MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
 import { collection, query, orderBy, getDocs } from 'firebase/firestore';
@@ -380,7 +379,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   type="button"
                   disabled={isDeciding}
                   onClick={() => void handleFeedbackReply('resolved')}
-                  className={`px-4 py-2 rounded-full font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${MISTY_ICE_BLUE_GLOW}`}
+                  className={`px-4 py-2 rounded-full font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{lang === 'zh' ? '送出並結案' : 'Resolve'}</span>
@@ -587,7 +586,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   onClick={() => void handleDecision('confirmed_violation')}
                   className={`px-4 py-2 rounded-full font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50 ${
                     selectedReport.reasonCategory === 'sex_change_request'
-                      ? MISTY_ICE_BLUE_GLOW
+                      ? HIGH_CONTRAST_BUTTON
                       : 'bg-rose-700 hover:bg-rose-800 text-white'
                   }`}
                 >

@@ -15,7 +15,6 @@ import {
   Link2,
   Tags,
   BellRing,
-  Shield,
   MessageSquare,
   CheckCircle2,
 } from 'lucide-react';
@@ -101,9 +100,17 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
     touchStartXRef.current = null;
 
     if (deltaX < -45 && pageIndex < TOTAL_PAGES - 1) {
-      setPageIndex((prev) => prev + 1);
+      setPageIndex((prev) => {
+        const next = Math.min(TOTAL_PAGES - 1, prev + 1);
+        if (next === 3) setSubStep(0);
+        return next;
+      });
     } else if (deltaX > 45 && pageIndex > 0) {
-      setPageIndex((prev) => prev - 1);
+      setPageIndex((prev) => {
+        const next = Math.max(0, prev - 1);
+        if (next === 3) setSubStep(page4Items.length - 1);
+        return next;
+      });
     }
   };
 
@@ -121,45 +128,6 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
           { label: 'Uphill Carpool', rotate: 3, delay: 0.7, accent: 'from-teal-200/80 to-white/75 dark:from-teal-400/25 dark:to-white/10' },
           { label: 'Used Textbooks', rotate: -4, delay: 1.05, accent: 'from-pink-200/80 to-white/75 dark:from-pink-400/25 dark:to-white/10' },
         ];
-
-  const matrixItems = [
-    {
-      icon: Link2,
-      titleZh: '支持多平台同步發佈',
-      titleEn: 'Multi-Platform Sync',
-      descZh: '貼上 FB 交流版／Dcard 連結自動整理',
-      descEn: 'Auto-fill from FB Exchange & Dcard posts',
-      tint: 'from-sky-200/55 via-white/75 to-white/60 dark:from-sky-400/20 dark:via-white/[0.08] dark:to-white/[0.04]',
-      iconColor: 'text-sky-600 dark:text-sky-300',
-    },
-    {
-      icon: Tags,
-      titleZh: '個性化興趣標籤',
-      titleEn: 'Custom Topic Bubbles',
-      descZh: '追蹤最常幫忙或關心的校園話題',
-      descEn: 'Follow campus topics you care about most',
-      tint: 'from-purple-200/55 via-white/75 to-white/60 dark:from-purple-400/20 dark:via-white/[0.08] dark:to-white/[0.04]',
-      iconColor: 'text-purple-600 dark:text-purple-300',
-    },
-    {
-      icon: BellRing,
-      titleZh: '即時通知 × 本機日曆提醒',
-      titleEn: 'Live Alerts × Calendar',
-      descZh: '接單進度與面交行程自動同步提醒',
-      descEn: 'Real-time updates synced to device calendar',
-      tint: 'from-teal-200/55 via-white/75 to-white/60 dark:from-teal-400/20 dark:via-white/[0.08] dark:to-white/[0.04]',
-      iconColor: 'text-teal-600 dark:text-teal-300',
-    },
-    {
-      icon: Shield,
-      titleZh: '政大信箱實名守護',
-      titleEn: 'NCCU Email Shield',
-      descZh: '@g.nccu.edu.tw 專屬驗證安全交易',
-      descEn: 'Verified @g.nccu.edu.tw peer safety',
-      tint: 'from-rose-200/50 via-white/75 to-white/60 dark:from-rose-400/20 dark:via-white/[0.08] dark:to-white/[0.04]',
-      iconColor: 'text-rose-600 dark:text-rose-300',
-    },
-  ];
 
   const pageMeta = [
     {
@@ -370,7 +338,9 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
                     <span
                       key={idx}
                       className={`h-1.5 rounded-full transition-all duration-300 ${
-                        idx === subStep ? 'w-5 bg-sky-500' : 'w-1.5 bg-slate-300 dark:bg-white/30'
+                        idx === subStep
+                          ? 'w-5 bg-slate-900 dark:bg-white'
+                          : 'w-1.5 bg-slate-300 dark:bg-white/30'
                       }`}
                     />
                   ))}
@@ -378,7 +348,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
               </div>
             )}
 
-            {/* Text Title & Warm Copy */}
+            {/* Text Title & Copy */}
             <div className="space-y-1.5 text-center px-1">
               <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-neutral-50 tracking-tight text-balance">
                 {lang === 'zh' ? pageMeta.titleZh : pageMeta.titleEn}
@@ -398,10 +368,13 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
                 key={idx}
                 type="button"
                 aria-label={`Page ${idx + 1}`}
-                onClick={() => setPageIndex(idx)}
+                onClick={() => {
+                  setPageIndex(idx);
+                  if (idx === 3) setSubStep(0);
+                }}
                 className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
                   idx === pageIndex
-                    ? 'w-7 bg-sky-500 dark:bg-sky-400 shadow-[0_0_10px_rgba(14,165,233,0.5)]'
+                    ? 'w-7 bg-slate-900 dark:bg-white'
                     : 'w-2 bg-slate-300/80 dark:bg-white/25 hover:bg-slate-400 dark:hover:bg-white/40'
                 }`}
               />
@@ -439,12 +412,6 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
-
-          <p className="text-center text-[11px] text-slate-400 dark:text-neutral-500">
-            {lang === 'zh'
-              ? '可左右滑動卡片或點擊按鈕瀏覽導覽'
-              : 'Swipe left/right or tap Next to continue'}
-          </p>
         </div>
       </motion.div>
     </div>

@@ -5987,6 +5987,7 @@ export default function App() {
             onOpenFeedbackSupport={() => setIsFeedbackModalOpen(true)}
             onOpenNotifications={() => setIsNotificationsModalOpen(true)}
             onOpenAdminReview={() => setCurrentNavTab('admin')}
+            onGoToLobby={() => setCurrentNavTab('tasks')}
             onOpenCalendar={() => setIsCalendarModalOpen(true)}
             onResetOnboardingExperience={handleResetOnboardingExperience}
             onOpenOrder={(order) => {
@@ -6452,7 +6453,7 @@ export default function App() {
       />
 
       {/* Stage 1: 3-Page Core Feature Onboarding Tour (Before PWA Guide) */}
-      {showFeatureTour && (
+      {!showSplash && showFeatureTour && (
         <FeatureOnboardingModal
           lang={lang}
           onComplete={() => {
@@ -6463,7 +6464,7 @@ export default function App() {
       )}
 
       {/* Stage 2: Post-Onboarding & Profile PWA Install Guide Modal */}
-      {!showFeatureTour && showPwaGuide && (
+      {!showSplash && !showFeatureTour && showPwaGuide && (
         <PwaInstallGuideModal
           lang={lang}
           onDismiss={() => {
@@ -6474,7 +6475,7 @@ export default function App() {
       )}
 
       {/* Stage 3: 3-Toggle Device Permissions Onboarding Modal */}
-      {!showFeatureTour && !showPwaGuide && showPermissionsOnboarding && (
+      {!showSplash && !showFeatureTour && !showPwaGuide && showPermissionsOnboarding && (
         <ThreePermissionsOnboardingModal
           currentUser={currentUser}
           onUpdateLocation={handleUpdateLocation}
@@ -6493,7 +6494,7 @@ export default function App() {
       )}
 
       {/* Stage 4: Liquid Glass Bubble Topic Selector (Post-Onboarding Tags) */}
-      {!showFeatureTour && !showPwaGuide && !showPermissionsOnboarding && showTagsBubbleOnboarding && (
+      {!showSplash && !showFeatureTour && !showPwaGuide && !showPermissionsOnboarding && showTagsBubbleOnboarding && (
         <OnboardingTagsBubbleModal
           initialSelectedTags={currentUser.subscribedTags}
           onComplete={handleCompleteTagsBubbleOnboarding}
@@ -6502,7 +6503,8 @@ export default function App() {
       )}
 
       {/* Contextual First-Visit Coach Marks (One-Time per Scene) */}
-      {!showFeatureTour &&
+      {!showSplash &&
+        !showFeatureTour &&
         !showPwaGuide &&
         !showPermissionsOnboarding &&
         !showTagsBubbleOnboarding &&

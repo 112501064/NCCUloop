@@ -10,7 +10,6 @@ import {
   HIGH_CONTRAST_BUTTON,
   ICE_BLUE_GLASS_BADGE,
   IRIDESCENT_MODAL_FRAME,
-  MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
 import { NotificationItem, Language } from '../types';
@@ -279,7 +278,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                                 onClose();
                                 onOpenOrder(notif.orderId!);
                               }}
-                              className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${MISTY_ICE_BLUE_GLOW}`}
+                              className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
                             >
                               <MessageSquare className="w-3.5 h-3.5" />
                               <span>{lang === 'zh' ? '前往任務聊天室' : 'View Order'}</span>

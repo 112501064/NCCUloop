@@ -26,6 +26,7 @@ import { I18N } from '../data/i18n';
 import {
   GLASS_SEGMENTED_BAR,
   GLASS_SEGMENTED_PILL_ACTIVE,
+  HIGH_CONTRAST_BUTTON,
   LIQUID_GLASS_CARD,
   MISTY_ICE_BLUE_GLOW,
 } from '../utils/glass';
@@ -506,13 +507,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
           title={lang === 'zh' ? '切換卡片／時間軸檢視' : 'Toggle Grid / Timeline'}
           className={`min-h-[40px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             displayMode === 'timeline'
-              ? MISTY_ICE_BLUE_GLOW
+              ? `${HIGH_CONTRAST_BUTTON} border-transparent`
               : 'bg-white/50 dark:bg-white/[0.06] backdrop-blur-xl border-white/75 dark:border-white/12 text-slate-700 dark:text-neutral-200 hover:bg-white/75 dark:hover:bg-white/[0.12]'
           }`}
         >
           {displayMode === 'timeline' ? (
             <>
-              <CalendarDays className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300 shrink-0" />
+              <CalendarDays className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">{lang === 'zh' ? '時間軸' : 'Timeline'}</span>
             </>
           ) : (
@@ -600,27 +601,30 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 ? '此分類目前暫無開放中的任務'
                 : 'No live tasks in this category right now.'}
           </p>
-          <div className="pt-1 flex items-center justify-center gap-2">
-            {hasActiveFilters && (
+          <div className="pt-1 flex items-center justify-center">
+            {hasActiveFilters ? (
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className={`min-h-[40px] px-4 py-2 rounded-xl font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all ${MISTY_ICE_BLUE_GLOW}`}
+                className={`min-h-[40px] px-4 py-2 rounded-full font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span className="whitespace-nowrap">
                   {lang === 'zh' ? '重置篩選' : 'Reset Filters'}
                 </span>
               </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('menu')}
+                className={`min-h-[40px] px-4 py-2 rounded-full font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span className="whitespace-nowrap">
+                  {lang === 'zh' ? '返回分類選單' : 'Back to Categories'}
+                </span>
+              </button>
             )}
-            <button
-              type="button"
-              aria-label={lang === 'zh' ? '返回分類選單' : 'Back to Categories'}
-              onClick={() => setSelectedCategory('menu')}
-              className="w-10 h-10 rounded-xl bg-white/50 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 hover:bg-white/80 dark:hover:bg-white/[0.12] text-slate-700 dark:text-neutral-200 inline-flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
           </div>
         </div>
       ) : displayMode === 'timeline' ? (

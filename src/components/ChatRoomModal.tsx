@@ -7,7 +7,6 @@ import {
   GLASS_MODAL_BACKDROP,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  MISTY_ICE_BLUE_GLOW,
   SHIMMER_CAPSULE_BUTTON,
   SPRING_PHYSICS,
   TACTILE_SPRING,
@@ -318,6 +317,11 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const [selectedTags, setSelectedTags] = useState<string[]>(['準時面交', '親切友善']);
   const [reviewComment, setReviewComment] = useState<string>('');
   const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
+  const [settlementBanner, setSettlementBanner] = useState<{
+    earnedAmount: number;
+    displayAmount: number;
+    displayHelpDelta: number;
+  } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -409,6 +413,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       setShowAdjustDealModal(false);
       setPreviewImageUrl(null);
       setFetchedTask(null);
+      setSettlementBanner(null);
       return;
     }
     setAdjustPriceInput(String(order.taskPrice ?? 0));
@@ -881,14 +886,42 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     );
   };
 
+  useEffect(() => {
+    if (!settlementBanner) return;
+    let rafId = 0;
+    const durationMs = 780;
+    const startMs = performance.now();
+    const targetAmount = settlementBanner.earnedAmount;
+
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - startMs) / durationMs);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setSettlementBanner((prev) =>
+        prev
+          ? {
+              ...prev,
+              displayAmount: Math.round(targetAmount * eased),
+              displayHelpDelta: progress >= 0.35 ? 1 : 0,
+            }
+          : null
+      );
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [settlementBanner?.earnedAmount]);
+
   const handleConfirmCompletion = async () => {
     if (!isPaymentSettled || isPendingApproval || isCancelled) return;
     const peerDone = isCreator ? order.accepterDoneConfirmed : order.creatorDoneConfirmed;
     const nextStatus = peerDone ? 'completed' : order.status;
     const notice = peerDone
       ? lang === 'zh'
-        ? '🎉 雙方皆已確認完成並結案！現在可於下方為對方留下星等評價。'
-        : '🎉 Both parties confirmed completion! You can now leave a star review below.'
+        ? '雙方皆已確認完成並結案！現在可於下方為對方留下星等評價。'
+        : 'Both parties confirmed completion! You can now leave a star review below.'
       : lang === 'zh'
         ? '［結案確認］我已確認任務完成，等待對方點擊確認完成。'
         : '[Completion] I marked this order completed, awaiting peer confirmation.';
@@ -904,13 +937,25 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     await updateOrderFields(patch);
     await sendTextMessage(notice, true);
     if (peerDone) {
-      confetti({ particleCount: 160, spread: 90, origin: { y: 0.6 } });
+      const isIncomeRecipient = !isFreeOrder && !isPayer;
+      const earnedAmount = isIncomeRecipient ? Math.max(0, order.taskPrice || 0) : 0;
+      setSettlementBanner({
+        earnedAmount,
+        displayAmount: 0,
+        displayHelpDelta: 0,
+      });
+      confetti({
+        particleCount: 150,
+        spread: 85,
+        origin: { y: 0.6 },
+        colors: ['#7dd3fc', '#d8b4fe', '#f9a8d4', '#5eead4', '#ffffff'],
+      });
     }
     onShowToast(
       peerDone
         ? lang === 'zh'
-          ? '🎉 雙方已確認完成並結案！請為本次互助留下評價。'
-          : '🎉 Order completed! Please leave a review.'
+          ? '雙方已確認完成並結案！請為本次互助留下評價。'
+          : 'Order completed! Please leave a review.'
         : lang === 'zh'
           ? '已送出完成確認，等待對方確認後結案。'
           : 'Marked done, waiting for peer.'
@@ -1032,8 +1077,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         <div className="px-4 py-2.5 bg-white/45 dark:bg-white/[0.05] border-t border-white/60 dark:border-white/10 text-[11px] text-slate-600 dark:text-neutral-300 font-medium shrink-0">
           {order.noFaultCancelledByUid
             ? lang === 'zh'
-              ? '🤝 此訂單已透過「無責取消」結束（雙方皆不扣信任指數），原任務名額已釋出。'
-              : '🤝 Ended via No-Fault Cancel (no trust penalty). Task spot released.'
+              ? '此訂單已透過「無責取消」結束（雙方皆不扣信任指數），原任務名額已釋出。'
+              : 'Ended via No-Fault Cancel (no trust penalty). Task spot released.'
             : lang === 'zh'
               ? '此申請已被婉拒或取消，原任務名額已自動釋出。'
               : 'This application was declined or cancelled; task spot released.'}
@@ -1182,8 +1227,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
             {canUseNoFaultCancel
               ? lang === 'zh'
-                ? '✅ 對話已恢復，可繼續任務或無責取消'
-                : '✅ Chat resumed; continue or no-fault cancel'
+                ? '對話已恢復，可繼續任務或無責取消'
+                : 'Chat resumed; continue or no-fault cancel'
               : myDoneConfirmed
                 ? lang === 'zh'
                   ? '✓ 您已確認完成，等待對方確認結案'
@@ -1214,7 +1259,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   onClick={() => setShowNoFaultCancelConfirm(true)}
                   className="min-h-[38px] px-2.5 rounded-full border border-white/70 dark:border-white/15 bg-white/60 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/85 dark:hover:bg-white/15 text-[11px] font-semibold cursor-pointer"
                 >
-                  {lang === 'zh' ? '🤝 無責取消' : '🤝 Cancel'}
+                  {lang === 'zh' ? '無責取消' : 'Cancel'}
                 </button>
               </>
             )}
@@ -1264,8 +1309,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           <div className="flex items-center justify-between gap-2">
             <span className="font-bold text-sky-900 dark:text-sky-100 text-xs">
               {lang === 'zh'
-                ? `✨ 為 ${otherPartyDisplayName} 評分`
-                : `✨ Rate ${otherPartyDisplayName}`}
+                ? `為 ${otherPartyDisplayName} 評分`
+                : `Rate ${otherPartyDisplayName}`}
             </span>
             <div className="flex items-center gap-1">
               {[1, 2, 3, 4, 5].map((starVal) => (
@@ -1295,10 +1340,10 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   key={tg}
                   type="button"
                   onClick={() => toggleReviewTag(tg)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] border cursor-pointer transition-colors ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] cursor-pointer transition-colors ${
                     active
-                      ? `${MISTY_ICE_BLUE_GLOW} font-bold`
-                      : 'bg-white/60 dark:bg-white/[0.07] text-slate-600 dark:text-neutral-300 border-white/75 dark:border-white/12 hover:bg-white/85 dark:hover:bg-white/12'
+                      ? `${HIGH_CONTRAST_BUTTON} font-bold`
+                      : 'border bg-white/60 dark:bg-white/[0.07] text-slate-600 dark:text-neutral-300 border-white/75 dark:border-white/12 hover:bg-white/85 dark:hover:bg-white/12'
                   }`}
                 >
                   {tg}
@@ -1478,8 +1523,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 <>
                   <span className="text-[11px] font-semibold text-sky-900 dark:text-sky-100 truncate">
                     {lang === 'zh'
-                      ? '🤝 已提出協商取消申請，等待對方點擊同意（不扣分）'
-                      : '🤝 Mutual cancel requested, awaiting peer agreement'}
+                      ? '已提出協商取消申請，等待對方點擊同意（不扣分）'
+                      : 'Mutual cancel requested, awaiting peer agreement'}
                   </span>
                   <button
                     type="button"
@@ -1494,8 +1539,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 <>
                   <span className="text-[11px] font-semibold text-sky-900 dark:text-sky-100 leading-snug">
                     {lang === 'zh'
-                      ? '🤝 對方提出協商取消訂單（同意後不扣分並釋出名額）'
-                      : '🤝 Peer requested mutual cancel (no penalty, spot released)'}
+                      ? '對方提出協商取消訂單（同意後不扣分並釋出名額）'
+                      : 'Peer requested mutual cancel (no penalty, spot released)'}
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -1510,7 +1555,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                       type="button"
                       disabled={isProcessingMutualCancel}
                       onClick={() => void handleRespondMutualCancelClick(true)}
-                      className={`min-h-[34px] px-3 rounded-full text-[11px] font-bold cursor-pointer disabled:opacity-50 ${MISTY_ICE_BLUE_GLOW}`}
+                      className={`min-h-[34px] px-3 rounded-full text-[11px] font-bold cursor-pointer disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
                     >
                       {lang === 'zh' ? '同意取消' : 'Agree Cancel'}
                     </button>
@@ -1519,6 +1564,51 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               )}
             </div>
           )}
+
+        {/* Mutual-Aid Completion Settlement Celebration Banner */}
+        <AnimatePresence>
+          {settlementBanner && (
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              transition={SPRING_PHYSICS}
+              className="mx-3 mb-2 px-4 py-3 rounded-2xl bg-white/85 dark:bg-[#1C1E24]/92 backdrop-blur-2xl border border-white/90 dark:border-white/20 shadow-[0_12px_32px_rgba(15,23,42,0.12)] flex items-center justify-between gap-3 shrink-0"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-sky-400/15 dark:bg-sky-400/20 border border-sky-300/50 dark:border-sky-300/30 flex items-center justify-center text-sky-600 dark:text-sky-300 shrink-0">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 dark:text-neutral-50 truncate">
+                    {lang === 'zh' ? '互助任務結案完成' : 'Mutual Aid Completed'}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] font-mono tabular-nums">
+                    <span className="font-bold text-slate-700 dark:text-neutral-200">
+                      +{settlementBanner.displayHelpDelta} {lang === 'zh' ? '互助次數' : 'Help'}
+                    </span>
+                    {settlementBanner.earnedAmount > 0 && (
+                      <span className="font-bold text-sky-600 dark:text-sky-300">
+                        +NT$ {settlementBanner.displayAmount.toLocaleString()}
+                      </span>
+                    )}
+                    <span className="text-slate-500 dark:text-neutral-400 font-sans">
+                      {lang === 'zh' ? '信用積分結算完成' : 'Trust Score Settled'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettlementBanner(null)}
+                aria-label={lang === 'zh' ? '關閉結算提示' : 'Dismiss'}
+                className="p-1.5 rounded-full text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Single State-Driven Contextual Action Bar */}
         {renderSingleStateBar()}
@@ -1695,16 +1785,16 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                             setShowMoreSheet(false);
                             onShowToast(
                               lang === 'zh'
-                                ? '📅 已下載手機行事曆檔（.ics），請點選「加入」匯入行程'
-                                : '📅 Calendar file (.ics) downloaded — tap Add to import.'
+                                ? '已下載手機行事曆檔（.ics），請點選「加入」匯入行程'
+                                : 'Calendar file (.ics) downloaded — tap Add to import.'
                             );
                           }}
                           className="w-full min-h-[46px] pl-12 pr-5 flex items-center gap-2.5 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                         >
                           <span>
                             {lang === 'zh'
-                              ? '📱 加入手機本機行事曆（Apple / 內建日曆）'
-                              : '📱 Add to Phone Calendar (Apple / Built-in)'}
+                              ? '加入手機本機行事曆（Apple / 內建日曆）'
+                              : 'Add to Phone Calendar (Apple / Built-in)'}
                           </span>
                         </button>
 
@@ -1720,8 +1810,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                         >
                           <span>
                             {lang === 'zh'
-                              ? '🌐 加入 Google 行事曆'
-                              : '🌐 Add to Google Calendar'}
+                              ? '加入 Google 行事曆'
+                              : 'Add to Google Calendar'}
                           </span>
                         </a>
                       </div>
@@ -1900,7 +1990,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           >
             <div className="space-y-1.5">
               <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
-                {lang === 'zh' ? '🤝 申請協商取消訂單？' : '🤝 Request Mutual Cancellation?'}
+                {lang === 'zh' ? '申請協商取消訂單？' : 'Request Mutual Cancellation?'}
               </h3>
               <p className="text-slate-600 dark:text-neutral-300 leading-relaxed">
                 {lang === 'zh'
@@ -1921,7 +2011,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 type="button"
                 disabled={isProcessingMutualCancel}
                 onClick={() => void handleConfirmMutualCancelRequest()}
-                className={`px-4 py-2 rounded-full disabled:opacity-50 font-bold cursor-pointer ${MISTY_ICE_BLUE_GLOW}`}
+                className={`px-4 py-2 rounded-full disabled:opacity-50 font-bold cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
               >
                 {isProcessingMutualCancel
                   ? lang === 'zh'
@@ -1946,7 +2036,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
-                {lang === 'zh' ? '⏱️ 修改價格或延長時間' : '⏱️ Adjust Price or Deadline'}
+                {lang === 'zh' ? '修改價格或延長時間' : 'Adjust Price or Deadline'}
               </h3>
               <button
                 type="button"
@@ -2000,10 +2090,10 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                     key={opt.mins}
                     type="button"
                     onClick={() => setAdjustExtendMinutes(opt.mins)}
-                    className={`py-2 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
+                    className={`py-2 rounded-xl text-[11px] font-semibold cursor-pointer transition-colors ${
                       adjustExtendMinutes === opt.mins
-                        ? MISTY_ICE_BLUE_GLOW
-                        : 'bg-white/60 dark:bg-white/[0.06] text-slate-600 dark:text-neutral-300 border-white/70 dark:border-white/12'
+                        ? HIGH_CONTRAST_BUTTON
+                        : 'border bg-white/60 dark:bg-white/[0.06] text-slate-600 dark:text-neutral-300 border-white/70 dark:border-white/12'
                     }`}
                   >
                     {opt.label}
@@ -2049,7 +2139,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           >
             <div className="space-y-1.5">
               <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
-                {lang === 'zh' ? '🤝 確認無責取消訂單？' : '🤝 Confirm No-Fault Cancellation?'}
+                {lang === 'zh' ? '確認無責取消訂單？' : 'Confirm No-Fault Cancellation?'}
               </h3>
               <p className="text-slate-600 dark:text-neutral-300 leading-relaxed">
                 {lang === 'zh'
@@ -2070,7 +2160,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 type="button"
                 disabled={isNoFaultCancelling}
                 onClick={() => void handleConfirmNoFaultCancel()}
-                className={`px-4 py-2 rounded-full disabled:opacity-50 font-bold cursor-pointer ${MISTY_ICE_BLUE_GLOW}`}
+                className={`px-4 py-2 rounded-full disabled:opacity-50 font-bold cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
               >
                 {isNoFaultCancelling
                   ? lang === 'zh'

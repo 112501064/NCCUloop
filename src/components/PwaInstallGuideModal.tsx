@@ -6,7 +6,6 @@ import {
   GLASS_SEGMENTED_PILL_ACTIVE,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
 import {
@@ -62,8 +61,8 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
         <div className="space-y-1.5">
           <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50 tracking-tight">
             {lang === 'zh'
-              ? '📲 將 NCCU Loop 加到手機／iPad 主畫面'
-              : '📲 Add NCCU Loop to Home Screen'}
+              ? '將 NCCU Loop 加到手機／iPad 主畫面'
+              : 'Add NCCU Loop to Home Screen'}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             {lang === 'zh'
@@ -85,7 +84,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
           <button
             type="button"
             onClick={handleNativeInstall}
-            className={`w-full py-3.5 rounded-full text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${MISTY_ICE_BLUE_GLOW}`}
+            className={`w-full py-3.5 rounded-full text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
           >
             <Download className="w-4 h-4" />
             {lang === 'zh' ? '立即一鍵安裝到主畫面' : 'Install App Now'}
@@ -137,7 +136,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
             </div>
 
             <div className="flex items-start gap-3 p-3.5 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl">
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold ${MISTY_ICE_BLUE_GLOW}`}>
+              <div className="w-8 h-8 rounded-lg bg-white/75 dark:bg-white/12 border border-white/85 dark:border-white/20 text-slate-900 dark:text-neutral-50 flex items-center justify-center shrink-0 text-xs font-bold shadow-2xs">
                 2
               </div>
               <div className="space-y-1">
@@ -175,7 +174,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
             </div>
 
             <div className="flex items-start gap-3 p-3.5 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 rounded-xl">
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold ${MISTY_ICE_BLUE_GLOW}`}>
+              <div className="w-8 h-8 rounded-lg bg-white/75 dark:bg-white/12 border border-white/85 dark:border-white/20 text-slate-900 dark:text-neutral-50 flex items-center justify-center shrink-0 text-xs font-bold shadow-2xs">
                 2
               </div>
               <div className="space-y-1">

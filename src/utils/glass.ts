@@ -11,22 +11,22 @@ export const TACTILE_SPRING = {
 };
 
 /**
- * High-translucency pastel Refractive Liquid Glass card surface tokens with zero borders and dual pastel ambient glows.
+ * High-translucency pastel Refractive Liquid Glass card surface tokens with 1px white specular bevel.
  */
 export const LIQUID_GLASS_CARD =
-  'bg-gradient-to-b from-white/82 via-white/72 to-white/62 dark:from-white/[0.12] dark:via-white/[0.08] dark:to-white/[0.05] backdrop-blur-[32px] backdrop-saturate-[180%] shadow-[0_20px_50px_rgba(244,114,182,0.12),0_10px_30px_rgba(56,189,248,0.1)] dark:shadow-[0_20px_50px_rgba(109,40,217,0.2),0_10px_30px_rgba(14,165,233,0.15)]';
+  'bg-gradient-to-b from-white/82 via-white/72 to-white/62 dark:from-white/[0.12] dark:via-white/[0.08] dark:to-white/[0.05] backdrop-blur-2xl backdrop-saturate-[180%] border border-white/80 dark:border-white/12 shadow-[0_20px_50px_rgba(244,114,182,0.12),0_10px_30px_rgba(56,189,248,0.1)] dark:shadow-[0_20px_50px_rgba(109,40,217,0.2),0_10px_30px_rgba(14,165,233,0.15)]';
 
 /**
- * Bright Modal & Toast Glass Container with zero borders and pastel ambient backlight.
+ * Bright Modal & Toast Glass Container with 1px specular bevel and pastel ambient backlight.
  */
 export const BRIGHT_MODAL_CARD =
-  'bg-white/88 dark:bg-[#141519]/95 backdrop-blur-[32px] backdrop-saturate-[180%] shadow-[0_25px_65px_rgba(244,114,182,0.14),0_15px_35px_rgba(56,189,248,0.12)] dark:shadow-[0_25px_65px_rgba(0,0,0,0.7)]';
+  'bg-white/88 dark:bg-[#141519]/95 backdrop-blur-2xl backdrop-saturate-[180%] border border-white/80 dark:border-white/12 shadow-[0_25px_65px_rgba(244,114,182,0.14),0_15px_35px_rgba(56,189,248,0.12)] dark:shadow-[0_25px_65px_rgba(0,0,0,0.7)]';
 
 /**
- * Refractive Liquid Glass surface without borders (for sticky headers & sheets).
+ * Refractive Liquid Glass surface with 1px specular bevel (for sticky headers & sheets).
  */
 export const LIQUID_GLASS_SURFACE =
-  'bg-gradient-to-b from-white/84 via-white/74 to-white/64 dark:from-[#18191D]/86 dark:via-[#15161A]/78 dark:to-[#121316]/72 backdrop-blur-[32px] backdrop-saturate-[180%] shadow-[0_15px_40px_rgba(244,114,182,0.1),0_8px_25px_rgba(56,189,248,0.08)]';
+  'bg-gradient-to-b from-white/84 via-white/74 to-white/64 dark:from-[#18191D]/86 dark:via-[#15161A]/78 dark:to-[#121316]/72 backdrop-blur-2xl backdrop-saturate-[180%] border border-white/80 dark:border-white/12 shadow-[0_15px_40px_rgba(244,114,182,0.1),0_8px_25px_rgba(56,189,248,0.08)]';
 
 /**
  * Animated Iridescent / Ice-Blue Glowing Modal Frame.
@@ -34,10 +34,10 @@ export const LIQUID_GLASS_SURFACE =
 export const IRIDESCENT_MODAL_FRAME = 'iridescent-modal-frame';
 
 /**
- * Ultra-rounded capsule frosted card (rounded-[42px]) with zero borders and pastel dual-color glow.
+ * Ultra-rounded capsule frosted card (rounded-[42px]) with 1px white specular bevel.
  */
 export const FROSTED_GLOW_CAPSULE_CARD =
-  'relative rounded-[42px] bg-white/88 dark:bg-[#16181D]/92 backdrop-blur-[32px] backdrop-saturate-[180%] shadow-[0_25px_70px_rgba(244,114,182,0.15),0_15px_40px_rgba(56,189,248,0.12)] overflow-hidden';
+  'relative rounded-[42px] bg-white/88 dark:bg-[#16181D]/92 backdrop-blur-2xl backdrop-saturate-[180%] border border-white/80 dark:border-white/12 shadow-[0_25px_70px_rgba(244,114,182,0.15),0_15px_40px_rgba(56,189,248,0.12)] overflow-hidden';
 
 /**
  * Glowing Iridescent Misty Ice-Blue Capsule CTA.
@@ -52,7 +52,7 @@ export const MISTY_ICE_BLUE_GLOW =
   'bg-sky-400/20 dark:bg-sky-400/20 text-sky-900 dark:text-sky-100 backdrop-blur-2xl shadow-[0_0_30px_rgba(244,114,182,0.15),0_0_20px_rgba(56,189,248,0.25)]';
 
 export const GLASS_SEGMENTED_BAR =
-  'bg-white/65 dark:bg-white/[0.07] backdrop-blur-2xl shadow-[0_8px_25px_rgba(244,114,182,0.08),0_4px_15px_rgba(56,189,248,0.06)]';
+  'bg-white/65 dark:bg-white/[0.07] backdrop-blur-2xl border border-white/80 dark:border-white/12 shadow-[0_8px_25px_rgba(244,114,182,0.08),0_4px_15px_rgba(56,189,248,0.06)]';
 
 export const GLASS_SEGMENTED_PILL_ACTIVE =
   'bg-gradient-to-r from-pink-400/25 to-sky-400/25 text-slate-900 dark:text-sky-100 backdrop-blur-2xl shadow-[0_0_22px_rgba(244,114,182,0.2),0_0_15px_rgba(56,189,248,0.2)] font-bold';

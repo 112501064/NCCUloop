@@ -6,8 +6,8 @@ import {
   GLASS_MODAL_BACKDROP,
   GLASS_SEGMENTED_BAR,
   GLASS_SEGMENTED_PILL_ACTIVE,
+  HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
 import { OrderItem, PostItem, UserProfile, Language } from '../types';
@@ -421,7 +421,7 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
                         onClick={() => setSelectedDayKey(key)}
                         className={`h-10 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-mono tabular-nums transition-colors cursor-pointer ${
                           isSelected
-                            ? `${MISTY_ICE_BLUE_GLOW} font-bold`
+                            ? `${HIGH_CONTRAST_BUTTON} font-bold`
                             : isToday
                               ? 'bg-sky-400/15 dark:bg-sky-400/15 text-sky-700 dark:text-sky-300 font-bold border border-sky-300/45 dark:border-sky-300/30'
                               : 'text-slate-700 dark:text-neutral-200 hover:bg-white/60 dark:hover:bg-white/10'
@@ -431,7 +431,7 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
                         {dayEvs.length > 0 && (
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
-                              isSelected ? 'bg-sky-500 dark:bg-sky-200' : 'bg-rose-500'
+                              isSelected ? 'bg-sky-300 dark:bg-sky-600' : 'bg-rose-500'
                             }`}
                           />
                         )}

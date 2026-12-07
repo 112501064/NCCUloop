@@ -8,7 +8,6 @@ import {
   GLASS_SEGMENTED_PILL_ACTIVE,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  MISTY_ICE_BLUE_GLOW,
   SHIMMER_CAPSULE_BUTTON,
   SPRING_PHYSICS,
 } from '../utils/glass';
@@ -677,8 +676,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     })),
     {
       id: '__custom__',
-      label: lang === 'zh' ? '✏️ 自訂條件' : '✏️ Custom Threshold',
-      icon: <GraduationCap className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />,
+      label: lang === 'zh' ? '自訂條件' : 'Custom Threshold',
+      icon: <GraduationCap className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />,
     },
   ];
 
@@ -701,14 +700,9 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       >
         {/* Header */}
         <div className={`px-6 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
-          <div>
-            <div className="text-[10px] font-mono text-sky-500 dark:text-sky-400 font-bold uppercase tracking-wider">
-              LOOP NCCU
-            </div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-neutral-50 mt-0.5">
-              {isEditing ? t.editTitle : t.createTitle}
-            </h3>
-          </div>
+          <h3 className="text-base font-bold text-slate-900 dark:text-neutral-50">
+            {isEditing ? t.editTitle : t.createTitle}
+          </h3>
           <button
             onClick={onClose}
             aria-label={lang === 'zh' ? '關閉' : 'Close'}
@@ -737,10 +731,10 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 }}
                 className={`flex-1 min-h-[36px] px-2 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
                   active
-                    ? 'bg-sky-500 text-white shadow-md'
+                    ? HIGH_CONTRAST_BUTTON
                     : passed
-                      ? 'bg-sky-100/80 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300'
-                      : 'bg-white/50 text-slate-500 dark:bg-white/[0.06] dark:text-neutral-400'
+                      ? 'bg-white/80 dark:bg-white/[0.14] text-slate-900 dark:text-neutral-100 border border-white/85 dark:border-white/15'
+                      : 'bg-white/50 text-slate-500 dark:bg-white/[0.06] dark:text-neutral-400 border border-white/65 dark:border-white/10'
                 }`}
               >
                 <span className="truncate">{lang === 'zh' ? s.labelZh : s.labelEn}</span>
@@ -816,7 +810,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                               type="button"
                               disabled={!linkImportInput.trim() || isParsingLink}
                               onClick={() => runParseLinkImport()}
-                              className={`min-h-[36px] px-3.5 py-1.5 rounded-full font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 ${MISTY_ICE_BLUE_GLOW}`}
+                              className={`min-h-[36px] px-3.5 py-1.5 rounded-full font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 ${HIGH_CONTRAST_BUTTON}`}
                             >
                               {isParsingLink && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                               <span>{lang === 'zh' ? 'AI 自動填入' : 'AI Auto-Fill'}</span>
@@ -921,16 +915,16 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                       type="button"
                       onClick={handleAiRefine}
                       disabled={isRefining}
-                      className="flex items-center gap-1 text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50/80 dark:bg-sky-500/20 hover:bg-sky-100 dark:hover:bg-sky-500/30 border border-sky-200/80 dark:border-sky-400/30 px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                      className="flex items-center gap-1 text-[11px] font-bold text-slate-800 dark:text-neutral-100 bg-white/75 dark:bg-white/10 hover:bg-white dark:hover:bg-white/18 border border-white/85 dark:border-white/15 px-2.5 py-1 rounded-lg transition-all cursor-pointer shadow-2xs"
                     >
                       {isRefining ? (
                         <>
-                          <div className="w-3 h-3 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
+                          <div className="w-3 h-3 border-2 border-slate-700 dark:border-neutral-200 border-t-transparent rounded-full animate-spin" />
                           <span>{t.aiRefining}</span>
                         </>
                       ) : (
                         <>
-                          <Wand2 className="w-3 h-3 text-sky-500" />
+                          <Wand2 className="w-3 h-3 text-slate-700 dark:text-neutral-200" />
                           <span>{t.aiRefine}</span>
                         </>
                       )}
@@ -984,9 +978,9 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowPinModal(true)}
-                      className="px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-500/20 border border-sky-200 dark:border-sky-400/40 text-sky-700 dark:text-sky-300 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+                      className="px-2.5 py-1 rounded-xl bg-white/75 dark:bg-white/10 hover:bg-white dark:hover:bg-white/18 border border-white/85 dark:border-white/15 text-slate-800 dark:text-neutral-100 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
                     >
-                      <Compass className="w-3.5 h-3.5 text-sky-500" />
+                      <Compass className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200" />
                       <span>{lang === 'zh' ? '地圖拖動圖釘' : 'Draggable Pin'}</span>
                     </button>
                   </div>

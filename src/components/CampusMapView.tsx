@@ -26,6 +26,7 @@ import {
   FOLDER_TAB_RAIL,
   GLASS_SEGMENTED_BAR,
   GLASS_SEGMENTED_PILL_ACTIVE,
+  HIGH_CONTRAST_BUTTON,
   LIQUID_GLASS_CARD,
   MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
@@ -201,10 +202,10 @@ const MapPreviewCard: React.FC<{
           whileTap={{ scale: 0.95 }}
           transition={TACTILE_SPRING}
           onClick={() => onSelectPost(post)}
-          className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 ${
+          className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 ${
             isEmergency
               ? 'bg-rose-600 hover:bg-rose-700 text-white'
-              : MISTY_ICE_BLUE_GLOW
+              : HIGH_CONTRAST_BUTTON
           }`}
         >
           <span>{lang === 'zh' ? '查看詳情' : 'View Details'}</span>
@@ -245,8 +246,8 @@ const DistanceSortedTaskCard: React.FC<{
   const liveMins = getLiveRemainingMinutes(post, nowMs);
   const displayTime = isPausedByReview
     ? lang === 'zh'
-      ? '⏸️ 安全審查中'
-      : '⏸️ Paused'
+      ? '安全審查中'
+      : 'Paused'
     : liveMins !== undefined
       ? formatRemainingMinutes(liveMins, lang)
       : post.timeRemainingText || post.expiresAt;
@@ -290,8 +291,8 @@ const DistanceSortedTaskCard: React.FC<{
             </span>
 
             {isFocused && (
-              <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300">
-                {lang === 'zh' ? '📍 已聚焦地圖' : '📍 Focused'}
+              <span className="text-[10px] font-bold text-slate-700 dark:text-neutral-200">
+                {lang === 'zh' ? '已聚焦地圖' : 'Focused'}
               </span>
             )}
           </div>
@@ -573,11 +574,11 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           <p className="leading-relaxed">
             {gpsDenyReason === 'unavailable'
               ? lang === 'zh'
-                ? '📍 暫時無法取得 GPS 定位訊號，目前為您顯示政大校區中心地圖。'
-                : '📍 Unable to read GPS signal right now; showing NCCU campus center.'
+                ? '暫時無法取得 GPS 定位訊號，目前顯示政大校區中心地圖。'
+                : 'Unable to read GPS signal right now; showing NCCU campus center.'
               : lang === 'zh'
-                ? '📍 尚未開啟定位權限，請至手機『設定 > 隱私權 > 定位服務』或瀏覽器網址列左側開啟位置權限，目前為您顯示政大校區中心地圖。'
-                : '📍 Location permission is off. Please enable Location Services in device Settings or browser permissions; showing NCCU campus center.'}
+                ? '尚未開啟定位權限，請至裝置設定或瀏覽器開啟位置權限，目前顯示政大校區中心地圖。'
+                : 'Location permission is off. Please enable Location Services in device Settings or browser permissions; showing NCCU campus center.'}
           </p>
           <button
             type="button"
@@ -637,8 +638,9 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
               </span>
             </>
           ) : (
-            <span className="whitespace-nowrap">
-              {lang === 'zh' ? '🎯 定位我的位置' : '🎯 Locate Me'}
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <Navigation className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200" />
+              <span>{lang === 'zh' ? '定位我的位置' : 'Locate Me'}</span>
             </span>
           )}
         </motion.button>
