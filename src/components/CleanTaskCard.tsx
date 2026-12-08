@@ -125,7 +125,22 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
           {isSexRestricted && (
             <span className="px-2 py-0.5 rounded-lg bg-white/60 dark:bg-white/[0.08] text-slate-800 dark:text-neutral-100 font-semibold border border-white/75 dark:border-white/12 inline-flex items-center gap-1">
               <Lock className="w-2.5 h-2.5 text-slate-600 dark:text-neutral-300" />
-              <span>{lang === 'zh' ? '限定宿舍／廁所' : 'Dorm / Restroom'}</span>
+              <span>
+                {isFemaleDormLocationName(post.locationName) ||
+                isMaleDormLocationName(post.locationName) ||
+                post.locationName.includes('宿舍') ||
+                post.locationName.includes('廁所')
+                  ? lang === 'zh'
+                    ? '限定宿舍／廁所'
+                    : 'Dorm / Restroom'
+                  : effSex === 'female'
+                    ? lang === 'zh'
+                      ? '限定生理女'
+                      : 'Bio Female Only'
+                    : lang === 'zh'
+                      ? '限定生理男'
+                      : 'Bio Male Only'}
+              </span>
             </span>
           )}
         </div>

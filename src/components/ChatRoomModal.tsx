@@ -231,21 +231,7 @@ const ChatMessageBubble: React.FC<{
       : 'Me'
     : otherPartyDisplayName;
 
-  const bubbleRadiusClass = isMe
-    ? isFirstInGroup && isLastInGroup
-      ? 'rounded-[20px] rounded-br-[6px]'
-      : isFirstInGroup
-        ? 'rounded-[20px] rounded-br-[6px]'
-        : isLastInGroup
-          ? 'rounded-[20px] rounded-tr-[6px] rounded-br-[6px]'
-          : 'rounded-[20px] rounded-r-[6px]'
-    : isFirstInGroup && isLastInGroup
-      ? 'rounded-[20px] rounded-bl-[6px]'
-      : isFirstInGroup
-        ? 'rounded-[20px] rounded-bl-[6px]'
-        : isLastInGroup
-          ? 'rounded-[20px] rounded-tl-[6px] rounded-bl-[6px]'
-          : 'rounded-[20px] rounded-l-[6px]';
+  const bubbleRadiusClass = 'rounded-[20px]';
 
   return (
     <motion.div
@@ -292,19 +278,6 @@ const ChatMessageBubble: React.FC<{
             <div className="whitespace-pre-wrap break-words">{translatedText}</div>
           )}
         </motion.div>
-        {isLastInGroup && (
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 12 16"
-            className={`w-3 h-4 shrink-0 -mb-[1px] pointer-events-none ${
-              isMe
-                ? '-ml-[3px] text-[#18191D]/92 dark:text-[#2C2C2E]'
-                : '-order-1 -mr-[3px] scale-x-[-1] text-white/85 dark:text-white/[0.11]'
-            }`}
-          >
-            <path d="M0 16 C5 16 10 12 12 0 C8 7 4 11 0 11 Z" fill="currentColor" />
-          </svg>
-        )}
       </div>
     </motion.div>
   );

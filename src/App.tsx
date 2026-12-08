@@ -2810,7 +2810,7 @@ export default function App() {
   };
 
   // Publish new task (or save as draft)
-  const handleCreatePost = async (newPostData: Partial<PostItem>) => {
+  const handleCreatePost = async (newPostData: Partial<PostItem>): Promise<boolean> => {
     const targetStatus: PostStatus = newPostData.status === 'draft' ? 'draft' : 'open';
     if (targetStatus === 'open' && currentUser.trustScore < 60) {
       showToast(
@@ -2818,20 +2818,24 @@ export default function App() {
           ? '信任指數低於 60 分，暫停發佈新任務功能。如需申訴請至客服中心。'
           : 'Trust Score below 60: creating new tasks is restricted.'
       );
-      return;
+      return false;
     }
     const rawMins =
       newPostData.remainingMinutes !== undefined ? newPostData.remainingMinutes : 120;
-    const mins = Math.max(0, Math.min(10080, Math.round(rawMins)));
-    const expireAtMs = newPostData.expireAtMs ?? Date.now() + mins * 60000;
-    const title = (newPostData.title || '無標題任務').trim().slice(0, 160);
+    const mins = Math.max(0, Math.min(10080, Math.round(Number(rawMins) || 120)));
+    const expireAtMs =
+      typeof newPostData.expireAtMs === 'number' && Number.isFinite(newPostData.expireAtMs)
+        ? newPostData.expireAtMs
+        : Date.now() + mins * 60000;
+    const title = (newPostData.title?.trim() || '無標題任務').slice(0, 160);
     const description = (newPostData.description || '').trim().slice(0, 2000);
     const category: PostCategory = newPostData.category || 'marketplace';
     const isOnlineTask = category === 'online_survey' || Boolean(newPostData.isOnline);
     const location = isOnlineTask
       ? '線上進行'
-      : (newPostData.locationName || '總圖書館').trim().slice(0, 100);
-    const price = newPostData.rewardAmount !== undefined ? Number(newPostData.rewardAmount) : 0;
+      : (newPostData.locationName?.trim() || '總圖書館').slice(0, 100);
+    const rawPrice = newPostData.rewardAmount !== undefined ? Number(newPostData.rewardAmount) : 0;
+    const price = Math.max(0, Math.min(100000, Number.isFinite(rawPrice) ? rawPrice : 0));
     const paymentMethod = normalizeFirestorePaymentMethod(
       price === 0 ? 'free_aid' : newPostData.paymentMethod
     );
@@ -2840,8 +2844,8 @@ export default function App() {
       newPostData.paymentDirection,
       newPostData.payerRole
     );
-    const qty = Math.max(1, Math.min(999, newPostData.remainingQuota ?? 1));
-    const totalQty = Math.max(qty, Math.min(999, newPostData.totalQuota ?? qty));
+    const qty = Math.max(1, Math.min(999, Math.round(newPostData.remainingQuota ?? 1)));
+    const totalQty = Math.max(qty, Math.min(999, Math.round(newPostData.totalQuota ?? qty)));
 
     const sexRestriction: SexRestriction =
       newPostData.sexRestriction ??
@@ -2862,13 +2866,20 @@ export default function App() {
       location,
       newPostData.locationCoordinates
     );
-    const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
-    const myReal = (currentUser.realName || myNick).slice(0, 64);
+    const validZones: CampusZone[] = ['downhill', 'uphill', 'dorms', 'off_campus'];
+    const rawZone = newPostData.locationZone || currentZone;
+    const locationZone: CampusZone = validZones.includes(rawZone) ? rawZone : 'downhill';
+    const myNick = (currentUser.nickname?.trim() || currentUser.name?.trim() || '政大同學').slice(0, 64);
+    const myReal = (currentUser.realName?.trim() || myNick).slice(0, 64);
     const cleanThreshold = newPostData.tutorThreshold?.trim().slice(0, 200);
     const cleanImageUrl =
       newPostData.imageUrl && newPostData.imageUrl.length <= 240000
         ? newPostData.imageUrl
         : undefined;
+    const safeTags = (newPostData.tags || ['#政大互助'])
+      .map((tag) => String(tag).trim())
+      .filter(Boolean)
+      .slice(0, 10);
 
     if (isFirebaseVerified && firebaseUser) {
       const payload: Record<string, unknown> = {
@@ -2878,9 +2889,9 @@ export default function App() {
         mutualDirection: effectiveMutualDirection,
         isOnline: isOnlineTask,
         location,
-        locationZone: newPostData.locationZone || currentZone,
-        locationLat: resolvedCoordinates.lat,
-        locationLng: resolvedCoordinates.lng,
+        locationZone,
+        locationLat: Number.isFinite(resolvedCoordinates.lat) ? resolvedCoordinates.lat : 24.9875,
+        locationLng: Number.isFinite(resolvedCoordinates.lng) ? resolvedCoordinates.lng : 121.5761,
         price,
         paymentMethod,
         paymentDirection,
@@ -2891,13 +2902,13 @@ export default function App() {
         isFemaleDormOnly: isFemaleDormTask,
         sexRestriction,
         femaleOnlyRecommended: isFemaleDormTask || Boolean(newPostData.femaleOnlyRecommended),
-        tags: (newPostData.tags || ['#政大互助']).slice(0, 10),
+        tags: safeTags.length > 0 ? safeTags : ['#政大互助'],
         creatorUid: firebaseUser.uid,
         creatorName: myNick,
         creatorEmail: firebaseUser.email || currentUser.nccuEmail,
-        creatorTrustScore: currentUser.trustScore,
+        creatorTrustScore: Math.max(0, Math.min(100, currentUser.trustScore)),
         status: targetStatus,
-        timeOption: newPostData.timeOption || '2h',
+        timeOption: String(newPostData.timeOption || '2h').slice(0, 32),
         remainingMinutes: mins,
         expireAt: expireAtMs,
         createdAt: serverTimestamp(),
@@ -2913,8 +2924,8 @@ export default function App() {
       if (isSexRestricted || !isAnonymous) {
         payload.creatorRealName = myReal;
       }
-      if (newPostData.titleEn) payload.titleEn = newPostData.titleEn.slice(0, 160);
-      if (newPostData.descriptionEn) payload.descriptionEn = newPostData.descriptionEn.slice(0, 2000);
+      if (newPostData.titleEn?.trim()) payload.titleEn = newPostData.titleEn.trim().slice(0, 160);
+      if (newPostData.descriptionEn?.trim()) payload.descriptionEn = newPostData.descriptionEn.trim().slice(0, 2000);
       if (price > 0 && newPostData.paymentNote?.trim()) {
         payload.paymentNote = newPostData.paymentNote.trim().slice(0, 200);
       }
@@ -2933,10 +2944,10 @@ export default function App() {
               ? `「${title.slice(0, 16)}」已發布至大廳！`
               : 'Task published to the campus feed!'
         );
+        return true;
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, 'tasks');
       }
-      return;
     }
 
     // Dev demo fallback
@@ -3001,6 +3012,7 @@ export default function App() {
           ? `「${newPost.title.slice(0, 16)}」發布成功！`
           : 'Task published to campus feed!'
     );
+    return true;
   };
 
   // Helper: check if a task has active (non-cancelled, non-completed, non-terminated) orders
@@ -3032,9 +3044,9 @@ export default function App() {
     isFirebaseVerified && Boolean(firebaseUser) && !order.id.startsWith('order_');
 
   // Edit existing task
-  const handleUpdatePost = async (postId: string, updates: Partial<PostItem>) => {
+  const handleUpdatePost = async (postId: string, updates: Partial<PostItem>): Promise<boolean> => {
     const existingPost = posts.find((p) => p.id === postId);
-    if (!existingPost) return;
+    if (!existingPost) return false;
     const hasActive = hasActiveOrdersForPost(postId);
     const useRemoteTask = isFirebaseVerified && Boolean(firebaseUser) && firestoreTaskIdSet.has(postId);
 
@@ -3073,7 +3085,7 @@ export default function App() {
           await updateDoc(doc(db, 'tasks', postId), lockPatch);
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, `tasks/${postId}`);
-          return;
+          return false;
         }
       } else {
         upsertLocalPost(postId, (p) => ({
@@ -3091,7 +3103,7 @@ export default function App() {
       showToast(
         lang === 'zh' ? '已更新補充說明與名額設定！' : 'Updated description and quota!'
       );
-      return;
+      return true;
     }
 
     const title = (updates.title || existingPost.title).trim().slice(0, 160);
@@ -3176,18 +3188,46 @@ export default function App() {
     const cleanUpdatedImage =
       updates.imageUrl && updates.imageUrl.length <= 240000 ? updates.imageUrl : undefined;
 
+    const validZones: CampusZone[] = ['downhill', 'uphill', 'dorms', 'off_campus'];
+    const rawZone = updates.locationZone || existingPost.locationZone;
+    const locationZone: CampusZone = validZones.includes(rawZone) ? rawZone : 'downhill';
+
+    // Promote local-only draft directly into Firestore when published by a verified Firebase user
+    if (
+      !useRemoteTask &&
+      isFirebaseVerified &&
+      firebaseUser &&
+      existingPost.status === 'draft' &&
+      updates.status === 'open'
+    ) {
+      const published = await handleCreatePost({
+        ...existingPost,
+        ...updates,
+        status: 'open',
+      });
+      if (published) {
+        setLocalPosts((prev) => prev.filter((p) => p.id !== postId));
+        setDeletedPostIds((prev) => (prev.includes(postId) ? prev : [...prev, postId]));
+      }
+      return published;
+    }
+
     if (useRemoteTask) {
+      const safePatchTags = (updates.tags || existingPost.tags || ['#政大互助'])
+        .map((tag) => String(tag).trim())
+        .filter(Boolean)
+        .slice(0, 10);
       const patch: Record<string, unknown> = {
-        title,
+        title: title || '無標題任務',
         description,
         category: nextCategory,
         isOnline: isOnlineTask,
         mutualDirection: effectiveMutualDirection,
-        location: effectiveLocation,
-        locationZone: updates.locationZone || existingPost.locationZone,
-        locationLat: resolvedCoords.lat,
-        locationLng: resolvedCoords.lng,
-        price,
+        location: effectiveLocation || '政大校園',
+        locationZone,
+        locationLat: Number.isFinite(resolvedCoords.lat) ? resolvedCoords.lat : 24.9875,
+        locationLng: Number.isFinite(resolvedCoords.lng) ? resolvedCoords.lng : 121.5761,
+        price: Math.max(0, Math.min(100000, Number.isFinite(price) ? price : 0)),
         paymentMethod,
         paymentDirection,
         quantity: nextRemaining,
@@ -3197,9 +3237,9 @@ export default function App() {
         sexRestriction,
         femaleOnlyRecommended: isFemaleDormTask || Boolean(updates.femaleOnlyRecommended),
         isAnonymous,
-        tags: (updates.tags || existingPost.tags).slice(0, 10),
+        tags: safePatchTags.length > 0 ? safePatchTags : ['#政大互助'],
         status: nextStatus,
-        timeOption: updates.timeOption || existingPost.timeOption,
+        timeOption: String(updates.timeOption || existingPost.timeOption || '2h').slice(0, 32),
         remainingMinutes: mins,
         expireAt: expireAtMs,
         updatedAt: serverTimestamp(),
@@ -3224,7 +3264,7 @@ export default function App() {
         await updateDoc(doc(db, 'tasks', postId), patch);
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `tasks/${postId}`);
-        return;
+        return false;
       }
     } else {
       upsertLocalPost(postId, (p) => ({
@@ -3270,6 +3310,7 @@ export default function App() {
             ? '任務內容已更新！'
             : 'Task updated!'
     );
+    return true;
   };
 
   // Publish an existing draft task after AI safety moderation
@@ -3353,6 +3394,24 @@ export default function App() {
       setSelectedDetailPostId(null);
     }
     showToast(lang === 'zh' ? '已刪除任務！' : 'Task deleted!');
+  };
+
+  // Delete single draft directly from Drafts Box inside PostCreateModal
+  const handleDeleteDraft = async (draftId: string) => {
+    if (isFirebaseVerified && firebaseUser && firestoreTaskIdSet.has(draftId)) {
+      try {
+        await deleteDoc(doc(db, 'tasks', draftId));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `tasks/${draftId}`);
+        return;
+      }
+    }
+    setLocalPosts((prev) => prev.filter((p) => p.id !== draftId));
+    setDeletedPostIds((prev) => (prev.includes(draftId) ? prev : [...prev, draftId]));
+    if (editingPost?.id === draftId) {
+      setEditingPost(null);
+    }
+    showToast(lang === 'zh' ? '已刪除草稿' : 'Draft deleted');
   };
 
   // Claim / Apply for Post: sets initial order status to `pending_approval`
@@ -6404,7 +6463,21 @@ export default function App() {
     return givenReviews.find((r) => r.orderId === activeChatOrder.id) || null;
   }, [activeChatOrder, givenReviews]);
 
-  const myPosts = posts.filter((p) => p.creatorId === currentUser.id);
+  const myPosts = useMemo(() => {
+    const localDraftIdSet = new Set(
+      localPosts.filter((p) => p.status === 'draft').map((p) => p.id)
+    );
+    return posts.filter(
+      (p) =>
+        p.creatorId === currentUser.id ||
+        (p.status === 'draft' && p.id.startsWith('post_') && localDraftIdSet.has(p.id))
+    );
+  }, [posts, localPosts, currentUser.id]);
+
+  const myDrafts = useMemo(
+    () => myPosts.filter((p) => p.status === 'draft'),
+    [myPosts]
+  );
 
   // Active chats count from live orders
   const activeChatsCount = orders.filter(
@@ -7123,11 +7196,13 @@ export default function App() {
         }}
         currentUser={currentUser}
         editingPost={editingPost}
+        drafts={myDrafts}
         hasActiveOrders={editingPost ? hasActiveOrdersForPost(editingPost.id) : false}
-        onCreatePost={(data) => {
-          void handleCreatePost(data);
-        }}
+        onCreatePost={handleCreatePost}
         onUpdatePost={handleUpdatePost}
+        onSelectDraft={(draft) => setEditingPost(draft)}
+        onDeleteDraft={handleDeleteDraft}
+        onNewBlankTask={() => setEditingPost(null)}
         onModerationFlagged={(reason, contextLabel) => {
           void handleRecordAiModerationPenalty(reason, contextLabel);
         }}

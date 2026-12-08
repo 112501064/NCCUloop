@@ -469,7 +469,7 @@ service cloud.firestore {
               'title', 'titleEn', 'description', 'descriptionEn', 'category', 'mutualDirection', 'tutorThreshold',
               'isOnline', 'imageUrl', 'location', 'locationZone', 'locationLat', 'locationLng',
               'price', 'paymentMethod', 'paymentDirection', 'paymentNote', 'payerRole',
-              'isFemaleDormOnly', 'sexRestriction', 'femaleOnlyRecommended', 'isAnonymous', 'tags',
+              'isFemaleDormOnly', 'sexRestriction', 'femaleOnlyRecommended', 'isAnonymous', 'creatorRealName', 'tags',
               'quantity', 'remainingQuantity', 'totalQuota', 'status',
               'timeOption', 'expireAt', 'remainingMinutes', 'updatedAt'
             ]))

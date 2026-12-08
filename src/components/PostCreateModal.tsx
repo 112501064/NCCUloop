@@ -49,12 +49,11 @@ import {
   Compass,
   Check,
   Globe,
-  Calendar as CalendarIcon,
-  ChevronLeft,
-  ChevronRight,
   ImagePlus,
   Trash2,
   FileText,
+  ChevronDown,
+  ShieldCheck,
 } from 'lucide-react';
 import { getCategoryMeta, normalizeToPrimaryCategory, PrimaryTaskCategory } from '../utils/categories';
 import { CategoryWheelPicker } from './CategoryWheelPicker';
@@ -66,9 +65,16 @@ interface PostCreateModalProps {
   onClose: () => void;
   currentUser: UserProfile;
   editingPost?: PostItem | null;
+  drafts?: PostItem[];
   hasActiveOrders?: boolean;
-  onCreatePost: (newPost: Partial<PostItem>) => void;
-  onUpdatePost?: (postId: string, updates: Partial<PostItem>) => Promise<void> | void;
+  onCreatePost: (newPost: Partial<PostItem>) => Promise<boolean | void> | boolean | void;
+  onUpdatePost?: (
+    postId: string,
+    updates: Partial<PostItem>
+  ) => Promise<boolean | void> | boolean | void;
+  onSelectDraft?: (draft: PostItem) => void;
+  onDeleteDraft?: (draftId: string) => Promise<void> | void;
+  onNewBlankTask?: () => void;
   onModerationFlagged?: (reason: string, contextLabel: string) => void;
   onShowToast?: (msg: string) => void;
   lang: Language;
@@ -120,9 +126,13 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   onClose,
   currentUser,
   editingPost,
+  drafts = [],
   hasActiveOrders = false,
   onCreatePost,
   onUpdatePost,
+  onSelectDraft,
+  onDeleteDraft,
+  onNewBlankTask,
   onModerationFlagged,
   onShowToast,
   lang,
@@ -133,6 +143,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [slideDir, setSlideDir] = useState<number>(1);
+  const [showDraftBox, setShowDraftBox] = useState<boolean>(false);
+  const [deletingDraftId, setDeletingDraftId] = useState<string | null>(null);
 
   const [category, setCategory] = useState<PostCategory>('leftovers');
   const [mutualDirection, setMutualDirection] = useState<MutualDirection>('offering_help');
@@ -164,11 +176,6 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   const [deadlineValue, setDeadlineValue] = useState<string>(() =>
     toDatetimeLocalValue(computePresetDeadline('2h'))
   );
-  const [activeAccordion, setActiveAccordion] = useState<'date' | 'time' | null>(null);
-  const [calendarMonth, setCalendarMonth] = useState<Date>(() => {
-    const d = new Date();
-    return new Date(d.getFullYear(), d.getMonth(), 1);
-  });
   const [isAnonymous, setIsAnonymous] = useState<boolean>(false);
   const [sexRestriction, setSexRestriction] = useState<SexRestriction>('none');
   const [isRefining, setIsRefining] = useState<boolean>(false);
@@ -192,7 +199,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setCurrentStep(1);
-    setActiveAccordion(null);
+    setShowDraftBox(false);
     setShowLinkImport(false);
     setLinkImportInput('');
     setRequiresManualPaste(false);
@@ -258,7 +265,6 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               60000;
       const expDate = new Date(expMs);
       setDeadlineValue(toDatetimeLocalValue(expDate));
-      setCalendarMonth(new Date(expDate.getFullYear(), expDate.getMonth(), 1));
       const initialRestriction: SexRestriction =
         editingPost.sexRestriction ??
         (editingPost.isFemaleDormOnly || isFemaleDormLocationName(editingPost.locationName)
@@ -295,23 +301,10 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       setTimeOption('2h');
       const defDate = computePresetDeadline('2h');
       setDeadlineValue(toDatetimeLocalValue(defDate));
-      setCalendarMonth(new Date(defDate.getFullYear(), defDate.getMonth(), 1));
       setSexRestriction('none');
       setIsAnonymous(false);
     }
   }, [isOpen, editingPost]);
-
-  if (!isOpen) return null;
-  const t = I18N[lang];
-  const isMaleUser = currentUser.biologicalSex === 'male';
-  const isFemaleUser = currentUser.biologicalSex === 'female';
-  const isCreateLocked = !isEditing && currentUser.trustScore < 60;
-
-  const parsedQuota = Math.max(1, Math.min(999, parseInt(quotaInput, 10) || 1));
-  const parsedRemainingQuota = Math.max(
-    0,
-    Math.min(999, parseInt(remainingQuotaInput || '0', 10) || 0)
-  );
 
   const isOnlineCategory = category === 'online_survey';
   const currentLocName = isOnlineCategory
@@ -320,7 +313,42 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       ? customLocationName.trim() || '政大校園'
       : selectedLocName;
 
-  const hasSexRestriction = !isOnlineCategory && sexRestriction !== 'none';
+  const isDormOrRestroomLoc =
+    !isOnlineCategory &&
+    (isFemaleDormLocationName(currentLocName) ||
+      isMaleDormLocationName(currentLocName) ||
+      currentLocName.includes('宿舍') ||
+      currentLocName.includes('廁所'));
+
+  useEffect(() => {
+    if (!isOpen || lockCoreFields) return;
+    if (isDormOrRestroomLoc) {
+      const requiredSex: SexRestriction = currentUser.biologicalSex === 'male' ? 'male' : 'female';
+      setSexRestriction(requiredSex);
+      setIsAnonymous(false);
+    }
+  }, [isOpen, isDormOrRestroomLoc, lockCoreFields, currentUser.biologicalSex]);
+
+  if (!isOpen) return null;
+  const t = I18N[lang];
+  const isMaleUser = currentUser.biologicalSex === 'male';
+  const isFemaleUser = currentUser.biologicalSex === 'female';
+  const isCreateLocked = currentUser.trustScore < 60 && (!isEditing || isEditingDraft);
+
+  const parsedQuota = Math.max(1, Math.min(999, parseInt(quotaInput, 10) || 1));
+  const parsedRemainingQuota = Math.max(
+    0,
+    Math.min(999, parseInt(remainingQuotaInput || '0', 10) || 0)
+  );
+
+  const hasSexRestriction = !isOnlineCategory && (isDormOrRestroomLoc || sexRestriction !== 'none');
+  const effectiveSexRestriction: SexRestriction = isOnlineCategory
+    ? 'none'
+    : isDormOrRestroomLoc
+      ? isMaleUser
+        ? 'male'
+        : 'female'
+      : sexRestriction;
   const effectiveAnonymous = hasSexRestriction ? false : isAnonymous;
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -542,6 +570,26 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       setCurrentStep(1);
       return;
     }
+    if (!asDraft && !isOnlineCategory) {
+      if (isMaleUser && (isFemaleDormLocationName(currentLocName) || currentLocName.includes('女廁'))) {
+        onShowToast?.(
+          lang === 'zh'
+            ? '生理男性帳號不可發佈女宿或女廁任務。'
+            : 'Biological male accounts cannot post female dorm/restroom tasks.'
+        );
+        setCurrentStep(2);
+        return;
+      }
+      if (isFemaleUser && (isMaleDormLocationName(currentLocName) || currentLocName.includes('男廁'))) {
+        onShowToast?.(
+          lang === 'zh'
+            ? '生理女性帳號不可發佈男宿或男廁任務。'
+            : 'Biological female accounts cannot post male dorm/restroom tasks.'
+        );
+        setCurrentStep(2);
+        return;
+      }
+    }
     if (isSubmitting || isModerating) return;
     setIsSubmitting(true);
     if (!asDraft) {
@@ -594,7 +642,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             editLockUpdates.status = 'open';
           }
         }
-        await onUpdatePost(editingPost.id, editLockUpdates);
+        const lockResult = await onUpdatePost(editingPost.id, editLockUpdates);
+        if (lockResult === false) return;
         onClose();
         return;
       }
@@ -644,8 +693,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       const effectivePriceType = isLostFound ? 'free' : priceType;
       const effectiveDirection: PaymentDirection =
         effectivePriceType === 'free' ? 'free' : paymentDirection;
-      const effectiveReward = effectivePriceType === 'free' ? 0 : rewardAmount;
-      const effectiveSexRestriction: SexRestriction = isOnlineCategory ? 'none' : sexRestriction;
+      const effectiveReward = effectivePriceType === 'free' ? 0 : Math.max(0, Math.min(100000, rewardAmount));
 
       const payload: Partial<PostItem> = {
         category,
@@ -683,17 +731,24 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
         minTrustScoreRequired: 80,
       };
 
-      if (isEditing && editingPost && onUpdatePost) {
-        await onUpdatePost(editingPost.id, payload);
-      } else {
-        onCreatePost(payload);
-      }
-      if (asDraft) {
+      let saveResult: boolean | void = true;
+      try {
+        if (isEditing && editingPost && onUpdatePost) {
+          saveResult = await onUpdatePost(editingPost.id, payload);
+        } else {
+          saveResult = await onCreatePost(payload);
+        }
+      } catch {
         onShowToast?.(
           lang === 'zh'
-            ? '已儲存草稿，可至「個人 > 我的任務管理 > 草稿」隨時繼續編輯'
-            : 'Draft saved under Profile > My Tasks > Drafts'
+            ? '發佈或儲存任務失敗，請檢查網路連線與權限狀態後再試。'
+            : 'Failed to save task. Please check your connection and try again.'
         );
+        return;
+      }
+
+      if (saveResult === false) {
+        return;
       }
       onClose();
     } finally {
@@ -706,49 +761,6 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     e.preventDefault();
     await submitTaskPayload(false);
   };
-
-  const parsedDeadlineObj = (() => {
-    const d = new Date(deadlineValue);
-    return Number.isNaN(d.getTime()) ? computePresetDeadline('2h') : d;
-  })();
-
-  const applyNewDateParts = (year: number, monthIdx: number, day: number) => {
-    const next = new Date(parsedDeadlineObj);
-    next.setFullYear(year, monthIdx, day);
-    if (next.getTime() <= Date.now()) {
-      const nowPlus = new Date(Date.now() + 30 * 60000);
-      next.setHours(nowPlus.getHours(), nowPlus.getMinutes(), 0, 0);
-    }
-    setTimeOption('custom_time');
-    setDeadlineValue(toDatetimeLocalValue(next));
-  };
-
-  const selectedHour24 = parsedDeadlineObj.getHours();
-  const selectedPeriod: 'AM' | 'PM' = selectedHour24 >= 12 ? 'PM' : 'AM';
-  const selectedHour12 = selectedHour24 % 12 === 0 ? 12 : selectedHour24 % 12;
-  const selectedMinuteBucket = Math.min(55, Math.round(parsedDeadlineObj.getMinutes() / 5) * 5);
-
-  const applyTimePart = (hour12: number, minute: number, period: 'AM' | 'PM') => {
-    const next = new Date(parsedDeadlineObj);
-    let h24 = hour12 % 12;
-    if (period === 'PM') h24 += 12;
-    next.setHours(h24, minute, 0, 0);
-    setTimeOption('custom_time');
-    setDeadlineValue(toDatetimeLocalValue(next));
-  };
-
-  const hourWheelOptions: WheelPickerOption<string>[] = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((h) => ({
-    id: String(h),
-    label: String(h).padStart(2, '0'),
-  }));
-  const minuteWheelOptions: WheelPickerOption<string>[] = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => ({
-    id: String(m),
-    label: String(m).padStart(2, '0'),
-  }));
-  const periodWheelOptions: WheelPickerOption<'AM' | 'PM'>[] = [
-    { id: 'AM', label: lang === 'zh' ? '上午' : 'AM' },
-    { id: 'PM', label: lang === 'zh' ? '下午' : 'PM' },
-  ];
 
   const locationWheelOptions: WheelPickerOption<string>[] = [
     ...visiblePresetLocations.map((l) => ({
@@ -812,6 +824,106 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Multi-Drafts Box Bar (Top of Create Task Modal) */}
+        {(!isEditing || isEditingDraft) && (
+          <div className="px-5 pt-2.5 pb-1 shrink-0 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDraftBox((v) => !v)}
+                className={`px-3.5 py-2 rounded-2xl border text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
+                  showDraftBox
+                    ? `${HIGH_CONTRAST_BUTTON} border-transparent`
+                    : 'bg-white/65 dark:bg-white/[0.08] border-white/80 dark:border-white/15 text-slate-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/14'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {lang === 'zh'
+                    ? `草稿箱（草稿 · ${drafts.length}）`
+                    : `Drafts (${drafts.length})`}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${showDraftBox ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {isEditingDraft && onNewBlankTask && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNewBlankTask();
+                    setShowDraftBox(false);
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 text-[11px] font-bold text-slate-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/14 cursor-pointer"
+                >
+                  {lang === 'zh' ? '新增空白任務' : 'New Blank'}
+                </button>
+              )}
+            </div>
+
+            {showDraftBox && (
+              <div className="rounded-2xl bg-white/75 dark:bg-white/[0.07] border border-white/85 dark:border-white/15 backdrop-blur-xl p-2 max-h-48 overflow-y-auto space-y-1 shadow-sm">
+                {drafts.length === 0 ? (
+                  <div className="py-4 text-center text-xs text-slate-400 dark:text-neutral-400">
+                    {lang === 'zh' ? '目前沒有已儲存的草稿' : 'No saved drafts'}
+                  </div>
+                ) : (
+                  drafts.map((draft) => {
+                    const isActiveDraft = editingPost?.id === draft.id;
+                    const draftTitle =
+                      draft.title?.trim() || (lang === 'zh' ? '未命名草稿' : 'Untitled Draft');
+                    return (
+                      <div
+                        key={draft.id}
+                        className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 transition-colors ${
+                          isActiveDraft
+                            ? 'bg-slate-900/10 dark:bg-white/15'
+                            : 'hover:bg-white/80 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectDraft?.(draft);
+                            setShowDraftBox(false);
+                          }}
+                          className="flex-1 min-w-0 text-left text-xs font-semibold text-slate-900 dark:text-neutral-100 truncate cursor-pointer"
+                        >
+                          {draftTitle}
+                        </button>
+                        {onDeleteDraft && (
+                          <button
+                            type="button"
+                            disabled={deletingDraftId === draft.id}
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              setDeletingDraftId(draft.id);
+                              try {
+                                await onDeleteDraft(draft.id);
+                              } finally {
+                                setDeletingDraftId(null);
+                              }
+                            }}
+                            aria-label={lang === 'zh' ? '刪除此草稿' : 'Delete draft'}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:text-neutral-400 dark:hover:text-rose-400 hover:bg-rose-50/70 dark:hover:bg-rose-950/40 cursor-pointer shrink-0 disabled:opacity-40"
+                          >
+                            {deletingDraftId === draft.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Step Indicator Tabs */}
         <div className="px-5 pt-3 pb-2 flex items-center justify-between gap-1.5 border-b border-white/50 dark:border-white/10 shrink-0">
@@ -1218,8 +1330,16 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                       options={locationWheelOptions}
                       value={isCustomLoc ? '__custom__' : selectedLocName}
                       onChange={(val) => {
+                        const wasDorm =
+                          isFemaleDormLocationName(selectedLocName) ||
+                          isMaleDormLocationName(selectedLocName) ||
+                          selectedLocName.includes('宿舍') ||
+                          selectedLocName.includes('廁所');
                         if (val === '__custom__') {
                           setIsCustomLoc(true);
+                          if (wasDorm) {
+                            setSexRestriction('none');
+                          }
                         } else {
                           setIsCustomLoc(false);
                           setSelectedLocName(val);
@@ -1232,7 +1352,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                             } else if (preset.isMaleDorm && !isFemaleUser) {
                               setSexRestriction('male');
                               setIsAnonymous(false);
+                            } else if (wasDorm) {
+                              setSexRestriction('none');
                             }
+                          } else if (wasDorm) {
+                            setSexRestriction('none');
                           }
                         }
                       }}
@@ -1256,9 +1380,12 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   </fieldset>
                 )}
 
-                {/* iOS 26 Inline Accordion Date & Time Picker */}
+                {/* Native System OS Date & Time Picker */}
                 <fieldset disabled={lockCoreFields} className="space-y-2.5 disabled:opacity-60">
-                  <label className="text-slate-700 dark:text-neutral-200 font-bold flex items-center gap-1">
+                  <label
+                    htmlFor="task-deadline-native"
+                    className="text-slate-700 dark:text-neutral-200 font-bold flex items-center gap-1"
+                  >
                     <Clock className="w-3.5 h-3.5 text-slate-600 dark:text-neutral-300" />
                     <span>{lang === 'zh' ? '截止時間設定' : 'Deadline'}</span>
                   </label>
@@ -1299,19 +1426,14 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                         en: 'Tomorrow',
                         onPick: () => {
                           setTimeOption('tomorrow');
-                          const d = computePresetDeadline('tomorrow');
-                          setDeadlineValue(toDatetimeLocalValue(d));
-                          setCalendarMonth(new Date(d.getFullYear(), d.getMonth(), 1));
+                          setDeadlineValue(toDatetimeLocalValue(computePresetDeadline('tomorrow')));
                         },
                       },
                     ].map((chip) => (
                       <button
                         key={chip.id}
                         type="button"
-                        onClick={() => {
-                          chip.onPick();
-                          setActiveAccordion(null);
-                        }}
+                        onClick={chip.onPick}
                         className="px-3 py-1.5 rounded-full bg-white/60 dark:bg-white/[0.08] hover:bg-white/90 dark:hover:bg-white/15 border border-white/80 dark:border-white/15 text-[11px] font-semibold text-slate-800 dark:text-neutral-100 cursor-pointer transition-colors"
                       >
                         {lang === 'zh' ? chip.zh : chip.en}
@@ -1319,143 +1441,21 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                     ))}
                   </div>
 
-                  {/* Collapsed Date & Time Capsules */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveAccordion((prev) => (prev === 'date' ? null : 'date'))
-                      }
-                      className={`min-h-[42px] px-3.5 py-2 rounded-2xl border text-left flex items-center justify-between gap-2 cursor-pointer transition-all ${
-                        activeAccordion === 'date'
-                          ? `${HIGH_CONTRAST_BUTTON} border-transparent`
-                          : 'bg-white/60 dark:bg-white/[0.08] border-white/80 dark:border-white/15 text-slate-900 dark:text-neutral-100 hover:bg-white/85 dark:hover:bg-white/14'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1.5 font-mono font-bold text-xs truncate">
-                        <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {parsedDeadlineObj.getFullYear()}/{parsedDeadlineObj.getMonth() + 1}/{parsedDeadlineObj.getDate()}
-                        </span>
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveAccordion((prev) => (prev === 'time' ? null : 'time'))
-                      }
-                      className={`min-h-[42px] px-3.5 py-2 rounded-2xl border text-left flex items-center justify-between gap-2 cursor-pointer transition-all ${
-                        activeAccordion === 'time'
-                          ? `${HIGH_CONTRAST_BUTTON} border-transparent`
-                          : 'bg-white/60 dark:bg-white/[0.08] border-white/80 dark:border-white/15 text-slate-900 dark:text-neutral-100 hover:bg-white/85 dark:hover:bg-white/14'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1.5 font-mono font-bold text-xs truncate">
-                        <Clock className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {lang === 'zh'
-                            ? `${selectedPeriod === 'AM' ? '上午' : '下午'} ${String(selectedHour12).padStart(2, '0')}:${String(selectedMinuteBucket).padStart(2, '0')}`
-                            : `${String(selectedHour12).padStart(2, '0')}:${String(selectedMinuteBucket).padStart(2, '0')} ${selectedPeriod}`}
-                        </span>
-                      </span>
-                    </button>
+                  {/* Transparent Liquid Glass Capsule Wrapping Native datetime-local Input */}
+                  <div className="min-h-[46px] px-3.5 py-2 rounded-2xl bg-white/65 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 backdrop-blur-xl flex items-center gap-2.5 focus-within:ring-1 focus-within:ring-slate-900/30 dark:focus-within:ring-white/30">
+                    <Clock className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />
+                    <input
+                      id="task-deadline-native"
+                      type="datetime-local"
+                      value={deadlineValue}
+                      min={toDatetimeLocalValue(new Date())}
+                      onChange={(e) => {
+                        setTimeOption('custom_time');
+                        setDeadlineValue(e.target.value);
+                      }}
+                      className="w-full bg-transparent text-xs font-mono font-bold text-slate-900 dark:text-neutral-50 focus:outline-none cursor-pointer"
+                    />
                   </div>
-
-                  {/* Inline Expanded Calendar Panel */}
-                  {activeAccordion === 'date' && (() => {
-                    const y = calendarMonth.getFullYear();
-                    const m = calendarMonth.getMonth();
-                    const firstWeekday = new Date(y, m, 1).getDay();
-                    const daysInMonth = new Date(y, m + 1, 0).getDate();
-                    const todayStart = new Date();
-                    todayStart.setHours(0, 0, 0, 0);
-                    const cells: Array<number | null> = [
-                      ...Array.from({ length: firstWeekday }, () => null),
-                      ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-                    ];
-                    return (
-                      <div className="p-3 rounded-2xl bg-white/70 dark:bg-white/[0.06] border border-white/80 dark:border-white/15 space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <button
-                            type="button"
-                            onClick={() => setCalendarMonth(new Date(y, m - 1, 1))}
-                            className="w-7 h-7 rounded-full bg-white/70 dark:bg-white/10 flex items-center justify-center cursor-pointer"
-                          >
-                            <ChevronLeft className="w-4 h-4" />
-                          </button>
-                          <span className="font-bold text-xs text-slate-900 dark:text-neutral-100">
-                            {y} 年 {m + 1} 月
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setCalendarMonth(new Date(y, m + 1, 1))}
-                            className="w-7 h-7 rounded-full bg-white/70 dark:bg-white/10 flex items-center justify-center cursor-pointer"
-                          >
-                            <ChevronRight className="w-4 h-4" />
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400">
-                          {['日', '一', '二', '三', '四', '五', '六'].map((d) => (
-                            <span key={d}>{d}</span>
-                          ))}
-                        </div>
-                        <div className="grid grid-cols-7 gap-1">
-                          {cells.map((dayNum, idx) => {
-                            if (!dayNum) return <span key={`empty-${idx}`} />;
-                            const cellDate = new Date(y, m, dayNum);
-                            const isPast = cellDate.getTime() < todayStart.getTime();
-                            const isPicked =
-                              parsedDeadlineObj.getFullYear() === y &&
-                              parsedDeadlineObj.getMonth() === m &&
-                              parsedDeadlineObj.getDate() === dayNum;
-                            return (
-                              <button
-                                key={dayNum}
-                                type="button"
-                                disabled={isPast}
-                                onClick={() => {
-                                  applyNewDateParts(y, m, dayNum);
-                                  setActiveAccordion(null);
-                                }}
-                                className={`h-8 rounded-full font-mono text-xs font-bold transition-all cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed ${
-                                  isPicked
-                                    ? HIGH_CONTRAST_BUTTON
-                                    : 'text-slate-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/12'
-                                }`}
-                              >
-                                {dayNum}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Inline Expanded 3-Column Scroll Time Wheel */}
-                  {activeAccordion === 'time' && (
-                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-2xl bg-white/70 dark:bg-white/[0.06] border border-white/80 dark:border-white/15">
-                      <WheelPicker
-                        options={hourWheelOptions}
-                        value={String(selectedHour12)}
-                        onChange={(h) => applyTimePart(Number(h), selectedMinuteBucket, selectedPeriod)}
-                        ariaLabel={lang === 'zh' ? '小時' : 'Hour'}
-                      />
-                      <WheelPicker
-                        options={minuteWheelOptions}
-                        value={String(selectedMinuteBucket)}
-                        onChange={(min) => applyTimePart(selectedHour12, Number(min), selectedPeriod)}
-                        ariaLabel={lang === 'zh' ? '分鐘' : 'Minute'}
-                      />
-                      <WheelPicker
-                        options={periodWheelOptions}
-                        value={selectedPeriod}
-                        onChange={(p) => applyTimePart(selectedHour12, selectedMinuteBucket, p)}
-                        ariaLabel={lang === 'zh' ? '上午或下午' : 'AM or PM'}
-                      />
-                    </div>
-                  )}
                 </fieldset>
               </>
             )}
@@ -1536,6 +1536,66 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   </fieldset>
                 )}
 
+                {/* Same Biological Sex Restriction Toggle Switch */}
+                {!isOnlineCategory && (
+                  <div className="p-3.5 bg-white/50 dark:bg-white/[0.05] border border-white/75 dark:border-white/12 rounded-2xl flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <ShieldCheck className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-1.5 flex-wrap">
+                          <span>
+                            {lang === 'zh' ? '限定同生理性別接單' : 'Same Biological Sex Only'}
+                          </span>
+                          {isDormOrRestroomLoc && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-slate-900/10 dark:bg-white/12 text-[10px] font-bold text-slate-700 dark:text-neutral-200">
+                              {lang === 'zh' ? '宿舍／廁所自動鎖定' : 'Dorm / Restroom Locked'}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-snug">
+                          {isDormOrRestroomLoc
+                            ? lang === 'zh'
+                              ? `已偵測宿舍或廁所地點，強制僅限「${isMaleUser ? '生理男性' : '生理女性'}」接單並採實名保障。`
+                              : `Dorm/restroom location locked to ${isMaleUser ? 'male' : 'female'} real-name peers.`
+                            : hasSexRestriction
+                              ? lang === 'zh'
+                                ? `僅限「${isMaleUser ? '生理男性' : '生理女性'}」同學可見與接單（將自動採實名模式）。`
+                                : `Restricted to ${isMaleUser ? 'male' : 'female'} verified members (real-name).`
+                              : lang === 'zh'
+                                ? `開放全體政大驗證同學接單（開啟後限定${isMaleUser ? '生理男性' : '生理女性'}）。`
+                                : 'Open to all verified NCCU students.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={hasSexRestriction}
+                      aria-label={lang === 'zh' ? '限定同生理性別接單' : 'Same Biological Sex Only'}
+                      disabled={lockCoreFields || isDormOrRestroomLoc}
+                      onClick={() =>
+                        handleSelectSexRestriction(
+                          hasSexRestriction ? 'none' : isMaleUser ? 'male' : 'female'
+                        )
+                      }
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
+                        hasSexRestriction
+                          ? 'bg-[#18191D] dark:bg-white border-transparent'
+                          : 'bg-slate-300/80 dark:bg-white/15 border-white/60 dark:border-white/20'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 transform rounded-full shadow-sm transition-transform ${
+                          hasSexRestriction
+                            ? 'translate-x-5 bg-white dark:bg-[#18191D]'
+                            : 'translate-x-0.5 bg-white dark:bg-neutral-200'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                )}
+
                 {/* Anonymous & Dorm Restriction */}
                 <div className="p-3.5 bg-white/50 dark:bg-white/[0.05] border border-white/75 dark:border-white/12 rounded-2xl flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
@@ -1556,7 +1616,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   >
                     {hasSexRestriction
                       ? lang === 'zh'
-                        ? '宿區強制實名'
+                        ? '同性別強制實名'
                         : 'Real Name'
                       : effectiveAnonymous
                         ? lang === 'zh'

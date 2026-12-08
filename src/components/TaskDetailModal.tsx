@@ -225,13 +225,24 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               <span className="text-[10px] bg-white/75 dark:bg-white/10 text-slate-700 dark:text-neutral-100 border border-white/85 dark:border-white/15 px-2 py-0.5 rounded font-semibold flex items-center gap-1">
                 <Lock className="w-2.5 h-2.5" />
                 <span>
-                  {effSex === 'female'
-                    ? lang === 'zh'
-                      ? '限定宿舍／廁所（生理女）'
-                      : 'Dorm / Restroom (Bio Female)'
-                    : lang === 'zh'
-                      ? '限定宿舍／廁所（生理男）'
-                      : 'Dorm / Restroom (Bio Male)'}
+                  {isFemaleDormLocationName(post.locationName) ||
+                  isMaleDormLocationName(post.locationName) ||
+                  post.locationName.includes('宿舍') ||
+                  post.locationName.includes('廁所')
+                    ? effSex === 'female'
+                      ? lang === 'zh'
+                        ? '限定宿舍／廁所（生理女）'
+                        : 'Dorm / Restroom (Bio Female)'
+                      : lang === 'zh'
+                        ? '限定宿舍／廁所（生理男）'
+                        : 'Dorm / Restroom (Bio Male)'
+                    : effSex === 'female'
+                      ? lang === 'zh'
+                        ? '限定同生理性別（生理女）'
+                        : 'Same-Sex Only (Bio Female)'
+                      : lang === 'zh'
+                        ? '限定同生理性別（生理男）'
+                        : 'Same-Sex Only (Bio Male)'}
                 </span>
               </span>
             )}

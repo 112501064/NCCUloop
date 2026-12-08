@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CampusZone, Language, PostItem, UserProfile } from '../types';
+import { CampusZone, Language, PostItem, SexRestriction, UserProfile } from '../types';
 import {
   calculateHaversineDistanceMeters,
   Coordinates,
   findNearestLandmark,
   formatDistance,
+  isFemaleDormLocationName,
+  isMaleDormLocationName,
   NCCU_CAMPUS_CENTER,
 } from '../utils/lbs';
 import {
@@ -422,7 +424,19 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   const visiblePosts = useMemo(
     () =>
       posts.filter((p) => {
+        if (p.status === 'draft') return false;
         if (p.creatorId !== currentUser.id && blockedPeerUids?.has(p.creatorId)) return false;
+        const effSex: SexRestriction =
+          p.sexRestriction ??
+          (p.isFemaleDormOnly || isFemaleDormLocationName(p.locationName)
+            ? 'female'
+            : isMaleDormLocationName(p.locationName)
+              ? 'male'
+              : 'none');
+        if (p.creatorId !== currentUser.id) {
+          if (effSex === 'female' && currentUser.biologicalSex !== 'female') return false;
+          if (effSex === 'male' && currentUser.biologicalSex !== 'male') return false;
+        }
         if (!matchesMapZone(p, zoneFilter)) return false;
         if (
           mapCategoryFilter !== 'all' &&
@@ -432,7 +446,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
         }
         return true;
       }),
-    [posts, currentUser.id, blockedPeerUids, zoneFilter, mapCategoryFilter]
+    [posts, currentUser.id, currentUser.biologicalSex, blockedPeerUids, zoneFilter, mapCategoryFilter]
   );
 
   const activeReferenceCoords = userGpsCoords || currentUser.currentCoordinates;
