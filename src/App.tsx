@@ -169,7 +169,7 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 function readStorage<T>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
+    if (raw === null) return fallback;
     return JSON.parse(raw) as T;
   } catch {
     return fallback;
@@ -2829,7 +2829,21 @@ export default function App() {
         : Date.now() + mins * 60000;
     const title = (newPostData.title?.trim() || '無標題任務').slice(0, 160);
     const description = (newPostData.description || '').trim().slice(0, 2000);
-    const category: PostCategory = newPostData.category || 'marketplace';
+    const allowedCategories: PostCategory[] = [
+      'leftovers',
+      'emergency',
+      'lost_found',
+      'traffic',
+      'marketplace',
+      'rental',
+      'tutor',
+      'skill',
+      'group_buy',
+      'online_survey',
+      'other',
+    ];
+    const rawCategory = (newPostData.category || 'marketplace') as PostCategory;
+    const category: PostCategory = allowedCategories.includes(rawCategory) ? rawCategory : 'other';
     const isOnlineTask = category === 'online_survey' || Boolean(newPostData.isOnline);
     const location = isOnlineTask
       ? '線上進行'
@@ -2880,6 +2894,10 @@ export default function App() {
       .map((tag) => String(tag).trim())
       .filter(Boolean)
       .slice(0, 10);
+    const safeTrustScore = Math.max(
+      0,
+      Math.min(100, Number.isFinite(currentUser.trustScore) ? currentUser.trustScore : 90)
+    );
 
     if (isFirebaseVerified && firebaseUser) {
       const payload: Record<string, unknown> = {
@@ -2906,7 +2924,7 @@ export default function App() {
         creatorUid: firebaseUser.uid,
         creatorName: myNick,
         creatorEmail: firebaseUser.email || currentUser.nccuEmail,
-        creatorTrustScore: Math.max(0, Math.min(100, currentUser.trustScore)),
+        creatorTrustScore: safeTrustScore,
         status: targetStatus,
         timeOption: String(newPostData.timeOption || '2h').slice(0, 32),
         remainingMinutes: mins,
@@ -2934,7 +2952,62 @@ export default function App() {
       }
 
       try {
-        await addDoc(collection(db, 'tasks'), payload);
+        const docRef = await addDoc(collection(db, 'tasks'), payload);
+        const nowMs = Date.now();
+        const optimisticPost: PostItem = {
+          id: docRef.id,
+          creatorId: firebaseUser.uid,
+          creatorName: myNick,
+          creatorRealName: isSexRestricted || !isAnonymous ? myReal : undefined,
+          creatorGender: currentUser.gender,
+          creatorTrustScore: safeTrustScore,
+          isCreatorAnonymous: isAnonymous,
+          creatorAnonAlias: isAnonymous ? '匿名同學' : undefined,
+          isFemaleDormOnly: isFemaleDormTask,
+          sexRestriction,
+          category,
+          isOnline: isOnlineTask,
+          imageUrl: cleanImageUrl,
+          mutualDirection: effectiveMutualDirection,
+          subcategory: newPostData.subcategory,
+          tutorThreshold: cleanThreshold || undefined,
+          title,
+          titleEn: newPostData.titleEn?.trim() || title,
+          description,
+          descriptionEn: newPostData.descriptionEn?.trim() || description,
+          tags: safeTags.length > 0 ? safeTags : ['#政大互助'],
+          rewardAmount: price,
+          escrowDeposit: price,
+          paymentMethod,
+          paymentDirection,
+          paymentNote: price > 0 ? newPostData.paymentNote?.trim() || undefined : undefined,
+          payerRole:
+            price > 0 && paymentDirection === 'creator_pays'
+              ? 'creator'
+              : price > 0 && paymentDirection === 'accepter_pays'
+                ? 'fulfiller'
+                : undefined,
+          totalQuota: totalQty,
+          remainingQuota: qty,
+          timeOption: (newPostData.timeOption || '2h') as TimeOption,
+          remainingMinutes: mins,
+          timeRemainingText: formatRemainingMinutes(mins, lang),
+          status: targetStatus,
+          locationName: location,
+          locationNameEn: localizeLocationName(location, 'en', newPostData.locationNameEn),
+          locationCoordinates: resolvedCoordinates,
+          locationZone,
+          femaleOnlyRecommended: isFemaleDormTask || Boolean(newPostData.femaleOnlyRecommended),
+          minTrustScoreRequired: 60,
+          createdAt: lang === 'zh' ? '剛剛' : 'Just now',
+          expiresAt: formatRemainingMinutes(mins, lang),
+          createdAtMs: nowMs,
+          expireAtMs,
+        };
+        setFirestorePosts((prev) => [
+          optimisticPost,
+          ...prev.filter((p) => p.id !== optimisticPost.id),
+        ]);
         showToast(
           targetStatus === 'draft'
             ? lang === 'zh'
@@ -3262,6 +3335,41 @@ export default function App() {
 
       try {
         await updateDoc(doc(db, 'tasks', postId), patch);
+        setFirestorePosts((prev) =>
+          prev.map((p) =>
+            p.id === postId
+              ? {
+                  ...p,
+                  ...updates,
+                  category: nextCategory,
+                  isOnline: isOnlineTask,
+                  imageUrl: hasImageUpdate ? cleanUpdatedImage : p.imageUrl,
+                  title: title || p.title,
+                  description,
+                  mutualDirection: effectiveMutualDirection,
+                  locationName: effectiveLocation || p.locationName,
+                  locationNameEn: localizeLocationName(effectiveLocation || p.locationName, 'en'),
+                  locationCoordinates: resolvedCoords,
+                  locationZone,
+                  rewardAmount: price,
+                  escrowDeposit: price,
+                  paymentMethod,
+                  paymentDirection,
+                  remainingQuota: nextRemaining,
+                  totalQuota: nextTotal,
+                  isFemaleDormOnly: isFemaleDormTask,
+                  sexRestriction,
+                  isCreatorAnonymous: isAnonymous,
+                  creatorRealName: isSexRestricted || !isAnonymous ? myReal : p.creatorRealName,
+                  status: nextStatus,
+                  remainingMinutes: mins,
+                  expireAtMs,
+                  timeRemainingText: formatRemainingMinutes(mins, lang),
+                  expiresAt: formatRemainingMinutes(mins, lang),
+                }
+              : p
+          )
+        );
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `tasks/${postId}`);
         return false;
@@ -6470,7 +6578,7 @@ export default function App() {
     return posts.filter(
       (p) =>
         p.creatorId === currentUser.id ||
-        (p.status === 'draft' && p.id.startsWith('post_') && localDraftIdSet.has(p.id))
+        (p.status === 'draft' && localDraftIdSet.has(p.id))
     );
   }, [posts, localPosts, currentUser.id]);
 

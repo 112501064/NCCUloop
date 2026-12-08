@@ -235,7 +235,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       const matched = NCCU_LANDMARKS.find(
         (l) => l.name === cleanLoc || cleanLoc.includes(l.name)
       );
-      if (matched) {
+      if (editingPost.category === 'online_survey' || cleanLoc === '線上進行') {
+        setIsCustomLoc(false);
+        setSelectedLocName('總圖書館');
+        setCustomLocationName('');
+      } else if (matched) {
         setIsCustomLoc(false);
         setSelectedLocName(matched.name);
         setCustomLocationName('');
@@ -598,18 +602,24 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
     try {
       if (!asDraft) {
-        const modData = await moderateTaskContent({
-          title: title.trim() || editingPost?.title || '',
-          category,
-          tutorThreshold: category === 'tutor' ? tutorThreshold.trim() : '',
-          description: description.trim(),
-          paymentNote: paymentNote.trim(),
-          imageUrl: imageUrl || undefined,
-          location: currentLocName,
-          sexRestriction: hasSexRestriction ? sexRestriction : 'none',
-          userBiologicalSex: currentUser.biologicalSex || '',
-        });
-        setIsModerating(false);
+        let modData = { flagged: false, reasonZh: '', reasonEn: '' };
+        try {
+          modData = await moderateTaskContent({
+            title: title.trim() || editingPost?.title || '',
+            category,
+            tutorThreshold: category === 'tutor' ? tutorThreshold.trim() : '',
+            description: description.trim(),
+            paymentNote: paymentNote.trim(),
+            imageUrl: imageUrl || undefined,
+            location: currentLocName,
+            sexRestriction: hasSexRestriction ? sexRestriction : 'none',
+            userBiologicalSex: currentUser.biologicalSex || '',
+          });
+        } catch {
+          modData = { flagged: false, reasonZh: '', reasonEn: '' };
+        } finally {
+          setIsModerating(false);
+        }
         if (modData.flagged) {
           const reason =
             lang === 'zh'
@@ -671,9 +681,26 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           ? matchedPreset.coordinates
           : meetingCoordinates;
 
-      const parsedDeadlineMs = new Date(deadlineValue).getTime();
+      const parseLocalDatetimeMs = (rawVal: string): number => {
+        const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(
+          rawVal.trim()
+        );
+        if (match) {
+          const [, y, m, d, hh, mm, ss] = match;
+          return new Date(
+            Number(y),
+            Number(m) - 1,
+            Number(d),
+            Number(hh),
+            Number(mm),
+            Number(ss || '0')
+          ).getTime();
+        }
+        return new Date(rawVal).getTime();
+      };
+      const parsedDeadlineMs = parseLocalDatetimeMs(deadlineValue);
       const expireAtMs =
-        !Number.isNaN(parsedDeadlineMs) && parsedDeadlineMs > Date.now()
+        Number.isFinite(parsedDeadlineMs) && parsedDeadlineMs > Date.now()
           ? parsedDeadlineMs
           : Date.now() + 120 * 60000;
       const mins = Math.max(5, Math.min(10080, Math.round((expireAtMs - Date.now()) / 60000)));
@@ -957,7 +984,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
         </div>
 
         {/* Scrollable Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
           {isCreateLocked && (
             <div className="p-3 bg-rose-50/90 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 rounded-xl flex items-center gap-2 text-rose-800 dark:text-rose-200 font-semibold">
               <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
@@ -1448,7 +1475,6 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                       id="task-deadline-native"
                       type="datetime-local"
                       value={deadlineValue}
-                      min={toDatetimeLocalValue(new Date())}
                       onChange={(e) => {
                         setTimeOption('custom_time');
                         setDeadlineValue(e.target.value);

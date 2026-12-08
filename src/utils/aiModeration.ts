@@ -4,6 +4,39 @@ export interface AiModerationResult {
   reasonEn: string;
 }
 
+const MODERATION_TIMEOUT_MS = 7000;
+
+async function fetchModerationWithTimeout(
+  url: string,
+  payload: Record<string, unknown>,
+  timeoutMs = MODERATION_TIMEOUT_MS
+): Promise<AiModerationResult> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    if (!res.ok) return { flagged: false, reasonZh: '', reasonEn: '' };
+    const data = (await res.json().catch(() => null)) as Partial<AiModerationResult> | null;
+    if (!data || typeof data !== 'object') {
+      return { flagged: false, reasonZh: '', reasonEn: '' };
+    }
+    return {
+      flagged: data.flagged === true,
+      reasonZh: typeof data.reasonZh === 'string' ? data.reasonZh : '',
+      reasonEn: typeof data.reasonEn === 'string' ? data.reasonEn : '',
+    };
+  } catch {
+    return { flagged: false, reasonZh: '', reasonEn: '' };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function moderateTaskContent(params: {
   title: string;
   category: string;
@@ -15,22 +48,7 @@ export async function moderateTaskContent(params: {
   sexRestriction: string;
   userBiologicalSex?: string;
 }): Promise<AiModerationResult> {
-  try {
-    const res = await fetch('/api/tasks/moderate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    });
-    if (!res.ok) return { flagged: false, reasonZh: '', reasonEn: '' };
-    const data = (await res.json().catch(() => ({}))) as Partial<AiModerationResult>;
-    return {
-      flagged: Boolean(data.flagged),
-      reasonZh: typeof data.reasonZh === 'string' ? data.reasonZh : '',
-      reasonEn: typeof data.reasonEn === 'string' ? data.reasonEn : '',
-    };
-  } catch {
-    return { flagged: false, reasonZh: '', reasonEn: '' };
-  }
+  return fetchModerationWithTimeout('/api/tasks/moderate', params);
 }
 
 export async function moderateProfileContent(params: {
@@ -38,22 +56,7 @@ export async function moderateProfileContent(params: {
   bio?: string;
   avatarDataUrl?: string;
 }): Promise<AiModerationResult> {
-  try {
-    const res = await fetch('/api/profile/moderate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    });
-    if (!res.ok) return { flagged: false, reasonZh: '', reasonEn: '' };
-    const data = (await res.json().catch(() => ({}))) as Partial<AiModerationResult>;
-    return {
-      flagged: Boolean(data.flagged),
-      reasonZh: typeof data.reasonZh === 'string' ? data.reasonZh : '',
-      reasonEn: typeof data.reasonEn === 'string' ? data.reasonEn : '',
-    };
-  } catch {
-    return { flagged: false, reasonZh: '', reasonEn: '' };
-  }
+  return fetchModerationWithTimeout('/api/profile/moderate', params);
 }
 
 export async function moderateGenericContent(params: {
@@ -61,22 +64,7 @@ export async function moderateGenericContent(params: {
   text?: string;
   imageDataUrls?: string[];
 }): Promise<AiModerationResult> {
-  try {
-    const res = await fetch('/api/ai/moderate-content', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    });
-    if (!res.ok) return { flagged: false, reasonZh: '', reasonEn: '' };
-    const data = (await res.json().catch(() => ({}))) as Partial<AiModerationResult>;
-    return {
-      flagged: Boolean(data.flagged),
-      reasonZh: typeof data.reasonZh === 'string' ? data.reasonZh : '',
-      reasonEn: typeof data.reasonEn === 'string' ? data.reasonEn : '',
-    };
-  } catch {
-    return { flagged: false, reasonZh: '', reasonEn: '' };
-  }
+  return fetchModerationWithTimeout('/api/ai/moderate-content', params);
 }
 
 /**
