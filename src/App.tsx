@@ -8,11 +8,13 @@ import {
   IRIDESCENT_MODAL_FRAME,
   SPRING_PHYSICS,
 } from './utils/glass';
-import { PrimaryTaskCategory } from './utils/categories';
+import { PrimaryTaskCategory, getCategoryLabel } from './utils/categories';
 import { onAuthStateChanged, signOut, User as FirebaseUser } from 'firebase/auth';
 import {
   doc,
   getDoc,
+  getDocs,
+  limit,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -128,6 +130,7 @@ const STORAGE_KEYS = {
   NOTIFICATIONS: 'nccu_loop_notifications_v1',
   FEEDBACKS: 'nccu_loop_feedbacks_v1',
   BLOCKS: 'nccu_loop_blocks_v1',
+  LOCAL_PROFILES: 'nccu_loop_profiles_v1',
   CHAT_READ: 'nccu_loop_chat_read_v1',
   SEEN_TIPS: 'nccu_loop_seen_tips_v1',
   SEEN_NOTIFS: 'nccu_loop_seen_notifs_v1',
@@ -174,6 +177,248 @@ function readStorage<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+let legacyMigrationRan = false;
+
+function mergeArrayById<T extends { id?: string }>(existing: T[], incoming: T[]): T[] {
+  const map = new Map<string, T>();
+  existing.forEach((item) => {
+    if (item && typeof item.id === 'string' && item.id) {
+      map.set(item.id, item);
+    }
+  });
+  incoming.forEach((item) => {
+    if (item && typeof item.id === 'string' && item.id && !map.has(item.id)) {
+      map.set(item.id, item);
+    }
+  });
+  return Array.from(map.values());
+}
+
+function ensureLegacyStorageMigrated(): void {
+  if (legacyMigrationRan || typeof window === 'undefined' || !window.localStorage) return;
+  legacyMigrationRan = true;
+
+  try {
+    const storage = window.localStorage;
+    const canonicalSet = new Set(Object.values(STORAGE_KEYS));
+
+    const foundPosts: PostItem[] = [];
+    const foundDeletedIds: string[] = [];
+    const foundOrders: OrderItem[] = [];
+    const foundOrderMsgs: Record<string, OrderMessage[]> = {};
+    const foundReviews: ReviewItem[] = [];
+    const foundReports: ReportItem[] = [];
+    const foundNotifications: NotificationItem[] = [];
+    const foundFeedbacks: FeedbackItem[] = [];
+    const foundBlocks: UserBlockItem[] = [];
+
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (!key || canonicalSet.has(key)) continue;
+      if (!/(nccu|loop|compass|campus|task|post|draft|order|review|report|notif|feedback|block)/i.test(key)) {
+        continue;
+      }
+
+      const raw = storage.getItem(key);
+      if (!raw || (raw[0] !== '[' && raw[0] !== '{')) continue;
+
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+
+      if (/deleted_post|deletedPost/i.test(key) && Array.isArray(parsed)) {
+        parsed.forEach((id) => {
+          if (typeof id === 'string' && id) foundDeletedIds.push(id);
+        });
+        continue;
+      }
+
+      if (
+        /(order_msg|orderMsg|chat_msg|messages)/i.test(key) &&
+        parsed &&
+        !Array.isArray(parsed) &&
+        typeof parsed === 'object'
+      ) {
+        Object.entries(parsed as Record<string, unknown>).forEach(([orderId, list]) => {
+          if (!Array.isArray(list)) return;
+          const validMsgs = list.filter(
+            (m): m is OrderMessage =>
+              Boolean(m && typeof m === 'object' && 'id' in m && 'text' in m)
+          );
+          if (validMsgs.length > 0) {
+            foundOrderMsgs[orderId] = mergeArrayById(foundOrderMsgs[orderId] || [], validMsgs);
+          }
+        });
+        continue;
+      }
+
+      if (!Array.isArray(parsed) || parsed.length === 0) continue;
+
+      if (/(post|task|draft)/i.test(key) && !/(bookmark|seen|read)/i.test(key)) {
+        parsed.forEach((item) => {
+          if (item && typeof item === 'object' && 'id' in item && ('title' in item || 'category' in item)) {
+            foundPosts.push(item as PostItem);
+          }
+        });
+      } else if (/order/i.test(key)) {
+        parsed.forEach((item) => {
+          if (item && typeof item === 'object' && 'id' in item && 'taskId' in item && 'creatorUid' in item) {
+            foundOrders.push(item as OrderItem);
+          }
+        });
+      } else if (/review/i.test(key)) {
+        parsed.forEach((item) => {
+          if (item && typeof item === 'object' && 'id' in item && 'revieweeUid' in item) {
+            foundReviews.push(item as ReviewItem);
+          }
+        });
+      } else if (/report/i.test(key)) {
+        parsed.forEach((item) => {
+          if (item && typeof item === 'object' && 'id' in item && 'reasonCategory' in item) {
+            foundReports.push(item as ReportItem);
+          }
+        });
+      } else if (/notif/i.test(key) && !/(seen|pushed)/i.test(key)) {
+        parsed.forEach((item) => {
+          if (item && typeof item === 'object' && 'id' in item && 'recipientUid' in item && 'title' in item) {
+            foundNotifications.push(item as NotificationItem);
+          }
+        });
+      } else if (/feedback/i.test(key)) {
+        parsed.forEach((item) => {
+          if (item && typeof item === 'object' && 'id' in item && 'content' in item && 'uid' in item) {
+            foundFeedbacks.push(item as FeedbackItem);
+          }
+        });
+      } else if (/block/i.test(key)) {
+        parsed.forEach((item) => {
+          if (item && typeof item === 'object' && 'id' in item && 'blockerUid' in item && 'blockedUid' in item) {
+            foundBlocks.push(item as UserBlockItem);
+          }
+        });
+      }
+    }
+
+    if (foundPosts.length > 0) {
+      const existingRaw = storage.getItem(STORAGE_KEYS.POSTS);
+      const existing = existingRaw ? (JSON.parse(existingRaw) as PostItem[]) : [];
+      const merged = mergeArrayById(Array.isArray(existing) ? existing : [], foundPosts);
+      storage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(merged));
+    }
+    if (foundDeletedIds.length > 0) {
+      const existing = readStorage<string[]>(STORAGE_KEYS.DELETED_POSTS, []);
+      const merged = Array.from(new Set([...(Array.isArray(existing) ? existing : []), ...foundDeletedIds]));
+      storage.setItem(STORAGE_KEYS.DELETED_POSTS, JSON.stringify(merged));
+    }
+    if (foundOrders.length > 0) {
+      const existing = readStorage<OrderItem[]>(STORAGE_KEYS.ORDERS, []);
+      storage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(mergeArrayById(existing, foundOrders)));
+    }
+    if (Object.keys(foundOrderMsgs).length > 0) {
+      const existing = readStorage<Record<string, OrderMessage[]>>(STORAGE_KEYS.ORDER_MSGS, {});
+      const merged: Record<string, OrderMessage[]> = { ...existing };
+      Object.entries(foundOrderMsgs).forEach(([orderId, list]) => {
+        merged[orderId] = mergeArrayById(merged[orderId] || [], list);
+      });
+      storage.setItem(STORAGE_KEYS.ORDER_MSGS, JSON.stringify(merged));
+    }
+    if (foundReviews.length > 0) {
+      const existing = readStorage<ReviewItem[]>(STORAGE_KEYS.REVIEWS, []);
+      storage.setItem(STORAGE_KEYS.REVIEWS, JSON.stringify(mergeArrayById(existing, foundReviews)));
+    }
+    if (foundReports.length > 0) {
+      const existing = readStorage<ReportItem[]>(STORAGE_KEYS.REPORTS, []);
+      storage.setItem(STORAGE_KEYS.REPORTS, JSON.stringify(mergeArrayById(existing, foundReports)));
+    }
+    if (foundNotifications.length > 0) {
+      const existing = readStorage<NotificationItem[]>(STORAGE_KEYS.NOTIFICATIONS, []);
+      storage.setItem(
+        STORAGE_KEYS.NOTIFICATIONS,
+        JSON.stringify(mergeArrayById(existing, foundNotifications))
+      );
+    }
+    if (foundFeedbacks.length > 0) {
+      const existing = readStorage<FeedbackItem[]>(STORAGE_KEYS.FEEDBACKS, []);
+      storage.setItem(
+        STORAGE_KEYS.FEEDBACKS,
+        JSON.stringify(mergeArrayById(existing, foundFeedbacks))
+      );
+    }
+    if (foundBlocks.length > 0) {
+      const existing = readStorage<UserBlockItem[]>(STORAGE_KEYS.BLOCKS, []);
+      storage.setItem(STORAGE_KEYS.BLOCKS, JSON.stringify(mergeArrayById(existing, foundBlocks)));
+    }
+  } catch {
+    // Non-fatal fallback: never fail app startup during migration
+  }
+}
+
+ensureLegacyStorageMigrated();
+
+function userProfileToPublicProfile(profile: UserProfile): PublicProfileItem {
+  return {
+    uid: profile.id,
+    nickname: profile.nickname || profile.name,
+    avatar: profile.avatar,
+    biologicalSex: profile.biologicalSex,
+    department: profile.department,
+    year: profile.year,
+    majorGrade: profile.majorGrade,
+    doubleMajors: profile.doubleMajors,
+    minors: profile.minors,
+    programs: profile.programs,
+    dormLocation: profile.dormLocation,
+    zone: profile.zone,
+    bio: profile.bio,
+    canTutorSubjects: profile.canTutorSubjects,
+    subscribedTags: profile.subscribedTags,
+    trustScore: profile.trustScore,
+    helpCount: profile.helpCount,
+  };
+}
+
+function readLocalProfileDirectory(): Record<string, PublicProfileItem> {
+  const stored = readStorage<Record<string, PublicProfileItem>>(STORAGE_KEYS.LOCAL_PROFILES, {});
+  const map: Record<string, PublicProfileItem> = {};
+  DEMO_USERS.forEach((u) => {
+    map[u.id] = userProfileToPublicProfile(u);
+  });
+  Object.entries(stored).forEach(([uid, item]) => {
+    if (item && typeof item === 'object') {
+      map[uid] = item;
+    }
+  });
+  return map;
+}
+
+function syncLocalProfileDirectory(profile: UserProfile): void {
+  try {
+    const dir = readLocalProfileDirectory();
+    dir[profile.id] = userProfileToPublicProfile(profile);
+    window.localStorage.setItem(STORAGE_KEYS.LOCAL_PROFILES, JSON.stringify(dir));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function pickValidMeetingCoordinates(coords?: Coordinates | null): Coordinates | undefined {
+  if (
+    coords &&
+    Number.isFinite(coords.lat) &&
+    Number.isFinite(coords.lng) &&
+    coords.lat > 24.9 &&
+    coords.lat < 25.1 &&
+    coords.lng > 121.4 &&
+    coords.lng < 121.7
+  ) {
+    return { lat: coords.lat, lng: coords.lng };
+  }
+  return undefined;
 }
 
 function normalizeFirestorePaymentMethod(raw: unknown): 'cash_meetup' | 'pre_transfer' | 'free_aid' {
@@ -719,7 +964,11 @@ export default function App() {
   const rawNotifications = useMemo(() => {
     const merged = new Map<string, NotificationItem>();
     localNotifications
-      .filter((n) => n.recipientUid === currentUser.id)
+      .filter(
+        (n) =>
+          n.recipientUid === currentUser.id ||
+          (isAdminUser && n.recipientUid === 'admin_inbox')
+      )
       .forEach((n) => merged.set(n.id, n));
     if (isFirebaseVerified) {
       firestoreNotifications.forEach((n) => merged.set(n.id, n));
@@ -727,7 +976,7 @@ export default function App() {
     return Array.from(merged.values()).sort(
       (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
     );
-  }, [isFirebaseVerified, firestoreNotifications, localNotifications, currentUser.id]);
+  }, [isFirebaseVerified, firestoreNotifications, localNotifications, currentUser.id, isAdminUser]);
 
   const seenDerivedNotifIds = useMemo(
     () => new Set(seenNotifsByUid[currentUser.id] || []),
@@ -737,12 +986,16 @@ export default function App() {
   const notifications = useMemo<NotificationItem[]>(() => {
     const items: NotificationItem[] = rawNotifications.map((n) => ({
       ...n,
-      categoryTab: n.categoryTab || 'system',
+      categoryTab:
+        n.categoryTab ||
+        (n.type === 'keyword_match' || n.type === 'admin_report' ? 'received' : 'system'),
       subCategory:
         n.subCategory ||
         (n.type === 'violation_confirmed' || n.type === 'malicious_report_warning'
           ? 'credit_score'
-          : 'reviews_tasks'),
+          : n.type === 'admin_report'
+            ? 'reports_feedback'
+            : 'reviews_tasks'),
     }));
 
     orders.forEach((o) => {
@@ -906,7 +1159,9 @@ export default function App() {
         orderId: rep.orderId,
         taskId: rep.taskId,
         reportId: rep.id,
-        read: seenDerivedNotifIds.has(sentRepId) || rep.status !== 'pending_review',
+        read:
+          seenDerivedNotifIds.has(sentRepId) ||
+          (rep.status !== 'pending_review' && rep.status !== 'pending'),
         createdAtMs: rep.createdAtMs ?? Date.now(),
       });
     });
@@ -1527,6 +1782,19 @@ export default function App() {
       setAdminReportsSynced(false);
     }
 
+    const myNotifsMap = new Map<string, NotificationItem>();
+    const adminNotifsMap = new Map<string, NotificationItem>();
+    const mergeAndSetNotifications = () => {
+      const merged = new Map<string, NotificationItem>();
+      myNotifsMap.forEach((v, k) => merged.set(k, v));
+      adminNotifsMap.forEach((v, k) => merged.set(k, v));
+      const list = Array.from(merged.values()).sort(
+        (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
+      );
+      setFirestoreNotifications(list);
+      setNotificationsReady(true);
+    };
+
     const qNotifications = query(
       collection(db, 'notifications'),
       where('recipientUid', '==', firebaseUser.uid)
@@ -1534,16 +1802,35 @@ export default function App() {
     const unsubNotifications = onSnapshot(
       qNotifications,
       (snapshot) => {
-        const list = snapshot.docs
-          .map(mapNotificationDocToItem)
-          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-        setFirestoreNotifications(list);
-        setNotificationsReady(true);
+        myNotifsMap.clear();
+        snapshot.docs.forEach((docSnap) => {
+          myNotifsMap.set(docSnap.id, mapNotificationDocToItem(docSnap));
+        });
+        mergeAndSetNotifications();
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'notifications');
       }
     );
+
+    let unsubAdminInboxNotifications: (() => void) | null = null;
+    if (isAdminEmail(firebaseUser.email)) {
+      const qAdminNotifications = query(
+        collection(db, 'notifications'),
+        where('recipientUid', '==', 'admin_inbox')
+      );
+      unsubAdminInboxNotifications = onSnapshot(
+        qAdminNotifications,
+        (snapshot) => {
+          adminNotifsMap.clear();
+          snapshot.docs.forEach((docSnap) => {
+            adminNotifsMap.set(docSnap.id, mapNotificationDocToItem(docSnap));
+          });
+          mergeAndSetNotifications();
+        },
+        () => undefined
+      );
+    }
 
     const qMyFeedbacks = query(
       collection(db, 'feedbacks'),
@@ -1655,6 +1942,7 @@ export default function App() {
       unsubMySubmittedReports();
       unsubAdminReports?.();
       unsubNotifications();
+      unsubAdminInboxNotifications?.();
       unsubMyFeedbacks();
       unsubAdminFeedbacks?.();
       unsubMyBlocks?.();
@@ -1718,6 +2006,9 @@ export default function App() {
             canTutorSubjects: Array.isArray(d.canTutorSubjects)
               ? d.canTutorSubjects.map(String)
               : undefined,
+            subscribedTags: Array.isArray(d.subscribedTags)
+              ? d.subscribedTags.map(String)
+              : undefined,
             trustScore: typeof d.trustScore === 'number' ? d.trustScore : 90,
             helpCount: typeof d.helpCount === 'number' ? d.helpCount : 0,
           };
@@ -1744,27 +2035,7 @@ export default function App() {
   }, [isFirebaseVerified, firebaseUser, visiblePeerUidsKey]);
 
   const publicProfilesByUid = useMemo<Record<string, PublicProfileItem>>(() => {
-    const map: Record<string, PublicProfileItem> = {};
-    DEMO_USERS.forEach((u) => {
-      map[u.id] = {
-        uid: u.id,
-        nickname: u.nickname || u.name,
-        avatar: u.avatar,
-        biologicalSex: u.biologicalSex,
-        department: u.department,
-        year: u.year,
-        majorGrade: u.majorGrade,
-        doubleMajors: u.doubleMajors,
-        minors: u.minors,
-        programs: u.programs,
-        dormLocation: u.dormLocation,
-        zone: u.zone,
-        bio: u.bio,
-        canTutorSubjects: u.canTutorSubjects,
-        trustScore: u.trustScore,
-        helpCount: u.helpCount,
-      };
-    });
+    const map: Record<string, PublicProfileItem> = readLocalProfileDirectory();
     if (isFirebaseVerified) {
       Object.entries(firestorePublicProfiles).forEach(([uid, profile]) => {
         map[uid] = profile;
@@ -2001,6 +2272,7 @@ export default function App() {
       bio: (profile.bio || '').slice(0, 300),
       zone: profile.zone || 'downhill',
       canTutorSubjects: (profile.canTutorSubjects || []).slice(0, 30),
+      subscribedTags: (profile.subscribedTags || []).slice(0, 30),
       trustScore,
       helpCount,
       updatedAt: serverTimestamp(),
@@ -2090,10 +2362,53 @@ export default function App() {
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
+      syncLocalProfileDirectory(currentUser);
     } catch {
       // ignore
     }
   }, [currentUser]);
+
+  // Cross-tab & cross-account live localStorage pool synchronization
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleStorageSync = (e: StorageEvent) => {
+      if (!e.key || e.newValue === null) return;
+      try {
+        if (e.key === STORAGE_KEYS.POSTS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setLocalPosts(parsed);
+        } else if (e.key === STORAGE_KEYS.DELETED_POSTS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setDeletedPostIds(parsed);
+        } else if (e.key === STORAGE_KEYS.ORDERS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setLocalOrders(parsed);
+        } else if (e.key === STORAGE_KEYS.ORDER_MSGS) {
+          const parsed = JSON.parse(e.newValue);
+          if (parsed && typeof parsed === 'object') setLocalOrderMessagesMap(parsed);
+        } else if (e.key === STORAGE_KEYS.REVIEWS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setLocalReviews(parsed);
+        } else if (e.key === STORAGE_KEYS.REPORTS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setLocalReports(parsed);
+        } else if (e.key === STORAGE_KEYS.NOTIFICATIONS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setLocalNotifications(parsed);
+        } else if (e.key === STORAGE_KEYS.FEEDBACKS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setLocalFeedbacks(parsed);
+        } else if (e.key === STORAGE_KEYS.BLOCKS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setLocalBlocks(parsed);
+        }
+      } catch {
+        // ignore malformed storage updates
+      }
+    };
+    window.addEventListener('storage', handleStorageSync);
+    return () => window.removeEventListener('storage', handleStorageSync);
+  }, []);
 
   useEffect(() => {
     try {
@@ -2586,6 +2901,7 @@ export default function App() {
       if (knownAdminReportIdsRef.current.has(rep.id)) return;
       knownAdminReportIdsRef.current.add(rep.id);
       if (
+        rep.status === 'pending' ||
         rep.status === 'pending_review' ||
         rep.status === 'submitted' ||
         rep.status === 'frozen_escrow'
@@ -2660,11 +2976,14 @@ export default function App() {
           title: n.title,
           body: n.message,
           tag: evId,
-          data: n.orderId
-            ? { tab: 'chats', orderId: n.orderId }
-            : n.taskId
-              ? { tab: 'tasks', taskId: n.taskId }
-              : { openNotifications: true },
+          data:
+            n.type === 'admin_report'
+              ? { openAdmin: true }
+              : n.orderId
+                ? { tab: 'chats', orderId: n.orderId }
+                : n.taskId
+                  ? { tab: 'tasks', taskId: n.taskId }
+                  : { openNotifications: true },
         },
         { uid: currentUser.id, eventId: evId }
       ).then((sent) => {
@@ -2809,6 +3128,116 @@ export default function App() {
     }
   };
 
+  // Fan-out unread notifications when an 'open' task matches other users' subscribed keywords
+  const notifySubscribedKeywordPeers = async (publishedPost: PostItem) => {
+    if (publishedPost.status !== 'open') return;
+    const extraCatText = `${getCategoryLabel(publishedPost.category, 'zh')} ${getCategoryLabel(
+      publishedPost.category,
+      'en'
+    )}`;
+    const effSex: SexRestriction =
+      publishedPost.sexRestriction ?? (publishedPost.isFemaleDormOnly ? 'female' : 'none');
+
+    const matchesSexAndBlocks = (peerUid: string, peerSex?: string): boolean => {
+      if (!peerUid || peerUid === publishedPost.creatorId || peerUid === currentUser.id) {
+        return false;
+      }
+      if (blockedPeerUids.has(peerUid)) return false;
+      if (effSex === 'female' && peerSex !== 'female') return false;
+      if (effSex === 'male' && peerSex !== 'male') return false;
+      return true;
+    };
+
+    const remoteWrittenUids = new Set<string>();
+    const hasValidPostId = /^[a-zA-Z0-9_\-]+$/.test(publishedPost.id);
+
+    if (isFirebaseVerified && firebaseUser && hasValidPostId) {
+      try {
+        const snap = await getDocs(query(collection(db, 'public_profiles'), limit(100)));
+        const tasks: Promise<unknown>[] = [];
+        snap.docs.forEach((profDoc) => {
+          const d = profDoc.data();
+          const peerUid = String(d.uid || profDoc.id);
+          const peerSex = typeof d.biologicalSex === 'string' ? d.biologicalSex : undefined;
+          if (!matchesSexAndBlocks(peerUid, peerSex)) return;
+          const peerTags = Array.isArray(d.subscribedTags) ? d.subscribedTags.map(String) : [];
+          if (peerTags.length === 0) return;
+
+          const matchedTag = findMatchingSubscribedTag(publishedPost, peerTags, extraCatText);
+          if (!matchedTag) return;
+
+          remoteWrittenUids.add(peerUid);
+          const notifTitle = `你追蹤的關鍵字『${matchedTag}』有新任務：${publishedPost.title}`.slice(
+            0,
+            120
+          );
+          const notifMsg = `${publishedPost.locationName} · ${
+            publishedPost.rewardAmount === 0 ? '免費互助' : `NT$ ${publishedPost.rewardAmount}`
+          }`.slice(0, 1000);
+          const eventId = `kw_${publishedPost.id}_${peerUid}`.slice(0, 128);
+
+          tasks.push(
+            addDoc(collection(db, 'notifications'), {
+              recipientUid: peerUid,
+              type: 'keyword_match',
+              title: notifTitle,
+              message: notifMsg,
+              taskId: publishedPost.id,
+              eventId,
+              read: false,
+              createdAt: serverTimestamp(),
+            }).catch(() => undefined)
+          );
+        });
+        if (tasks.length > 0) {
+          await Promise.all(tasks);
+        }
+      } catch {
+        // Silent best-effort fan-out; feed & local notifications still remain intact
+      }
+    }
+
+    const localProfiles = readLocalProfileDirectory();
+    const localKeywordNotifs: NotificationItem[] = [];
+    const nowMs = Date.now();
+
+    Object.values(localProfiles).forEach((peer) => {
+      if (remoteWrittenUids.has(peer.uid)) return;
+      if (isFirebaseVerified && firebaseUser && !peer.uid.startsWith('user_')) return;
+      if (!matchesSexAndBlocks(peer.uid, peer.biologicalSex)) return;
+      const peerTags = peer.subscribedTags || [];
+      if (peerTags.length === 0) return;
+
+      const matchedTag = findMatchingSubscribedTag(publishedPost, peerTags, extraCatText);
+      if (!matchedTag) return;
+
+      const eventId = `kw_${publishedPost.id}_${peer.uid}`.slice(0, 128);
+      localKeywordNotifs.push({
+        id: `notif_kw_${nowMs}_${peer.uid}`,
+        eventId,
+        recipientUid: peer.uid,
+        type: 'keyword_match',
+        categoryTab: 'received',
+        subCategory: 'reviews_tasks',
+        title: `你追蹤的關鍵字『${matchedTag}』有新任務：${publishedPost.title}`.slice(0, 120),
+        message: `${publishedPost.locationName} · ${
+          publishedPost.rewardAmount === 0 ? '免費互助' : `NT$ ${publishedPost.rewardAmount}`
+        }`.slice(0, 1000),
+        taskId: publishedPost.id,
+        read: false,
+        createdAtMs: nowMs,
+      });
+    });
+
+    if (localKeywordNotifs.length > 0) {
+      setLocalNotifications((prev) => {
+        const existingEventIds = new Set(prev.map((n) => n.eventId || n.id));
+        const fresh = localKeywordNotifs.filter((n) => !existingEventIds.has(n.eventId || n.id));
+        return fresh.length > 0 ? [...fresh, ...prev] : prev;
+      });
+    }
+  };
+
   // Publish new task (or save as draft)
   const handleCreatePost = async (newPostData: Partial<PostItem>): Promise<boolean> => {
     const targetStatus: PostStatus = newPostData.status === 'draft' ? 'draft' : 'open';
@@ -2876,10 +3305,11 @@ export default function App() {
       paymentDirection,
       mutualDirection: newPostData.mutualDirection,
     });
-    const resolvedCoordinates = resolveLandmarkCoordinates(
-      location,
-      newPostData.locationCoordinates
-    );
+    const resolvedCoordinates = isOnlineTask
+      ? { lat: 24.9875, lng: 121.5761 }
+      : pickValidMeetingCoordinates(newPostData.meetingCoordinates) ||
+        pickValidMeetingCoordinates(newPostData.locationCoordinates) ||
+        resolveLandmarkCoordinates(location);
     const validZones: CampusZone[] = ['downhill', 'uphill', 'dorms', 'off_campus'];
     const rawZone = newPostData.locationZone || currentZone;
     const locationZone: CampusZone = validZones.includes(rawZone) ? rawZone : 'downhill';
@@ -2996,6 +3426,7 @@ export default function App() {
           locationName: location,
           locationNameEn: localizeLocationName(location, 'en', newPostData.locationNameEn),
           locationCoordinates: resolvedCoordinates,
+          meetingCoordinates: resolvedCoordinates,
           locationZone,
           femaleOnlyRecommended: isFemaleDormTask || Boolean(newPostData.femaleOnlyRecommended),
           minTrustScoreRequired: 60,
@@ -3008,6 +3439,9 @@ export default function App() {
           optimisticPost,
           ...prev.filter((p) => p.id !== optimisticPost.id),
         ]);
+        if (targetStatus === 'open') {
+          void notifySubscribedKeywordPeers(optimisticPost);
+        }
         showToast(
           targetStatus === 'draft'
             ? lang === 'zh'
@@ -3067,6 +3501,7 @@ export default function App() {
       locationName: location,
       locationNameEn: localizeLocationName(location, 'en', newPostData.locationNameEn),
       locationCoordinates: resolvedCoordinates,
+      meetingCoordinates: resolvedCoordinates,
       locationZone: newPostData.locationZone || currentZone,
       femaleOnlyRecommended: isFemaleDormTask || Boolean(newPostData.femaleOnlyRecommended),
       minTrustScoreRequired: 60,
@@ -3076,6 +3511,9 @@ export default function App() {
       expireAtMs,
     };
     setLocalPosts((prev) => [newPost, ...prev]);
+    if (targetStatus === 'open') {
+      void notifySubscribedKeywordPeers(newPost);
+    }
     showToast(
       targetStatus === 'draft'
         ? lang === 'zh'
@@ -3248,13 +3686,16 @@ export default function App() {
                 : expireAtMs > Date.now()
                   ? 'open'
                   : existingPost.status;
-    const resolvedCoords = resolveLandmarkCoordinates(
-      effectiveLocation,
-      updates.locationCoordinates ??
-        (effectiveLocation === existingPost.locationName
-          ? existingPost.locationCoordinates
-          : undefined)
-    );
+    const resolvedCoords = isOnlineTask
+      ? { lat: 24.9875, lng: 121.5761 }
+      : pickValidMeetingCoordinates(updates.meetingCoordinates) ||
+        pickValidMeetingCoordinates(updates.locationCoordinates) ||
+        resolveLandmarkCoordinates(
+          effectiveLocation,
+          effectiveLocation === existingPost.locationName
+            ? existingPost.meetingCoordinates ?? existingPost.locationCoordinates
+            : undefined
+        );
     const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
     const myReal = (currentUser.realName || myNick).slice(0, 64);
     const hasImageUpdate = 'imageUrl' in updates;
@@ -3350,6 +3791,7 @@ export default function App() {
                   locationName: effectiveLocation || p.locationName,
                   locationNameEn: localizeLocationName(effectiveLocation || p.locationName, 'en'),
                   locationCoordinates: resolvedCoords,
+                  meetingCoordinates: resolvedCoords,
                   locationZone,
                   rewardAmount: price,
                   escrowDeposit: price,
@@ -3370,23 +3812,42 @@ export default function App() {
               : p
           )
         );
+        if (existingPost.status === 'draft' && nextStatus === 'open') {
+          void notifySubscribedKeywordPeers({
+            ...existingPost,
+            ...updates,
+            category: nextCategory,
+            isOnline: isOnlineTask,
+            title: title || existingPost.title,
+            description,
+            locationName: effectiveLocation || existingPost.locationName,
+            locationCoordinates: resolvedCoords,
+            meetingCoordinates: resolvedCoords,
+            locationZone,
+            rewardAmount: price,
+            sexRestriction,
+            isFemaleDormOnly: isFemaleDormTask,
+            status: 'open',
+          });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `tasks/${postId}`);
         return false;
       }
     } else {
-      upsertLocalPost(postId, (p) => ({
-        ...p,
+      const updatedLocalPost: PostItem = {
+        ...existingPost,
         ...updates,
         category: nextCategory,
         isOnline: isOnlineTask,
-        imageUrl: hasImageUpdate ? cleanUpdatedImage : p.imageUrl,
+        imageUrl: hasImageUpdate ? cleanUpdatedImage : existingPost.imageUrl,
         title,
         description,
         mutualDirection: effectiveMutualDirection,
         locationName: effectiveLocation,
         locationNameEn: localizeLocationName(effectiveLocation, 'en'),
         locationCoordinates: resolvedCoords,
+        meetingCoordinates: resolvedCoords,
         rewardAmount: price,
         escrowDeposit: price,
         paymentMethod,
@@ -3396,13 +3857,17 @@ export default function App() {
         isFemaleDormOnly: isFemaleDormTask,
         sexRestriction,
         isCreatorAnonymous: isAnonymous,
-        creatorRealName: isSexRestricted || !isAnonymous ? myReal : p.creatorRealName,
+        creatorRealName: isSexRestricted || !isAnonymous ? myReal : existingPost.creatorRealName,
         status: nextStatus,
         remainingMinutes: mins,
         expireAtMs,
         timeRemainingText: formatRemainingMinutes(mins, lang),
         expiresAt: formatRemainingMinutes(mins, lang),
-      }));
+      };
+      upsertLocalPost(postId, () => updatedLocalPost);
+      if (existingPost.status === 'draft' && nextStatus === 'open') {
+        void notifySubscribedKeywordPeers(updatedLocalPost);
+      }
     }
 
     showToast(
@@ -4673,7 +5138,34 @@ export default function App() {
           reportPayload.evidenceUrl = evidenceUrl;
         }
 
-        await addDoc(collection(db, 'reports'), reportPayload);
+        const reportDocRef = await addDoc(collection(db, 'reports'), reportPayload);
+
+        const adminNotifTitle = (
+          order
+            ? `新舉報案件：${taskTitle || '校園互助'}`
+            : `新任務檢舉：${taskTitle || '校園互助'}`
+        ).slice(0, 120);
+        const adminNotifMsg = `${currentUser.nickname || currentUser.name} 舉報「${getDisputeCategoryLabel(category)}」：${cleanDesc}`.slice(
+          0,
+          1000
+        );
+        const adminNotifPayload: Record<string, unknown> = {
+          recipientUid: 'admin_inbox',
+          type: 'admin_report',
+          title: adminNotifTitle,
+          message: adminNotifMsg,
+          reportId: reportDocRef.id,
+          eventId: `admin_rep_${reportDocRef.id}`.slice(0, 128),
+          read: false,
+          createdAt: serverTimestamp(),
+        };
+        if (order?.id && /^[a-zA-Z0-9_\-]+$/.test(order.id)) {
+          adminNotifPayload.orderId = order.id;
+        }
+        if (taskId && /^[a-zA-Z0-9_\-]+$/.test(taskId)) {
+          adminNotifPayload.taskId = taskId;
+        }
+        await addDoc(collection(db, 'notifications'), adminNotifPayload).catch(() => undefined);
 
         if (order && reportedUid && /^[a-zA-Z0-9_\-]+$/.test(reportedUid)) {
           const preStatus =
@@ -4699,8 +5191,9 @@ export default function App() {
         return false;
       }
     } else {
+      const localRepId = `rep_${Date.now()}`;
       const localRep: ReportItem = {
-        id: `rep_${Date.now()}`,
+        id: localRepId,
         orderId: order?.id,
         taskId,
         taskTitle,
@@ -4716,6 +5209,30 @@ export default function App() {
         createdAtMs: Date.now(),
       };
       setLocalReports((prev) => [localRep, ...prev]);
+
+      const adminInboxNotif: NotificationItem = {
+        id: `notif_admin_${localRepId}`,
+        eventId: `admin_rep_${localRepId}`.slice(0, 128),
+        recipientUid: 'admin_inbox',
+        type: 'admin_report',
+        categoryTab: 'received',
+        subCategory: 'reports_feedback',
+        title: (
+          order
+            ? `新舉報案件：${taskTitle || '校園互助'}`
+            : `新任務檢舉：${taskTitle || '校園互助'}`
+        ).slice(0, 120),
+        message: `${currentUser.nickname || currentUser.name} 舉報「${getDisputeCategoryLabel(category)}」：${cleanDesc}`.slice(
+          0,
+          1000
+        ),
+        reportId: localRepId,
+        orderId: order?.id,
+        taskId,
+        read: false,
+        createdAtMs: Date.now(),
+      };
+      setLocalNotifications((prev) => [adminInboxNotif, ...prev]);
 
       if (order && reportedUid) {
         const preStatus =
@@ -4757,7 +5274,7 @@ export default function App() {
 
     if (isFirebaseVerified && firebaseUser) {
       try {
-        await addDoc(collection(db, 'reports'), {
+        const repRef = await addDoc(collection(db, 'reports'), {
           taskId: 'profile_sex_change',
           taskTitle: '生理性別鎖定異動申請',
           reporterUid: firebaseUser.uid,
@@ -4769,13 +5286,24 @@ export default function App() {
           status: 'pending_review',
           createdAt: serverTimestamp(),
         });
+        await addDoc(collection(db, 'notifications'), {
+          recipientUid: 'admin_inbox',
+          type: 'admin_report',
+          title: '新審核案件：生理性別異動申請',
+          message: `${myNick} 送出生理性別鎖定異動申請：${cleanReason}`.slice(0, 1000),
+          reportId: repRef.id,
+          eventId: `admin_rep_${repRef.id}`.slice(0, 128),
+          read: false,
+          createdAt: serverTimestamp(),
+        }).catch(() => undefined);
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, 'reports');
         return;
       }
     } else {
+      const localReqId = `rep_${Date.now()}`;
       const localReq: ReportItem = {
-        id: `rep_${Date.now()}`,
+        id: localReqId,
         taskId: 'profile_sex_change',
         taskTitle: '生理性別鎖定異動申請',
         reporterId: currentUser.id,
@@ -4789,6 +5317,22 @@ export default function App() {
         createdAtMs: Date.now(),
       };
       setLocalReports((prev) => [localReq, ...prev]);
+      setLocalNotifications((prev) => [
+        {
+          id: `notif_admin_${localReqId}`,
+          eventId: `admin_rep_${localReqId}`.slice(0, 128),
+          recipientUid: 'admin_inbox',
+          type: 'admin_report',
+          categoryTab: 'received',
+          subCategory: 'reports_feedback',
+          title: '新審核案件：生理性別異動申請',
+          message: `${myNick} 送出生理性別鎖定異動申請：${cleanReason}`.slice(0, 1000),
+          reportId: localReqId,
+          read: false,
+          createdAtMs: Date.now(),
+        },
+        ...prev,
+      ]);
     }
 
     showToast(
@@ -6014,7 +6558,11 @@ export default function App() {
       }
     } else {
       setLocalNotifications((prev) =>
-        prev.map((n) => (n.recipientUid === currentUser.id ? { ...n, read: true } : n))
+        prev.map((n) =>
+          n.recipientUid === currentUser.id || (isAdminUser && n.recipientUid === 'admin_inbox')
+            ? { ...n, read: true }
+            : n
+        )
       );
     }
   };
@@ -6598,6 +7146,7 @@ export default function App() {
 
   const pendingReportsCount = adminReports.filter(
     (r) =>
+      r.status === 'pending' ||
       r.status === 'pending_review' ||
       r.status === 'submitted' ||
       r.status === 'frozen_escrow'
@@ -6608,7 +7157,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
-      {authCheckLoading && !isOnboarded ? (
+      {!showSplash && (authCheckLoading && !isOnboarded ? (
         <div className="min-h-screen ambient-mesh-bg flex flex-col items-center justify-center p-6 text-slate-600 dark:text-neutral-300 font-sans gap-3">
           <div className="mesh-orb mesh-orb-1" aria-hidden="true" />
           <div className="mesh-orb mesh-orb-2" aria-hidden="true" />
@@ -7393,6 +7942,11 @@ export default function App() {
           setCurrentNavTab('chats');
           setActiveChatOrderId(orderId);
         }}
+        onOpenTask={(taskId) => {
+          setCurrentNavTab('tasks');
+          setSelectedDetailPostId(taskId);
+        }}
+        onOpenAdmin={isAdminUser ? () => setCurrentNavTab('admin') : undefined}
         lang={lang}
       />
 
@@ -7495,7 +8049,7 @@ export default function App() {
           />
         )}
       </div>
-      )}
+      ))}
     </MotionConfig>
   );
 }

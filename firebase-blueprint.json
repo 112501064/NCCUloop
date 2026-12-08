@@ -60,6 +60,7 @@
         "bio": { "type": "string", "maxLength": 300 },
         "zone": { "type": "string", "enum": ["downhill", "uphill", "dorms", "off_campus"] },
         "canTutorSubjects": { "type": "array" },
+        "subscribedTags": { "type": "array" },
         "trustScore": { "type": "number" },
         "helpCount": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -216,7 +217,7 @@
         "reasonCategory": { "type": "string", "enum": ["no_show", "money_dispute", "harassment", "impersonation", "malicious_cancel", "fraud", "sex_change_request", "dangerous_items", "verbal_abuse", "sex_restriction_violation", "spam", "ai_moderation_appeal", "other"] },
         "description": { "type": "string", "maxLength": 1000 },
         "evidenceUrl": { "type": "string", "maxLength": 250000 },
-        "status": { "type": "string", "enum": ["pending_review", "submitted", "frozen_escrow", "confirmed_violation", "dismissed", "malicious_report"] },
+        "status": { "type": "string", "enum": ["pending", "pending_review", "submitted", "frozen_escrow", "confirmed_violation", "dismissed", "malicious_report"] },
         "aiSummary": { "type": "string", "maxLength": 1000 },
         "adminNote": { "type": "string", "maxLength": 500 },
         "reviewedBy": { "type": "string", "maxLength": 128 },
@@ -227,11 +228,11 @@
     },
     "NotificationItem": {
       "title": "NotificationItem",
-      "description": "Formal admin-issued system and violation notifications under notifications/{notificationId}",
+      "description": "System, admin report, keyword match, and violation notifications under notifications/{notificationId}",
       "type": "object",
       "properties": {
         "recipientUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "type": { "type": "string", "enum": ["violation_confirmed", "report_resolved", "malicious_report_warning", "system"] },
+        "type": { "type": "string", "enum": ["violation_confirmed", "report_resolved", "malicious_report_warning", "system", "admin_report", "keyword_match"] },
         "title": { "type": "string", "maxLength": 120 },
         "message": { "type": "string", "maxLength": 1000 },
         "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },

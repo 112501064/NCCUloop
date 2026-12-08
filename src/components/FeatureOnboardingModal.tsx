@@ -132,7 +132,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
     <div
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="fixed inset-0 z-50 w-screen h-screen ambient-mesh-bg flex flex-col justify-between px-5 sm:px-8 pt-[max(env(safe-area-inset-top),24px)] pb-[max(env(safe-area-inset-bottom),24px)] overflow-y-auto select-none transition-colors"
+      className="fixed inset-0 z-[99990] w-screen h-[100dvh] ambient-mesh-bg flex flex-col justify-between px-5 sm:px-8 pt-[max(env(safe-area-inset-top),24px)] pb-[max(env(safe-area-inset-bottom),24px)] overflow-y-auto select-none transition-colors"
     >
       {/* Floating Neutral Monochrome Ambient Mesh Orbs */}
       <div className="mesh-orb mesh-orb-1" aria-hidden="true" />

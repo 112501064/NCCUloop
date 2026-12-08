@@ -220,7 +220,10 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
   const [sendingWarningUid, setSendingWarningUid] = useState<string | null>(null);
 
   const isPendingStatus = (r: ReportItem) =>
-    r.status === 'pending_review' || r.status === 'submitted' || r.status === 'frozen_escrow';
+    r.status === 'pending' ||
+    r.status === 'pending_review' ||
+    r.status === 'submitted' ||
+    r.status === 'frozen_escrow';
 
   const pendingGeneralReports = reports.filter(
     (r) => isPendingStatus(r) && r.reasonCategory !== 'sex_change_request'

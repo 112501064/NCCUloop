@@ -161,6 +161,7 @@ export interface PublicProfileItem {
   zone?: CampusZone;
   bio?: string;
   canTutorSubjects?: string[];
+  subscribedTags?: string[];
   trustScore: number;
   helpCount: number;
 }
@@ -278,6 +279,7 @@ export type DisputeCategory =
   | 'other';             // 其他
 
 export type ReportStatus =
+  | 'pending'
   | 'pending_review'
   | 'submitted'
   | 'frozen_escrow'
@@ -396,7 +398,9 @@ export type NotificationType =
   | 'violation_confirmed'
   | 'report_resolved'
   | 'malicious_report_warning'
-  | 'system';
+  | 'system'
+  | 'admin_report'
+  | 'keyword_match';
 
 export type NotificationCategoryTab = 'sent' | 'received' | 'system';
 

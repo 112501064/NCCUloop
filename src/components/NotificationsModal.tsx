@@ -19,6 +19,8 @@ import {
   CheckCheck,
   MessageSquare,
   ChevronDown,
+  ShieldAlert,
+  ExternalLink,
 } from 'lucide-react';
 
 interface NotificationsModalProps {
@@ -28,6 +30,8 @@ interface NotificationsModalProps {
   onMarkAsRead: (notificationId: string) => Promise<void> | void;
   onMarkAllAsRead: () => Promise<void> | void;
   onOpenOrder?: (orderId: string) => void;
+  onOpenTask?: (taskId: string) => void;
+  onOpenAdmin?: () => void;
   lang: Language;
 }
 
@@ -49,6 +53,12 @@ function formatCompactTime(ms: number | undefined, lang: Language): string {
 
 function getConciseNotifCategory(notif: NotificationItem, lang: Language): string {
   const combined = `${notif.title} ${notif.message}`;
+  if (notif.type === 'admin_report') {
+    return lang === 'zh' ? '管理員舉報案件' : 'Admin Report';
+  }
+  if (notif.type === 'keyword_match') {
+    return lang === 'zh' ? '關鍵字通知' : 'Keyword Alert';
+  }
   if (notif.type === 'violation_confirmed' || notif.type === 'malicious_report_warning' || combined.includes('違規') || combined.includes('審查')) {
     return lang === 'zh' ? '安全審查' : 'Safety Review';
   }
@@ -84,6 +94,8 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   onMarkAsRead,
   onMarkAllAsRead,
   onOpenOrder,
+  onOpenTask,
+  onOpenAdmin,
   lang,
 }) => {
   const [activeTab, setActiveTab] = useState<MinimalTab>('all');
@@ -97,14 +109,15 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
     if (activeTab === 'all') return true;
     const isTaskDynamic =
       Boolean(n.orderId) ||
+      n.type === 'keyword_match' ||
       n.categoryTab === 'sent' ||
       n.categoryTab === 'received' ||
       n.title.includes('接單') ||
       n.title.includes('申請') ||
       n.title.includes('任務') ||
       n.title.includes('評價');
-    if (activeTab === 'tasks') return isTaskDynamic;
-    if (activeTab === 'system') return !isTaskDynamic;
+    if (activeTab === 'tasks') return isTaskDynamic && n.type !== 'admin_report';
+    if (activeTab === 'system') return !isTaskDynamic || n.type === 'admin_report';
     return true;
   });
 
@@ -270,7 +283,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                           {notif.message}
                         </p>
 
-                        {notif.orderId && onOpenOrder && (
+                        {notif.orderId && onOpenOrder ? (
                           <div className="flex justify-end pt-1">
                             <button
                               type="button"
@@ -284,7 +297,35 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                               <span>{lang === 'zh' ? '前往任務聊天室' : 'View Order'}</span>
                             </button>
                           </div>
-                        )}
+                        ) : notif.type === 'admin_report' && onOpenAdmin ? (
+                          <div className="flex justify-end pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenAdmin();
+                              }}
+                              className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
+                            >
+                              <ShieldAlert className="w-3.5 h-3.5" />
+                              <span>{lang === 'zh' ? '前往管理員後台' : 'Open Admin Console'}</span>
+                            </button>
+                          </div>
+                        ) : notif.taskId && onOpenTask ? (
+                          <div className="flex justify-end pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenTask(notif.taskId!);
+                              }}
+                              className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              <span>{lang === 'zh' ? '查看任務詳情' : 'View Task'}</span>
+                            </button>
+                          </div>
+                        ) : null}
                       </motion.div>
                     )}
                   </AnimatePresence>

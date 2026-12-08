@@ -58,6 +58,7 @@ import {
 import { getCategoryMeta, normalizeToPrimaryCategory, PrimaryTaskCategory } from '../utils/categories';
 import { CategoryWheelPicker } from './CategoryWheelPicker';
 import { WheelPicker, WheelPickerOption } from './WheelPicker';
+import { CampusPinPickerMap } from './CampusPinPickerMap';
 import { compressImageFileToDataUrl, moderateTaskContent } from '../utils/aiModeration';
 
 interface PostCreateModalProps {
@@ -677,9 +678,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
       const locCoords = isOnlineCategory
         ? { lat: 24.9875, lng: 121.5761 }
-        : matchedPreset
-          ? matchedPreset.coordinates
-          : meetingCoordinates;
+        : meetingCoordinates;
 
       const parseLocalDatetimeMs = (rawVal: string): number => {
         const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(
@@ -1404,6 +1403,13 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                         className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
                       />
                     )}
+
+                    <div className="px-3 py-1.5 rounded-xl bg-white/50 dark:bg-white/[0.05] border border-white/70 dark:border-white/12 flex items-center justify-between text-[11px] text-slate-600 dark:text-neutral-300">
+                      <span>{lang === 'zh' ? '目前圖釘座標' : 'Pinned Coordinates'}</span>
+                      <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-neutral-100">
+                        {meetingCoordinates.lat.toFixed(4)}, {meetingCoordinates.lng.toFixed(4)}
+                      </span>
+                    </div>
                   </fieldset>
                 )}
 
@@ -1756,7 +1762,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
         )}
       </motion.div>
 
-      {/* Google Map Draggable Pin Modal (#5) */}
+      {/* Interactive Draggable Map Pin Modal (#5) */}
       {showPinModal && (
         <div className={`fixed inset-0 z-[60] flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}>
           <motion.div
@@ -1769,48 +1775,79 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               <div className="flex items-center gap-2">
                 <Compass className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
-                  {lang === 'zh' ? 'Google Map 拖動圖釘精準定位' : 'Draggable Pin Meeting Location'}
+                  {lang === 'zh' ? '地圖點擊／拖動圖釘定位' : 'Interactive Map Pin Picker'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPinModal(false)}
+                aria-label={lang === 'zh' ? '關閉' : 'Close'}
                 className="p-1.5 rounded-full text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4">
+            <div className="p-5 space-y-3.5">
               <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
                 {lang === 'zh'
-                  ? '請在地圖檢視國立政治大學座標，或點擊下方按鈕以微調面交精確經緯度。'
-                  : 'View campus map and adjust precise meeting coordinates.'}
+                  ? '直接點擊或拖曳地圖圖釘，或點選地標圓點快速對齊，系統會同步更新面交地點與經緯度。'
+                  : 'Click or drag anywhere on the campus map (or tap a landmark dot) to update your meeting point and coordinates.'}
               </p>
 
-              {/* Embedded Map View */}
-              <div className="relative w-full h-64 rounded-2xl overflow-hidden border border-white/70 dark:border-white/12 bg-white/40 dark:bg-[#121316]">
-                <iframe
-                  title="NCCU Campus Meeting Pin"
-                  src={`https://maps.google.com/maps?q=${meetingCoordinates.lat},${meetingCoordinates.lng}&z=17&output=embed`}
-                  className="w-full h-full border-0"
-                  loading="lazy"
-                />
-                <div className="absolute inset-x-4 bottom-4 p-2.5 rounded-xl bg-white/88 dark:bg-[#18191D]/88 backdrop-blur-xl border border-white/85 dark:border-white/15 text-slate-900 dark:text-white text-[11px] font-mono flex items-center justify-between shadow-sm">
-                  <span>Lat: {meetingCoordinates.lat.toFixed(4)}, Lng: {meetingCoordinates.lng.toFixed(4)}</span>
-                  <span className="text-slate-800 dark:text-neutral-100 font-bold">{lang === 'zh' ? '已鎖定圖釘座標' : 'Pin Locked'}</span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowPinModal(false);
+              <CampusPinPickerMap
+                coordinates={meetingCoordinates}
+                visibleLandmarks={visiblePresetLocations}
+                lang={lang}
+                onChangeCoordinates={(nextCoords, nearest) => {
+                  setMeetingCoordinates(nextCoords);
+                  if (nearest) {
+                    const lm = nearest.landmark;
+                    if (nearest.distanceMeters <= 90) {
+                      setIsCustomLoc(false);
+                      setSelectedLocName(lm.name);
+                      if (lm.isFemaleDorm && !isMaleUser) {
+                        setSexRestriction('female');
+                        setIsAnonymous(false);
+                      } else if (lm.isMaleDorm && !isFemaleUser) {
+                        setSexRestriction('male');
+                        setIsAnonymous(false);
+                      }
+                    } else {
+                      setIsCustomLoc(true);
+                      setCustomLocationName(
+                        lang === 'zh' ? `${lm.name}周邊` : `Near ${lm.nameEn}`
+                      );
+                    }
+                  }
                 }}
-                className={`w-full py-3 font-bold rounded-full cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
-              >
-                {lang === 'zh' ? '確認圖釘位置並返回' : 'Confirm Pin Location'}
-              </button>
+              />
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const fallbackLm =
+                      visiblePresetLocations.find((l) => l.name === selectedLocName) ||
+                      visiblePresetLocations[0];
+                    if (fallbackLm) {
+                      setIsCustomLoc(false);
+                      setSelectedLocName(fallbackLm.name);
+                      setMeetingCoordinates({ ...fallbackLm.coordinates });
+                    }
+                  }}
+                  className="px-4 py-3 rounded-full bg-white/65 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 font-bold text-slate-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/15 cursor-pointer shrink-0"
+                >
+                  {lang === 'zh' ? '重置回地標' : 'Reset'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPinModal(false)}
+                  className={`flex-1 py-3 font-bold rounded-full cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
+                >
+                  {lang === 'zh' ? '確認圖釘位置並返回' : 'Confirm Pin Location'}
+                </button>
+              </div>
             </div>
           </motion.div>
         </div>

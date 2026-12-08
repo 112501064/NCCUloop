@@ -55,7 +55,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed inset-0 z-[9999] ambient-mesh-bg flex flex-col items-center justify-center select-none pointer-events-auto"
+          className="fixed inset-0 w-screen h-[100dvh] z-[99999] ambient-mesh-bg flex flex-col items-center justify-center select-none pointer-events-auto overflow-hidden"
           aria-label="LOOP NCCU"
         >
           {/* Central Geometric Precision LOOP + Interlocked Glass Rings */}

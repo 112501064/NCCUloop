@@ -106,7 +106,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'nickname', 'avatar', 'biologicalSex', 'department', 'year',
           'majorGrade', 'doubleMajors', 'minors', 'programs',
-          'dormLocation', 'bio', 'zone', 'canTutorSubjects',
+          'dormLocation', 'bio', 'zone', 'canTutorSubjects', 'subscribedTags',
           'trustScore', 'helpCount', 'updatedAt'
         ])
         && isValidId(data.uid)
@@ -123,6 +123,7 @@ service cloud.firestore {
         && (!('bio' in data) || (data.bio is string && data.bio.size() <= 300))
         && (!('zone' in data) || (data.zone in ['downhill', 'uphill', 'dorms', 'off_campus']))
         && (!('canTutorSubjects' in data) || (data.canTutorSubjects is list && data.canTutorSubjects.size() <= 30 && (data.canTutorSubjects.size() == 0 || data.canTutorSubjects[0] is string)))
+        && (!('subscribedTags' in data) || (data.subscribedTags is list && data.subscribedTags.size() <= 30 && (data.subscribedTags.size() == 0 || data.subscribedTags[0] is string)))
         && data.trustScore is number && data.trustScore >= 0 && data.trustScore <= 100
         && data.helpCount is number && data.helpCount >= 0 && data.helpCount <= 100000
         && data.updatedAt is timestamp;
@@ -316,7 +317,7 @@ service cloud.firestore {
         && data.reasonCategory in ['no_show', 'money_dispute', 'harassment', 'impersonation', 'malicious_cancel', 'fraud', 'sex_change_request', 'dangerous_items', 'verbal_abuse', 'sex_restriction_violation', 'spam', 'ai_moderation_appeal', 'other']
         && data.description is string && data.description.size() >= 1 && data.description.size() <= 1000
         && (!('evidenceUrl' in data) || (data.evidenceUrl is string && data.evidenceUrl.size() <= 250000))
-        && data.status in ['pending_review', 'submitted', 'frozen_escrow', 'confirmed_violation', 'dismissed', 'malicious_report']
+        && data.status in ['pending', 'pending_review', 'submitted', 'frozen_escrow', 'confirmed_violation', 'dismissed', 'malicious_report']
         && (!('aiSummary' in data) || (data.aiSummary is string && data.aiSummary.size() <= 1000))
         && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
         && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
@@ -331,7 +332,7 @@ service cloud.firestore {
           'orderId', 'taskId', 'reportId', 'eventId', 'pushedAt', 'read', 'createdAt'
         ])
         && isValidId(data.recipientUid)
-        && data.type in ['violation_confirmed', 'report_resolved', 'malicious_report_warning', 'system']
+        && data.type in ['violation_confirmed', 'report_resolved', 'malicious_report_warning', 'system', 'admin_report', 'keyword_match']
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 1000
         && (!('orderId' in data) || isValidId(data.orderId))
@@ -425,10 +426,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 1b. Public Profiles (Non-PII campus metrics fetched by UID on mutual reveal)
+    // 1b. Public Profiles (Non-PII campus metrics & keyword alert matching)
     match /public_profiles/{userId} {
       allow get: if isValidId(userId) && isNccuStudent();
-      allow list: if false;
+      allow list: if isNccuStudent() && resource.data.uid is string && resource.data.trustScore >= 0;
       allow create, update: if isValidId(userId)
         && (isOwner(userId) || isAdmin())
         && isValidPublicProfile(incoming())
@@ -689,7 +690,7 @@ service cloud.firestore {
         && (!('orderId' in incoming()) || exists(/databases/$(database)/documents/orders/$(incoming().orderId)))
         && isValidReport(incoming())
         && incoming().reporterUid == request.auth.uid
-        && incoming().status in ['pending_review', 'submitted', 'frozen_escrow']
+        && incoming().status in ['pending', 'pending_review', 'submitted', 'frozen_escrow']
         && incoming().createdAt == request.time;
       allow update: if isValidId(reportId)
         && isAdmin()
@@ -703,7 +704,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 6. Notifications (Formal admin-issued resolution/violation notices; zero premature leak)
+    // 6. Notifications (Admin resolution notices, admin report inbox alerts, and subscribed keyword matches)
     match /notifications/{notificationId} {
       allow get: if isValidId(notificationId)
         && isNccuStudent()
@@ -711,12 +712,31 @@ service cloud.firestore {
       allow list: if isNccuStudent()
         && (resource.data.recipientUid == request.auth.uid || isAdmin());
       allow create: if isValidId(notificationId)
-        && isAdmin()
+        && isNccuStudent()
         && isValidNotification(incoming())
         && incoming().read == false
-        && incoming().createdAt == request.time;
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || (
+            incoming().type == 'admin_report'
+            && incoming().recipientUid == 'admin_inbox'
+            && ('reportId' in incoming())
+            && exists(/databases/$(database)/documents/reports/$(incoming().reportId))
+            && get(/databases/$(database)/documents/reports/$(incoming().reportId)).data.reporterUid == request.auth.uid
+          )
+          || (
+            incoming().type == 'keyword_match'
+            && incoming().recipientUid != request.auth.uid
+            && ('taskId' in incoming())
+            && exists(/databases/$(database)/documents/tasks/$(incoming().taskId))
+            && get(/databases/$(database)/documents/tasks/$(incoming().taskId)).data.creatorUid == request.auth.uid
+            && get(/databases/$(database)/documents/tasks/$(incoming().taskId)).data.status == 'open'
+          )
+        );
       allow update: if isValidId(notificationId)
-        && isOwner(existing().recipientUid)
+        && isNccuStudent()
+        && (isOwner(existing().recipientUid) || (isAdmin() && existing().recipientUid == 'admin_inbox'))
         && isValidNotification(incoming())
         && incoming().recipientUid == existing().recipientUid
         && incoming().type == existing().type

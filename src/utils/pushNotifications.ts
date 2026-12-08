@@ -117,7 +117,8 @@ export async function dispatchPwaNotification(
 
 export function findMatchingSubscribedTag(
   post: PostItem,
-  subscribedTags: string[] = []
+  subscribedTags: string[] = [],
+  extraHaystackText: string = ''
 ): string | null {
   if (!subscribedTags || subscribedTags.length === 0) return null;
   const haystacks = [
@@ -125,6 +126,7 @@ export function findMatchingSubscribedTag(
     post.description || '',
     post.locationName || '',
     post.tutorThreshold || '',
+    extraHaystackText,
     ...(post.tags || []),
   ]
     .join(' ')
