@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import {
   BRIGHT_MODAL_CARD,
@@ -60,9 +61,9 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
     );
   };
 
-  return (
+  const content = (
     <div
-      className={`fixed inset-0 z-[125] flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}
+      className={`fixed inset-0 z-[99990] w-screen h-[100dvh] flex items-center justify-center p-4 overflow-y-auto ${GLASS_MODAL_BACKDROP}`}
     >
       <motion.div
         initial={{ opacity: 0, scale: 0.94, y: 14 }}
@@ -155,4 +156,6 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
       </motion.div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };

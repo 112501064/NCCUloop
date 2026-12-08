@@ -293,6 +293,8 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
   const handleRunAiSummary = async () => {
     if (!selectedReport || isRunningAiTriage) return;
     setIsRunningAiTriage(true);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5000);
     try {
       const chatMessagesText = loadedMessages
         .slice(-25)
@@ -309,6 +311,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
           chatMessagesText,
           lang,
         }),
+        signal: controller.signal,
       });
       if (res.ok) {
         const data = (await res.json()) as {
@@ -365,6 +368,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
         [selectedReport.id]: fallbackSummary,
       }));
     } finally {
+      window.clearTimeout(timer);
       setIsRunningAiTriage(false);
     }
   };

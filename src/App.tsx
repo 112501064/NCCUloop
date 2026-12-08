@@ -122,7 +122,9 @@ const STORAGE_KEYS = {
   ONBOARDED: 'nccu_loop_onboarded_v1',
   USER: 'nccu_loop_user_v1',
   POSTS: 'nccu_loop_posts_v1',
+  DRAFTS: 'nccu_loop_drafts_v1',
   DELETED_POSTS: 'nccu_loop_deleted_posts_v1',
+  FIRESTORE_SEEDED: 'nccu_loop_firestore_seeded_v1',
   ORDERS: 'nccu_loop_orders_v1',
   ORDER_MSGS: 'nccu_loop_order_msgs_v1',
   REVIEWS: 'nccu_loop_reviews_v1',
@@ -309,6 +311,16 @@ function ensureLegacyStorageMigrated(): void {
       const existing = existingRaw ? (JSON.parse(existingRaw) as PostItem[]) : [];
       const merged = mergeArrayById(Array.isArray(existing) ? existing : [], foundPosts);
       storage.setItem(STORAGE_KEYS.POSTS, JSON.stringify(merged));
+
+      const draftFound = foundPosts.filter((p) => p.status === 'draft');
+      if (draftFound.length > 0) {
+        const existingDrafts = readStorage<PostItem[]>(STORAGE_KEYS.DRAFTS, []);
+        const mergedDrafts = mergeArrayById(
+          Array.isArray(existingDrafts) ? existingDrafts : [],
+          draftFound
+        );
+        storage.setItem(STORAGE_KEYS.DRAFTS, JSON.stringify(mergedDrafts));
+      }
     }
     if (foundDeletedIds.length > 0) {
       const existing = readStorage<string[]>(STORAGE_KEYS.DELETED_POSTS, []);
@@ -801,6 +813,16 @@ export default function App() {
   const [localPosts, setLocalPosts] = useState<PostItem[]>(() =>
     readStorage<PostItem[]>(STORAGE_KEYS.POSTS, INITIAL_POSTS)
   );
+  const [localDrafts, setLocalDrafts] = useState<PostItem[]>(() => {
+    const savedDrafts = readStorage<PostItem[]>(STORAGE_KEYS.DRAFTS, []);
+    const postsDrafts = readStorage<PostItem[]>(STORAGE_KEYS.POSTS, []).filter(
+      (p) => p.status === 'draft'
+    );
+    return mergeArrayById(
+      Array.isArray(savedDrafts) ? savedDrafts : [],
+      postsDrafts
+    );
+  });
   const [deletedPostIds, setDeletedPostIds] = useState<string[]>(() =>
     readStorage<string[]>(STORAGE_KEYS.DELETED_POSTS, [])
   );
@@ -868,6 +890,9 @@ export default function App() {
     localPosts.forEach((p) => {
       if (!deletedSet.has(p.id)) merged.set(p.id, p);
     });
+    localDrafts.forEach((d) => {
+      if (!deletedSet.has(d.id) && d.status === 'draft') merged.set(d.id, d);
+    });
     if (isFirebaseVerified) {
       firestorePosts.forEach((p) => {
         if (!deletedSet.has(p.id)) merged.set(p.id, p);
@@ -876,7 +901,7 @@ export default function App() {
     return Array.from(merged.values()).sort(
       (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)
     );
-  }, [INITIAL_POSTS, localPosts, firestorePosts, deletedPostIds, isFirebaseVerified]);
+  }, [INITIAL_POSTS, localPosts, localDrafts, firestorePosts, deletedPostIds, isFirebaseVerified]);
 
   const orders = useMemo(() => {
     const merged = new Map<string, OrderItem>();
@@ -1318,6 +1343,7 @@ export default function App() {
   const adminReportsPushInitRef = useRef<boolean>(false);
   const knownAdminFeedbackIdsRef = useRef<Set<string>>(new Set());
   const adminFeedbacksPushInitRef = useRef<boolean>(false);
+  const seedCheckedRef = useRef<boolean>(false);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [firestorePublicProfiles, setFirestorePublicProfiles] = useState<
     Record<string, PublicProfileItem>
@@ -1597,6 +1623,123 @@ export default function App() {
       unsubMine();
     };
   }, [isFirebaseVerified, firebaseUser, lang]);
+
+  // Safe, idempotent one-time empty-DB starter task check (never overwrites existing real tasks)
+  useEffect(() => {
+    if (!isFirebaseVerified || !firebaseUser || !tasksReady || seedCheckedRef.current) return;
+    seedCheckedRef.current = true;
+
+    try {
+      if (window.localStorage.getItem(STORAGE_KEYS.FIRESTORE_SEEDED) === '1') {
+        return;
+      }
+    } catch {
+      // continue check against Firestore
+    }
+
+    let cancelled = false;
+    const seedInitialTasksIfEmpty = async () => {
+      try {
+        const openSnap = await getDocs(
+          query(collection(db, 'tasks'), where('status', '==', 'open'), limit(1))
+        );
+        if (cancelled) return;
+        if (!openSnap.empty) {
+          try {
+            window.localStorage.setItem(STORAGE_KEYS.FIRESTORE_SEEDED, '1');
+          } catch {
+            // ignore
+          }
+          return;
+        }
+
+        const starterSeedPosts = INITIAL_POSTS.filter(
+          (p) =>
+            p.status === 'open' &&
+            !p.isCreatorAnonymous &&
+            !p.isFemaleDormOnly &&
+            (p.sexRestriction ?? 'none') === 'none'
+        ).slice(0, 4);
+
+        const creatorNick = (
+          currentUser.nickname?.trim() ||
+          firebaseUser.displayName?.trim() ||
+          (firebaseUser.email || '').split('@')[0] ||
+          '政大同學'
+        ).slice(0, 64);
+
+        for (const sample of starterSeedPosts) {
+          if (cancelled) break;
+          const targetRef = doc(db, 'tasks', sample.id);
+          const existingDoc = await getDoc(targetRef).catch(() => null);
+          if (existingDoc && existingDoc.exists()) continue;
+
+          const mins = Math.max(60, Math.min(4320, sample.remainingMinutes || 180));
+          const paymentMethod = normalizeFirestorePaymentMethod(
+            sample.rewardAmount === 0 ? 'free_aid' : sample.paymentMethod
+          );
+          const paymentDirection = normalizePaymentDirection(
+            sample.rewardAmount,
+            sample.paymentDirection,
+            sample.payerRole
+          );
+
+          await setDoc(targetRef, {
+            title: sample.title.slice(0, 160),
+            ...(sample.titleEn ? { titleEn: sample.titleEn.slice(0, 160) } : {}),
+            description: sample.description.slice(0, 2000),
+            ...(sample.descriptionEn ? { descriptionEn: sample.descriptionEn.slice(0, 2000) } : {}),
+            category: sample.category,
+            ...(sample.mutualDirection ? { mutualDirection: sample.mutualDirection } : {}),
+            isOnline: Boolean(sample.isOnline),
+            location: sample.locationName.slice(0, 100),
+            locationZone: sample.locationZone || 'downhill',
+            locationLat: sample.locationCoordinates.lat,
+            locationLng: sample.locationCoordinates.lng,
+            price: sample.rewardAmount,
+            paymentMethod,
+            paymentDirection,
+            ...(sample.rewardAmount > 0 && sample.paymentNote
+              ? { paymentNote: sample.paymentNote.slice(0, 200) }
+              : {}),
+            ...(sample.rewardAmount > 0 && paymentDirection !== 'free'
+              ? { payerRole: paymentDirection === 'creator_pays' ? 'creator' : 'fulfiller' }
+              : {}),
+            quantity: sample.remainingQuota ?? 1,
+            remainingQuantity: sample.remainingQuota ?? 1,
+            totalQuota: sample.totalQuota ?? 1,
+            isAnonymous: false,
+            isFemaleDormOnly: false,
+            sexRestriction: 'none',
+            tags: (sample.tags || ['#政大互助']).slice(0, 10),
+            creatorUid: firebaseUser.uid,
+            creatorName: creatorNick,
+            creatorEmail: firebaseUser.email || currentUser.nccuEmail,
+            creatorTrustScore: 90,
+            status: 'open',
+            timeOption: String(sample.timeOption || '2h').slice(0, 32),
+            remainingMinutes: mins,
+            expireAt: Date.now() + mins * 60000,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          }).catch(() => undefined);
+        }
+
+        try {
+          window.localStorage.setItem(STORAGE_KEYS.FIRESTORE_SEEDED, '1');
+        } catch {
+          // ignore
+        }
+      } catch {
+        // Silent fail-safe: local INITIAL_POSTS remains available
+      }
+    };
+
+    void seedInitialTasksIfEmpty();
+    return () => {
+      cancelled = true;
+    };
+  }, [isFirebaseVerified, firebaseUser, tasksReady, currentUser.nickname, currentUser.nccuEmail]);
 
   // Real-time Firestore listener for `orders`
   useEffect(() => {
@@ -2377,6 +2520,9 @@ export default function App() {
         if (e.key === STORAGE_KEYS.POSTS) {
           const parsed = JSON.parse(e.newValue);
           if (Array.isArray(parsed)) setLocalPosts(parsed);
+        } else if (e.key === STORAGE_KEYS.DRAFTS) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setLocalDrafts(parsed);
         } else if (e.key === STORAGE_KEYS.DELETED_POSTS) {
           const parsed = JSON.parse(e.newValue);
           if (Array.isArray(parsed)) setDeletedPostIds(parsed);
@@ -2417,6 +2563,14 @@ export default function App() {
       // ignore
     }
   }, [localPosts]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.DRAFTS, JSON.stringify(localDrafts));
+    } catch {
+      // ignore
+    }
+  }, [localDrafts]);
 
   useEffect(() => {
     try {
@@ -3439,7 +3593,12 @@ export default function App() {
           optimisticPost,
           ...prev.filter((p) => p.id !== optimisticPost.id),
         ]);
-        if (targetStatus === 'open') {
+        if (targetStatus === 'draft') {
+          setLocalDrafts((prev) => [
+            optimisticPost,
+            ...prev.filter((d) => d.id !== optimisticPost.id),
+          ]);
+        } else if (targetStatus === 'open') {
           void notifySubscribedKeywordPeers(optimisticPost);
         }
         showToast(
@@ -3511,7 +3670,9 @@ export default function App() {
       expireAtMs,
     };
     setLocalPosts((prev) => [newPost, ...prev]);
-    if (targetStatus === 'open') {
+    if (targetStatus === 'draft') {
+      setLocalDrafts((prev) => [newPost, ...prev.filter((d) => d.id !== newPost.id)]);
+    } else if (targetStatus === 'open') {
       void notifySubscribedKeywordPeers(newPost);
     }
     showToast(
@@ -3721,6 +3882,7 @@ export default function App() {
       });
       if (published) {
         setLocalPosts((prev) => prev.filter((p) => p.id !== postId));
+        setLocalDrafts((prev) => prev.filter((p) => p.id !== postId));
         setDeletedPostIds((prev) => (prev.includes(postId) ? prev : [...prev, postId]));
       }
       return published;
@@ -3812,7 +3974,20 @@ export default function App() {
               : p
           )
         );
-        if (existingPost.status === 'draft' && nextStatus === 'open') {
+        if (nextStatus === 'draft') {
+          const updatedRemoteDraft = firestorePosts.find((p) => p.id === postId) || {
+            ...existingPost,
+            ...updates,
+            title: title || existingPost.title,
+            description,
+            status: 'draft' as const,
+          };
+          setLocalDrafts((prev) => [
+            updatedRemoteDraft,
+            ...prev.filter((d) => d.id !== postId),
+          ]);
+        } else if (existingPost.status === 'draft' && nextStatus === 'open') {
+          setLocalDrafts((prev) => prev.filter((d) => d.id !== postId));
           void notifySubscribedKeywordPeers({
             ...existingPost,
             ...updates,
@@ -3865,7 +4040,13 @@ export default function App() {
         expiresAt: formatRemainingMinutes(mins, lang),
       };
       upsertLocalPost(postId, () => updatedLocalPost);
-      if (existingPost.status === 'draft' && nextStatus === 'open') {
+      if (nextStatus === 'draft') {
+        setLocalDrafts((prev) => [
+          updatedLocalPost,
+          ...prev.filter((d) => d.id !== postId),
+        ]);
+      } else if (existingPost.status === 'draft' && nextStatus === 'open') {
+        setLocalDrafts((prev) => prev.filter((d) => d.id !== postId));
         void notifySubscribedKeywordPeers(updatedLocalPost);
       }
     }
@@ -3961,6 +4142,7 @@ export default function App() {
     }
 
     setLocalPosts((prev) => prev.filter((p) => p.id !== target.id));
+    setLocalDrafts((prev) => prev.filter((p) => p.id !== target.id));
     setDeletedPostIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
 
     if (selectedDetailPostId === target.id) {
@@ -3980,6 +4162,7 @@ export default function App() {
       }
     }
     setLocalPosts((prev) => prev.filter((p) => p.id !== draftId));
+    setLocalDrafts((prev) => prev.filter((p) => p.id !== draftId));
     setDeletedPostIds((prev) => (prev.includes(draftId) ? prev : [...prev, draftId]));
     if (editingPost?.id === draftId) {
       setEditingPost(null);
@@ -7120,15 +7303,16 @@ export default function App() {
   }, [activeChatOrder, givenReviews]);
 
   const myPosts = useMemo(() => {
-    const localDraftIdSet = new Set(
-      localPosts.filter((p) => p.status === 'draft').map((p) => p.id)
-    );
+    const localDraftIdSet = new Set([
+      ...localPosts.filter((p) => p.status === 'draft').map((p) => p.id),
+      ...localDrafts.filter((p) => p.status === 'draft').map((p) => p.id),
+    ]);
     return posts.filter(
       (p) =>
         p.creatorId === currentUser.id ||
         (p.status === 'draft' && localDraftIdSet.has(p.id))
     );
-  }, [posts, localPosts, currentUser.id]);
+  }, [posts, localPosts, localDrafts, currentUser.id]);
 
   const myDrafts = useMemo(
     () => myPosts.filter((p) => p.status === 'draft'),

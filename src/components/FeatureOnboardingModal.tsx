@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { HIGH_CONTRAST_BUTTON } from '../utils/glass';
 import {
@@ -128,7 +129,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
     },
   ][pageIndex];
 
-  return (
+  const content = (
     <div
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
@@ -361,4 +362,6 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
       </footer>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import {
   FROSTED_GLOW_CAPSULE_CARD,
@@ -381,9 +382,9 @@ export const ThreePermissionsOnboardingModal: React.FC<
   onComplete,
   lang,
 }) => {
-  return (
+  const content = (
     <div
-      className={`fixed inset-0 z-[120] flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}
+      className={`fixed inset-0 z-[99990] w-screen h-[100dvh] flex items-center justify-center p-4 overflow-y-auto ${GLASS_MODAL_BACKDROP}`}
     >
       <motion.div
         initial={{ opacity: 0, scale: 0.94, y: 14 }}
@@ -430,4 +431,6 @@ export const ThreePermissionsOnboardingModal: React.FC<
       </motion.div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };

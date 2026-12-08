@@ -1,5 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { MapPin, Navigation } from 'lucide-react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { Navigation } from 'lucide-react';
 import { Language } from '../types';
 import {
   calculateHaversineDistanceMeters,
@@ -17,52 +19,17 @@ interface CampusPinPickerMapProps {
   lang: Language;
 }
 
-const LAT_MIN = 24.9802;
-const LAT_MAX = 24.9905;
-const LNG_MIN = 121.5705;
-const LNG_MAX = 121.5828;
-
-const OSM_ZOOM = 16;
-const TILE_COUNT = 2 ** OSM_ZOOM;
-
-function lngToMercX(lng: number): number {
-  return (lng + 180) / 360;
-}
-
-function latToMercY(lat: number): number {
-  const rad = (lat * Math.PI) / 180;
-  return (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2;
-}
-
-function mercXToLng(x: number): number {
-  return x * 360 - 180;
-}
-
-function mercYToLat(y: number): number {
-  const n = Math.PI - 2 * Math.PI * y;
-  return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
-}
-
-const MERC_X_MIN = lngToMercX(LNG_MIN);
-const MERC_X_MAX = lngToMercX(LNG_MAX);
-const MERC_Y_MIN = latToMercY(LAT_MAX);
-const MERC_Y_MAX = latToMercY(LAT_MIN);
+const LAT_MIN = 24.9785;
+const LAT_MAX = 24.9925;
+const LNG_MIN = 121.5685;
+const LNG_MAX = 121.5855;
 
 function clampCoordinates(coord: Coordinates): Coordinates {
+  const safeLat = Number.isFinite(coord.lat) ? coord.lat : 24.9875;
+  const safeLng = Number.isFinite(coord.lng) ? coord.lng : 121.5761;
   return {
-    lat: Math.max(LAT_MIN, Math.min(LAT_MAX, Number(coord.lat.toFixed(6)))),
-    lng: Math.max(LNG_MIN, Math.min(LNG_MAX, Number(coord.lng.toFixed(6)))),
-  };
-}
-
-function coordsToPct(coord: Coordinates): { xPct: number; yPct: number } {
-  const mx = lngToMercX(coord.lng);
-  const my = latToMercY(coord.lat);
-  const u = (mx - MERC_X_MIN) / (MERC_X_MAX - MERC_X_MIN);
-  const v = (my - MERC_Y_MIN) / (MERC_Y_MAX - MERC_Y_MIN);
-  return {
-    xPct: Math.max(2, Math.min(98, u * 100)),
-    yPct: Math.max(4, Math.min(96, v * 100)),
+    lat: Math.max(LAT_MIN, Math.min(LAT_MAX, Number(safeLat.toFixed(6)))),
+    lng: Math.max(LNG_MIN, Math.min(LNG_MAX, Number(safeLng.toFixed(6)))),
   };
 }
 
@@ -84,195 +51,194 @@ function findClosestVisibleLandmark(
   return { landmark: nearest, distanceMeters: minDistance };
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function createDraggablePinIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'nccu-leaflet-div-icon',
+    iconSize: [36, 44],
+    iconAnchor: [18, 42],
+    html: `
+      <div style="display:flex;flex-direction:column;align-items:center;cursor:grab;">
+        <div style="width:32px;height:32px;border-radius:9999px;background:#18191D;color:#FFFFFF;border:2.5px solid #FFFFFF;box-shadow:0 6px 18px rgba(0,0,0,0.38);display:flex;align-items:center;justify-content:center;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+            <circle cx="12" cy="10" r="3"></circle>
+          </svg>
+        </div>
+        <div style="width:8px;height:8px;background:#18191D;transform:rotate(45deg);margin-top:-5px;border-right:2px solid #FFFFFF;border-bottom:2px solid #FFFFFF;"></div>
+        <div style="width:14px;height:4px;border-radius:9999px;background:rgba(0,0,0,0.28);filter:blur(1px);margin-top:2px;"></div>
+      </div>
+    `,
+  });
+}
+
+function createLandmarkIcon(label: string, isNearest: boolean): L.DivIcon {
+  const safeLabel = escapeHtml(label);
+  const dotBg = isNearest ? '#18191D' : 'rgba(255,255,255,0.92)';
+  const dotBorder = isNearest ? '#FFFFFF' : 'rgba(51,65,85,0.85)';
+  const dotSize = isNearest ? '11px' : '9px';
+  return L.divIcon({
+    className: 'nccu-leaflet-div-icon',
+    iconSize: [120, 32],
+    iconAnchor: [60, 26],
+    html: `
+      <div style="display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer;">
+        <span style="padding:1px 6px;border-radius:6px;background:rgba(255,255,255,0.92);color:#1E293B;border:1px solid rgba(255,255,255,0.85);font-size:9px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px rgba(15,23,42,0.14);margin-bottom:2px;">
+          ${safeLabel}
+        </span>
+        <span style="display:block;width:${dotSize};height:${dotSize};border-radius:9999px;background:${dotBg};border:1.5px solid ${dotBorder};box-shadow:0 1px 4px rgba(0,0,0,0.22);"></span>
+      </div>
+    `,
+  });
+}
+
 export const CampusPinPickerMap: React.FC<CampusPinPickerMapProps> = ({
   coordinates,
   onChangeCoordinates,
   visibleLandmarks,
   lang,
 }) => {
-  const mapRef = useRef<HTMLDivElement | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const landmarkLayerRef = useRef<L.LayerGroup | null>(null);
+  const onChangeRef = useRef(onChangeCoordinates);
+  const landmarksRef = useRef(visibleLandmarks);
+  onChangeRef.current = onChangeCoordinates;
+  landmarksRef.current = visibleLandmarks;
 
   const clampedCoords = useMemo(() => clampCoordinates(coordinates), [coordinates]);
-  const pinPct = useMemo(() => coordsToPct(clampedCoords), [clampedCoords]);
-
-  const osmTiles = useMemo(() => {
-    const minTileX = Math.floor(MERC_X_MIN * TILE_COUNT);
-    const maxTileX = Math.floor(MERC_X_MAX * TILE_COUNT);
-    const minTileY = Math.floor(MERC_Y_MIN * TILE_COUNT);
-    const maxTileY = Math.floor(MERC_Y_MAX * TILE_COUNT);
-    const items: {
-      key: string;
-      url: string;
-      leftPct: number;
-      topPct: number;
-      widthPct: number;
-      heightPct: number;
-    }[] = [];
-
-    const xSpan = MERC_X_MAX - MERC_X_MIN;
-    const ySpan = MERC_Y_MAX - MERC_Y_MIN;
-    for (let tx = minTileX; tx <= maxTileX; tx++) {
-      for (let ty = minTileY; ty <= maxTileY; ty++) {
-        const leftMerc = tx / TILE_COUNT;
-        const rightMerc = (tx + 1) / TILE_COUNT;
-        const topMerc = ty / TILE_COUNT;
-        const bottomMerc = (ty + 1) / TILE_COUNT;
-        items.push({
-          key: `${tx}_${ty}`,
-          url: `https://tile.openstreetmap.org/${OSM_ZOOM}/${tx}/${ty}.png`,
-          leftPct: ((leftMerc - MERC_X_MIN) / xSpan) * 100,
-          topPct: ((topMerc - MERC_Y_MIN) / ySpan) * 100,
-          widthPct: ((rightMerc - leftMerc) / xSpan) * 100,
-          heightPct: ((bottomMerc - topMerc) / ySpan) * 100,
-        });
-      }
-    }
-    return items;
-  }, []);
-
-  const updateFromClientPoint = (clientX: number, clientY: number) => {
-    const rect = mapRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0 || rect.height <= 0) return;
-    const u = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    const v = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
-    const mx = MERC_X_MIN + u * (MERC_X_MAX - MERC_X_MIN);
-    const my = MERC_Y_MIN + v * (MERC_Y_MAX - MERC_Y_MIN);
-    const nextCoords = clampCoordinates({
-      lat: mercYToLat(my),
-      lng: mercXToLng(mx),
-    });
-    const nearest = findClosestVisibleLandmark(nextCoords, visibleLandmarks);
-    onChangeCoordinates(nextCoords, nearest);
-  };
-
-  const handleMapPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('[data-landmark-btn="true"]')) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setIsDragging(true);
-    updateFromClientPoint(e.clientX, e.clientY);
-  };
-
-  const handleMapPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging) return;
-    updateFromClientPoint(e.clientX, e.clientY);
-  };
-
-  const handleMapPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging) return;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-    setIsDragging(false);
-  };
-
   const nearestLandmarkInfo = useMemo(
     () => findClosestVisibleLandmark(clampedCoords, visibleLandmarks),
     [clampedCoords, visibleLandmarks]
   );
 
+  // Mount interactive Leaflet + OpenStreetMap instance once
+  useEffect(() => {
+    const container = mapContainerRef.current;
+    if (!container || mapInstanceRef.current) return;
+
+    const map = L.map(container, {
+      center: [clampedCoords.lat, clampedCoords.lng],
+      zoom: 16,
+      minZoom: 14,
+      maxZoom: 19,
+      zoomControl: false,
+      attributionControl: false,
+    });
+
+    L.control.zoom({ position: 'topleft' }).addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      crossOrigin: true,
+    }).addTo(map);
+
+    const landmarkGroup = L.layerGroup().addTo(map);
+    landmarkLayerRef.current = landmarkGroup;
+
+    const mainMarker = L.marker([clampedCoords.lat, clampedCoords.lng], {
+      draggable: true,
+      icon: createDraggablePinIcon(),
+      zIndexOffset: 500,
+    }).addTo(map);
+
+    const emitCoordinates = (lat: number, lng: number) => {
+      const nextCoords = clampCoordinates({ lat, lng });
+      mainMarker.setLatLng([nextCoords.lat, nextCoords.lng]);
+      const nearest = findClosestVisibleLandmark(nextCoords, landmarksRef.current);
+      onChangeRef.current(nextCoords, nearest);
+    };
+
+    mainMarker.on('dragend', () => {
+      const pos = mainMarker.getLatLng();
+      emitCoordinates(pos.lat, pos.lng);
+    });
+
+    map.on('click', (ev: L.LeafletMouseEvent) => {
+      emitCoordinates(ev.latlng.lat, ev.latlng.lng);
+    });
+
+    mapInstanceRef.current = map;
+    markerRef.current = mainMarker;
+
+    const resizeTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 90);
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      resizeObserver.observe(container);
+    }
+
+    return () => {
+      window.clearTimeout(resizeTimer);
+      resizeObserver?.disconnect();
+      map.remove();
+      mapInstanceRef.current = null;
+      markerRef.current = null;
+      landmarkLayerRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Sync external coordinate changes smoothly onto draggable marker & viewport
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const marker = markerRef.current;
+    if (!map || !marker) return;
+    const current = marker.getLatLng();
+    const moved =
+      Math.abs(current.lat - clampedCoords.lat) > 0.00001 ||
+      Math.abs(current.lng - clampedCoords.lng) > 0.00001;
+    if (moved) {
+      marker.setLatLng([clampedCoords.lat, clampedCoords.lng]);
+      map.panTo([clampedCoords.lat, clampedCoords.lng], { animate: true, duration: 0.35 });
+    }
+  }, [clampedCoords.lat, clampedCoords.lng]);
+
+  // Render clickable NCCU landmark dots on the Leaflet layer
+  useEffect(() => {
+    const group = landmarkLayerRef.current;
+    const map = mapInstanceRef.current;
+    if (!group || !map) return;
+
+    group.clearLayers();
+    visibleLandmarks.forEach((lm) => {
+      const isNearest = nearestLandmarkInfo?.landmark.id === lm.id;
+      const lmMarker = L.marker([lm.coordinates.lat, lm.coordinates.lng], {
+        icon: createLandmarkIcon(lang === 'zh' ? lm.name : lm.nameEn, isNearest),
+        zIndexOffset: isNearest ? 200 : 100,
+      });
+      lmMarker.on('click', (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        markerRef.current?.setLatLng([lm.coordinates.lat, lm.coordinates.lng]);
+        map.panTo([lm.coordinates.lat, lm.coordinates.lng], { animate: true, duration: 0.3 });
+        onChangeRef.current({ ...lm.coordinates }, { landmark: lm, distanceMeters: 0 });
+      });
+      lmMarker.addTo(group);
+    });
+  }, [visibleLandmarks, nearestLandmarkInfo?.landmark.id, lang]);
+
   return (
     <div className="space-y-2.5">
       <div
-        ref={mapRef}
-        onPointerDown={handleMapPointerDown}
-        onPointerMove={handleMapPointerMove}
-        onPointerUp={handleMapPointerUp}
-        onPointerCancel={handleMapPointerUp}
         role="application"
         aria-label={lang === 'zh' ? '政治大學互動地圖選點' : 'Interactive NCCU Campus Pin Map'}
-        className="relative w-full h-64 rounded-2xl overflow-hidden border border-white/75 dark:border-white/15 bg-[#EAECEF] dark:bg-[#16181D] select-none touch-none cursor-crosshair shadow-inner"
+        className="relative w-full h-64 rounded-2xl overflow-hidden border border-white/75 dark:border-white/15 bg-[#EAECEF] dark:bg-[#16181D] shadow-inner"
       >
-        {/* Fallback Vector NCCU Terrain & Jingmei River */}
-        <svg
-          viewBox="0 0 400 260"
-          preserveAspectRatio="none"
-          className="absolute inset-0 w-full h-full pointer-events-none opacity-65 dark:opacity-45"
-        >
-          <path
-            d="M 0,48 Q 110,18 220,38 T 400,28"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="12"
-            className="text-slate-300/70 dark:text-neutral-700/70"
-          />
-          <path
-            d="M 155,0 L 175,260 M 30,90 L 380,145 M 115,72 Q 210,130 330,220"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeDasharray="4 4"
-            className="text-slate-400/70 dark:text-neutral-600/80"
-          />
-        </svg>
-
-        {/* Calibrated OSM Campus Tiles (strictly pointer-events-none so drags & clicks always work) */}
-        <div className="absolute inset-0 pointer-events-none overflow-hidden">
-          {osmTiles.map((tile) => (
-            <img
-              key={tile.key}
-              src={tile.url}
-              alt=""
-              draggable={false}
-              className="absolute max-w-none select-none opacity-90 dark:opacity-75 dark:invert dark:hue-rotate-180 dark:contrast-90"
-              style={{
-                left: `${tile.leftPct}%`,
-                top: `${tile.topPct}%`,
-                width: `${tile.widthPct}%`,
-                height: `${tile.heightPct}%`,
-              }}
-            />
-          ))}
-        </div>
-
-        {/* Clickable Campus Landmark Dots */}
-        {visibleLandmarks.map((lm) => {
-          const { xPct, yPct } = coordsToPct(lm.coordinates);
-          const isNearest = nearestLandmarkInfo?.landmark.id === lm.id;
-          return (
-            <button
-              key={lm.id}
-              type="button"
-              data-landmark-btn="true"
-              onClick={(e) => {
-                e.stopPropagation();
-                onChangeCoordinates(
-                  { ...lm.coordinates },
-                  { landmark: lm, distanceMeters: 0 }
-                );
-              }}
-              style={{ left: `${xPct}%`, top: `${yPct}%` }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 z-10 group cursor-pointer"
-              title={lang === 'zh' ? lm.name : lm.nameEn}
-            >
-              <span
-                className={`block w-2.5 h-2.5 rounded-full border transition-transform group-hover:scale-125 ${
-                  isNearest
-                    ? 'bg-[#18191D] dark:bg-white border-white dark:border-[#18191D] scale-110 shadow-sm'
-                    : 'bg-white/90 dark:bg-[#1E2025]/90 border-slate-700/80 dark:border-white/70'
-                }`}
-              />
-              <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-full mb-1 px-1.5 py-0.5 rounded-md bg-white/90 dark:bg-[#18191D]/90 border border-white/80 dark:border-white/15 text-[9px] font-bold text-slate-800 dark:text-neutral-100 whitespace-nowrap shadow-2xs opacity-85 group-hover:opacity-100">
-                {lang === 'zh' ? lm.name : lm.nameEn}
-              </span>
-            </button>
-          );
-        })}
-
-        {/* Draggable Target Pin Marker */}
-        <div
-          style={{ left: `${pinPct.xPct}%`, top: `${pinPct.yPct}%` }}
-          className={`absolute -translate-x-1/2 -translate-y-full z-20 pointer-events-none transition-transform duration-75 ${
-            isDragging ? 'scale-115 -translate-y-[108%]' : 'scale-100'
-          }`}
-        >
-          <div className="relative flex flex-col items-center">
-            <div className="w-8 h-8 rounded-full bg-[#18191D] dark:bg-white text-white dark:text-[#121316] shadow-[0_6px_16px_rgba(0,0,0,0.35)] border-2 border-white dark:border-[#18191D] flex items-center justify-center">
-              <MapPin className="w-4 h-4" />
-            </div>
-            <div className="w-2 h-2 rotate-45 -mt-1 bg-[#18191D] dark:bg-white border-r border-b border-white dark:border-[#18191D]" />
-            <div className="w-3 h-1 rounded-full bg-black/30 blur-[1px] mt-0.5" />
-          </div>
+        <div ref={mapContainerRef} className="w-full h-full z-0" />
+        <div className="pointer-events-none absolute top-2.5 right-2.5 z-[400] px-2.5 py-1 rounded-full bg-white/85 dark:bg-[#18191D]/85 border border-white/80 dark:border-white/15 backdrop-blur-md text-[10px] font-bold text-slate-700 dark:text-neutral-200 shadow-2xs">
+          {lang === 'zh' ? '拖曳或點擊地圖設定地標' : 'Drag pin or tap map'}
         </div>
       </div>
 

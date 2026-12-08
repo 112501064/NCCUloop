@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface SplashScreenProps {
@@ -47,7 +48,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
       ? { duration: 0.08 }
       : { delay, duration, ease: [0.22, 1, 0.36, 1] as const };
 
-  return (
+  const content = (
     <AnimatePresence>
       {visible && (
         <motion.div
@@ -226,4 +227,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
       )}
     </AnimatePresence>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };

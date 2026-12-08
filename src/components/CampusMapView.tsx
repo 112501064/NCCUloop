@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { CampusZone, Language, PostItem, SexRestriction, UserProfile } from '../types';
 import {
   calculateHaversineDistanceMeters,
@@ -117,15 +119,46 @@ function matchesMapZone(post: PostItem, zoneFilter: MapZoneFilter): boolean {
   return true;
 }
 
-function buildGoogleMapsEmbedUrl(
-  coords: Coordinates,
-  zoom: number,
-  lang: Language
-): string {
-  const lat = Number.isFinite(coords.lat) ? coords.lat.toFixed(6) : NCCU_CENTER.lat.toFixed(6);
-  const lng = Number.isFinite(coords.lng) ? coords.lng.toFixed(6) : NCCU_CENTER.lng.toFixed(6);
-  const hl = lang === 'zh' ? 'zh-TW' : 'en';
-  return `https://maps.google.com/maps?q=${lat},${lng}&z=${zoom}&hl=${hl}&output=embed`;
+function createTaskMarkerIcon(
+  price: number,
+  isEmergency: boolean,
+  isFocused: boolean
+): L.DivIcon {
+  const bg = isEmergency
+    ? '#E11D48'
+    : isFocused
+      ? '#18191D'
+      : 'rgba(255,255,255,0.96)';
+  const fg = isEmergency || isFocused ? '#FFFFFF' : '#18191D';
+  const border = isFocused ? '2.5px solid #FFFFFF' : '1.5px solid rgba(24,25,29,0.22)';
+  const scale = isFocused ? 'transform:scale(1.12);' : '';
+  const text = price === 0 ? 'FREE' : `$${price}`;
+  return L.divIcon({
+    className: 'nccu-leaflet-div-icon',
+    iconSize: [58, 28],
+    iconAnchor: [29, 26],
+    html: `
+      <div style="display:flex;flex-direction:column;align-items:center;cursor:pointer;${scale}">
+        <span style="padding:2px 7px;border-radius:9999px;background:${bg};color:${fg};border:${border};font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 4px 12px rgba(15,23,42,0.25);">
+          ${text}
+        </span>
+        <span style="width:6px;height:6px;background:${bg};transform:rotate(45deg);margin-top:-3px;"></span>
+      </div>
+    `,
+  });
+}
+
+function createUserLocationIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'nccu-leaflet-div-icon',
+    iconSize: [20, 20],
+    iconAnchor: [10, 10],
+    html: `
+      <div style="width:20px;height:20px;border-radius:9999px;background:rgba(24,25,29,0.18);display:flex;align-items:center;justify-content:center;">
+        <div style="width:11px;height:11px;border-radius:9999px;background:#18191D;border:2px solid #FFFFFF;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></div>
+      </div>
+    `,
+  });
 }
 
 const MapPreviewCard: React.FC<{
@@ -155,7 +188,7 @@ const MapPreviewCard: React.FC<{
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 16, scale: 0.96 }}
       transition={SPRING_PHYSICS}
-      className={`absolute inset-x-3 bottom-3 z-20 rounded-2xl p-3 overflow-hidden ${LIQUID_GLASS_CARD}`}
+      className={`absolute inset-x-3 bottom-3 z-[450] rounded-2xl p-3 overflow-hidden ${LIQUID_GLASS_CARD}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1">
@@ -396,6 +429,10 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   lang,
 }) => {
   const mapWrapperRef = useRef<HTMLDivElement | null>(null);
+  const leafletContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  const taskLayerRef = useRef<L.LayerGroup | null>(null);
+  const userLayerRef = useRef<L.LayerGroup | null>(null);
   const onUpdateLocationRef = useRef(onUpdateLocation);
   onUpdateLocationRef.current = onUpdateLocation;
 
@@ -586,7 +623,104 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
 
   const activeCoords = focusedPost?.locationCoordinates || mapFocus.coords;
   const activeZoom = focusedPost ? 17 : mapFocus.zoom;
-  const mapEmbedUrl = buildGoogleMapsEmbedUrl(activeCoords, activeZoom, lang);
+
+  // Initialize Leaflet + OpenStreetMap Campus Map once
+  useEffect(() => {
+    const container = leafletContainerRef.current;
+    if (!container || mapInstanceRef.current) return;
+
+    const map = L.map(container, {
+      center: [NCCU_CENTER.lat, NCCU_CENTER.lng],
+      zoom: 16,
+      minZoom: 13,
+      maxZoom: 19,
+      zoomControl: false,
+      attributionControl: false,
+    });
+
+    L.control.zoom({ position: 'topleft' }).addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      crossOrigin: true,
+    }).addTo(map);
+
+    const taskGroup = L.layerGroup().addTo(map);
+    const userGroup = L.layerGroup().addTo(map);
+    taskLayerRef.current = taskGroup;
+    userLayerRef.current = userGroup;
+    mapInstanceRef.current = map;
+
+    const timer = window.setTimeout(() => map.invalidateSize(), 100);
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => map.invalidateSize());
+      resizeObserver.observe(container);
+    }
+
+    return () => {
+      window.clearTimeout(timer);
+      resizeObserver?.disconnect();
+      map.remove();
+      mapInstanceRef.current = null;
+      taskLayerRef.current = null;
+      userLayerRef.current = null;
+    };
+  }, []);
+
+  // Pan & zoom map smoothly when zone or focused task changes
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    if (Number.isFinite(activeCoords.lat) && Number.isFinite(activeCoords.lng)) {
+      map.setView([activeCoords.lat, activeCoords.lng], activeZoom, { animate: true });
+    }
+  }, [activeCoords.lat, activeCoords.lng, activeZoom]);
+
+  // Render live clickable task pins on Leaflet map
+  useEffect(() => {
+    const group = taskLayerRef.current;
+    if (!group) return;
+    group.clearLayers();
+
+    sortedPosts.forEach(({ post }) => {
+      if (post.category === 'online_survey' || post.isOnline) return;
+      const coords = post.locationCoordinates;
+      if (!coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) return;
+
+      const isEmergency = post.category === 'emergency';
+      const isFocused = post.id === focusedPostId;
+      const marker = L.marker([coords.lat, coords.lng], {
+        icon: createTaskMarkerIcon(post.rewardAmount, isEmergency, isFocused),
+        zIndexOffset: isFocused ? 500 : isEmergency ? 300 : 100,
+      });
+
+      marker.on('click', () => {
+        setFocusedPostId(post.id);
+        setMapFocus({
+          coords,
+          zoom: 17,
+          labelZh: post.locationName,
+          labelEn: post.locationNameEn || post.locationName,
+        });
+      });
+
+      marker.addTo(group);
+    });
+  }, [sortedPosts, focusedPostId]);
+
+  // Render user GPS marker on Leaflet map
+  useEffect(() => {
+    const group = userLayerRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!userGpsCoords) return;
+
+    L.marker([userGpsCoords.lat, userGpsCoords.lng], {
+      icon: createUserLocationIcon(),
+      zIndexOffset: 400,
+      interactive: false,
+    }).addTo(group);
+  }, [userGpsCoords]);
 
   const zoneOptions: { id: MapZoneFilter; label: string }[] = [
     { id: 'all', label: lang === 'zh' ? '全景' : 'Campus' },
@@ -642,24 +776,21 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
         </div>
       )}
 
-      {/* Fixed-Height Native Google Maps Embed Container */}
+      {/* Fixed-Height Interactive Leaflet OpenStreetMap Container */}
       <div
         ref={mapWrapperRef}
         className="relative w-full h-[52vh] min-h-[300px] max-h-[540px] rounded-2xl overflow-hidden border border-white/70 dark:border-white/15 bg-white/30 dark:bg-[#18191D] shadow-2xs"
       >
-        <iframe
-          key={mapEmbedUrl}
-          title={lang === 'zh' ? '國立政治大學校園地圖' : 'NCCU Campus Google Map'}
-          src={mapEmbedUrl}
-          className="w-full h-full border-0"
-          loading="lazy"
-          referrerPolicy="no-referrer-when-downgrade"
-          allowFullScreen
+        <div
+          ref={leafletContainerRef}
+          role="application"
+          aria-label={lang === 'zh' ? '國立政治大學校園地圖' : 'NCCU Campus Interactive Map'}
+          className="w-full h-full z-0"
         />
 
         {/* Top-Right Liquid Glass Active Pin & Count Pill */}
         <div
-          className={`absolute top-3 right-3 z-10 rounded-2xl px-3 py-1.5 flex items-center gap-2 text-[11px] text-slate-800 dark:text-slate-100 pointer-events-none overflow-hidden max-w-[75%] ${LIQUID_GLASS_CARD}`}
+          className={`absolute top-3 right-3 z-[400] rounded-2xl px-3 py-1.5 flex items-center gap-2 text-[11px] text-slate-800 dark:text-slate-100 pointer-events-none overflow-hidden max-w-[75%] ${LIQUID_GLASS_CARD}`}
         >
           <MapPin className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200 shrink-0" />
           <span className="font-semibold truncate">
@@ -678,7 +809,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           transition={TACTILE_SPRING}
           onClick={handleRecenterToUser}
           aria-label={lang === 'zh' ? '定位我的位置' : 'Locate my position'}
-          className={`absolute right-3 z-20 min-h-[42px] px-3.5 py-2 rounded-2xl text-slate-900 dark:text-slate-50 flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-[bottom] duration-200 overflow-hidden ${LIQUID_GLASS_CARD} ${
+          className={`absolute right-3 z-[400] min-h-[42px] px-3.5 py-2 rounded-2xl text-slate-900 dark:text-slate-50 flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-[bottom] duration-200 overflow-hidden ${LIQUID_GLASS_CARD} ${
             focusedPost ? 'bottom-[118px]' : 'bottom-3'
           }`}
         >

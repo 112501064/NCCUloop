@@ -403,6 +403,73 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     }
   };
 
+  const parsePostTextLocally = (rawText: string): {
+    category: PrimaryTaskCategory;
+    title: string;
+    location?: string;
+    price: number;
+    description: string;
+  } => {
+    const clean = rawText.trim().slice(0, 1500);
+    const lower = clean.toLowerCase();
+    let category: PrimaryTaskCategory = 'other';
+    if (/(問卷|表單|forms\.gle|docs\.google\.com\/forms|survey|互填)/i.test(clean)) {
+      category = 'online_survey';
+    } else if (/(剩食|便當|多出|演講|免費自取|免費領取|惜食|飲料多)/i.test(clean)) {
+      category = 'leftovers';
+    } else if (/(衛生棉|急借|急徵|緊急|列印|救命|求救)/i.test(clean)) {
+      category = 'emergency';
+    } else if (/(遺失|撿到|失物|拾獲|學生證|雨傘|耳機|airpods)/i.test(clean)) {
+      category = 'lost_found';
+    } else if (/(共乘|計程車|順風車|載一程|機車|uber|車票|分攤車資)/i.test(clean)) {
+      category = 'traffic';
+    } else if (/(二手|課本|教科書|出清|轉賣|售|便宜賣)/i.test(clean)) {
+      category = 'marketplace';
+    } else if (/(揪團|湊免運|團購|外送|少一位|缺一|徵球友|一起去)/i.test(clean)) {
+      category = 'group_buy';
+    } else if (/(家教|伴讀|教英文|多益|微積分|統計|問功課|語言交換)/i.test(clean)) {
+      category = 'tutor';
+    }
+
+    let price = 0;
+    if (!/(免費|不用錢|0元|無償)/i.test(clean)) {
+      const priceMatch = clean.match(/(?:nt\$?|新台幣|\$)\s*(\d{1,5})|(\d{1,5})\s*(?:元|塊)/i);
+      const numStr = priceMatch?.[1] || priceMatch?.[2];
+      if (numStr) {
+        const parsedNum = Number(numStr);
+        if (Number.isFinite(parsedNum) && parsedNum > 0 && parsedNum <= 50000) {
+          price = parsedNum;
+        }
+      }
+    }
+
+    let matchedLoc: string | undefined;
+    if (category === 'online_survey') {
+      matchedLoc = '線上進行';
+    } else {
+      const found = visiblePresetLocations.find(
+        (l) =>
+          lower.includes(l.name.toLowerCase()) ||
+          lower.includes(l.name.split('（')[0].toLowerCase())
+      );
+      if (found) matchedLoc = found.name;
+    }
+
+    const firstLine = clean
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .find((s) => s.length >= 2) || clean;
+    const title = firstLine.slice(0, 18);
+
+    return {
+      category,
+      title,
+      location: matchedLoc,
+      price,
+      description: clean,
+    };
+  };
+
   const runParseLinkImport = async (overridePastedText?: string) => {
     const primaryInput = linkImportInput.trim();
     const pasted = (overridePastedText ?? manualPostText).trim();
@@ -410,6 +477,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
     setIsParsingLink(true);
     setLinkParseStatus('');
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5000);
     try {
       const res = await fetch('/api/tasks/parse-link', {
         method: 'POST',
@@ -419,8 +488,10 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           pastedText: pasted || undefined,
           lang,
         }),
+        signal: controller.signal,
       });
-      const data = (await res.json().catch(() => ({}))) as {
+
+      let data: {
         requiresManualPaste?: boolean;
         blockedPlatform?: 'facebook' | 'dcard' | 'generic';
         category?: PrimaryTaskCategory;
@@ -431,7 +502,19 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
         description?: string;
         quotaCount?: number;
         tutorThreshold?: string;
-      };
+      } = {};
+
+      if (res.ok) {
+        data = (await res.json().catch(() => ({}))) as typeof data;
+      } else {
+        const nonUrlText = primaryInput.replace(/https?:\/\/[^\s]+/gi, '').trim();
+        const localSource = pasted || nonUrlText;
+        if (localSource.length >= 6) {
+          data = parsePostTextLocally(localSource);
+        } else {
+          data = { requiresManualPaste: true };
+        }
+      }
 
       if (data.requiresManualPaste) {
         setRequiresManualPaste(true);
@@ -503,17 +586,46 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       setShowLinkImport(false);
       setLinkParseStatus(
         lang === 'zh'
-          ? 'AI 已自動填入表單欄位，送出前請確認地點與截止時間！'
-          : 'Form auto-filled by AI! Please review location and deadline before publishing.'
+          ? '已自動填入表單欄位，送出前請確認地點與截止時間！'
+          : 'Form auto-filled! Please review location and deadline before publishing.'
       );
     } catch {
-      setRequiresManualPaste(true);
-      setLinkParseStatus(
-        lang === 'zh'
-          ? '解析連線逾時或中斷，請貼上貼文全文再試一次。'
-          : 'Connection timed out; please paste the post body and try again.'
-      );
+      const nonUrlText = primaryInput.replace(/https?:\/\/[^\s]+/gi, '').trim();
+      const localSource = pasted || nonUrlText;
+      if (localSource.length >= 6) {
+        const localData = parsePostTextLocally(localSource);
+        handleSelectCategory(localData.category);
+        setTitle(localData.title);
+        setDescription(localData.description);
+        if (localData.price > 0 && localData.category !== 'lost_found') {
+          setPriceType('fixed');
+          setRewardAmount(localData.price);
+        }
+        if (localData.location) {
+          const matched = visiblePresetLocations.find((l) => l.name === localData.location);
+          if (matched) {
+            setIsCustomLoc(false);
+            setSelectedLocName(matched.name);
+          }
+        }
+        setRequiresManualPaste(false);
+        setManualPostText('');
+        setShowLinkImport(false);
+        setLinkParseStatus(
+          lang === 'zh'
+            ? '已使用離線智慧擷取填入表單欄位，請確認後發佈！'
+            : 'Auto-filled via local text parser. Please review before publishing!'
+        );
+      } else {
+        setRequiresManualPaste(true);
+        setLinkParseStatus(
+          lang === 'zh'
+            ? '解析連線逾時或中斷，請貼上貼文全文再試一次。'
+            : 'Connection timed out; please paste the post body and try again.'
+        );
+      }
     } finally {
+      window.clearTimeout(timer);
       setIsParsingLink(false);
     }
   };
@@ -522,6 +634,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     if (isRefining) return;
     setIsRefining(true);
     setAiPolishNotice('');
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5000);
     try {
       const effectivePriceType = category === 'lost_found' ? 'free' : priceType;
       const effectiveReward = effectivePriceType === 'free' ? 0 : Number(rewardAmount);
@@ -542,6 +656,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           tutorThreshold: category === 'tutor' ? tutorThreshold : '',
           lang,
         }),
+        signal: controller.signal,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { title?: string; description?: string };
@@ -555,6 +670,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           : 'AI polish is temporarily busy; your original draft has been preserved.'
       );
     } finally {
+      window.clearTimeout(timer);
       setIsRefining(false);
     }
   };

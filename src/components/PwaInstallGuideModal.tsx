@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import {
   BRIGHT_MODAL_CARD,
@@ -42,8 +43,8 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 ambient-mesh-bg flex flex-col items-center justify-center p-5 pt-[max(env(safe-area-inset-top),20px)] pb-[max(env(safe-area-inset-bottom),20px)] overflow-y-auto transition-colors">
+  const content = (
+    <div className="fixed inset-0 z-[99990] w-screen h-[100dvh] ambient-mesh-bg flex flex-col items-center justify-center p-5 pt-[max(env(safe-area-inset-top),20px)] pb-[max(env(safe-area-inset-bottom),20px)] overflow-y-auto transition-colors">
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -224,4 +225,6 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
       </motion.div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };

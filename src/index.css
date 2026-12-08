@@ -171,3 +171,20 @@
     radial-gradient(circle at 82% 84%, rgba(161, 161, 170, 0.04) 0%, transparent 50%),
     linear-gradient(180deg, #121315 0%, #18191D 58%, #1F2024 100%);
 }
+
+/* Leaflet OpenStreetMap monochrome & dark-mode integration */
+.leaflet-container {
+  font-family: inherit;
+  background: #EAECEF;
+}
+.dark .leaflet-container {
+  background: #16181D;
+}
+.dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(75%);
+}
+.nccu-leaflet-div-icon {
+  background: transparent;
+  border: none;
+}
+

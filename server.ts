@@ -24,9 +24,61 @@ const ALLOWED_PARSE_HOSTS = new Set([
 ]);
 
 function getGeminiApiKey(): string | null {
-  const raw = (process.env.GEMINI_API_KEY || '').trim();
+  const raw = (
+    process.env.GEMINI_API_KEY ||
+    process.env.VITE_GEMINI_API_KEY ||
+    process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
+    ''
+  ).trim();
   if (!raw || raw === 'MY_GEMINI_API_KEY') return null;
   return raw;
+}
+
+function serverRedlineFallback(
+  text: string,
+  contextType: 'task' | 'profile' | 'review' | 'report' | 'general' = 'general'
+): { flagged: boolean; reasonZh: string; reasonEn: string } {
+  const normalized = (text || '').trim();
+  if (!normalized) return { flagged: false, reasonZh: '', reasonEn: '' };
+  if (
+    contextType === 'profile' &&
+    /(官方管理員|系統管理員|政大圈圈官方|super\s*admin)/i.test(normalized)
+  ) {
+    return {
+      flagged: true,
+      reasonZh: '暱稱或自介不可冒充平台官方管理員身分',
+      reasonEn: 'Profiles may not impersonate platform administrators.',
+    };
+  }
+  if (/(代考|槍手考試|代寫論文|代寫報告|代寫作業|幫忙考試|替考)/i.test(normalized)) {
+    return {
+      flagged: true,
+      reasonZh: '內容涉及代考或代寫作業／論文等違反學術誠信行為',
+      reasonEn: 'Academic dishonesty is strictly prohibited.',
+    };
+  }
+  if (
+    /(海洛因|安非他命|大麻|搖頭丸|k他命|吸毒|販毒|毒品|電子煙|加熱菸|菸酒代購|處方藥|安眠藥|鎮定劑|槍枝|子彈|炸彈)/i.test(
+      normalized
+    )
+  ) {
+    return {
+      flagged: true,
+      reasonZh: '內容涉及違禁品、菸酒、電子煙、武器或管制／處方藥品',
+      reasonEn: 'Prohibited items, weapons, or controlled substances are not allowed.',
+    };
+  }
+  if (
+    contextType !== 'report' &&
+    /(援交|性交易|約砲|約炮|包養|賣淫|裸照|色情片|人頭帳戶|洗錢)/i.test(normalized)
+  ) {
+    return {
+      flagged: true,
+      reasonZh: '內容涉及色情不當交易或詐騙洗錢紅線',
+      reasonEn: 'Explicit solicitation or fraud is strictly prohibited.',
+    };
+  }
+  return { flagged: false, reasonZh: '', reasonEn: '' };
 }
 
 function createGeminiClient(apiKey: string): GoogleGenAI {
@@ -724,11 +776,6 @@ ${textForGemini}`;
 
   app.post('/api/tasks/moderate', async (req, res) => {
     const apiKey = getGeminiApiKey();
-    if (!apiKey) {
-      res.json({ flagged: false });
-      return;
-    }
-
     const {
       title,
       category,
@@ -750,6 +797,15 @@ ${textForGemini}`;
       sexRestriction?: string;
       userBiologicalSex?: string;
     };
+
+    const combinedFallbackText = [title, tutorThreshold, description, paymentNote, location]
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .join('\n');
+
+    if (!apiKey) {
+      res.json(serverRedlineFallback(combinedFallbackText, 'task'));
+      return;
+    }
 
     const safeTitle = typeof title === 'string' ? title.trim().slice(0, 200) : '';
     const safeDesc = typeof description === 'string' ? description.trim().slice(0, 1500) : '';
@@ -826,7 +882,7 @@ ${textForGemini}`;
             },
           },
         },
-        10000
+        5000
       );
 
       const parsed = JSON.parse(response.text || '{}') as {
@@ -841,24 +897,27 @@ ${textForGemini}`;
         reasonEn: typeof parsed.reasonEn === 'string' ? parsed.reasonEn.trim().slice(0, 160) : '',
       });
     } catch (error) {
-      // Fail-open on upstream outage or timeout so legitimate posts are not blocked
-      console.error('Task moderation API error (fail-open):', error);
-      res.json({ flagged: false });
+      // Fail-open with local red-line keyword safeguard on upstream outage or 5s timeout
+      console.error('Task moderation API error (fail-safe):', error);
+      res.json(serverRedlineFallback(combinedFallbackText, 'task'));
     }
   });
 
   app.post('/api/profile/moderate', async (req, res) => {
     const apiKey = getGeminiApiKey();
-    if (!apiKey) {
-      res.json({ flagged: false });
-      return;
-    }
-
     const { nickname, bio, avatarDataUrl } = req.body as {
       nickname?: string;
       bio?: string;
       avatarDataUrl?: string;
     };
+    const profileFallbackText = [nickname, bio]
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .join('\n');
+
+    if (!apiKey) {
+      res.json(serverRedlineFallback(profileFallbackText, 'profile'));
+      return;
+    }
 
     const safeNickname = typeof nickname === 'string' ? nickname.trim().slice(0, 64) : '';
     const safeBio = typeof bio === 'string' ? bio.trim().slice(0, 300) : '';
@@ -906,7 +965,7 @@ ${textForGemini}`;
             },
           },
         },
-        10000
+        5000
       );
 
       const parsed = JSON.parse(response.text || '{}') as {
@@ -921,25 +980,26 @@ ${textForGemini}`;
         reasonEn: typeof parsed.reasonEn === 'string' ? parsed.reasonEn.trim().slice(0, 160) : '',
       });
     } catch (error) {
-      console.error('Profile moderation error (fail-open):', error);
-      res.json({ flagged: false });
+      console.error('Profile moderation error (fail-safe):', error);
+      res.json(serverRedlineFallback(profileFallbackText, 'profile'));
     }
   });
 
   app.post('/api/ai/moderate-content', async (req, res) => {
     const apiKey = getGeminiApiKey();
-    if (!apiKey) {
-      res.json({ flagged: false });
-      return;
-    }
-
     const { contextType, text, imageDataUrls } = req.body as {
       contextType?: 'task' | 'profile' | 'review' | 'report' | 'general';
       text?: string;
       imageDataUrls?: string[];
     };
 
+    const safeContext = contextType || 'general';
     const safeText = typeof text === 'string' ? text.trim().slice(0, 2500) : '';
+
+    if (!apiKey) {
+      res.json(serverRedlineFallback(safeText, safeContext));
+      return;
+    }
     const validImages = Array.isArray(imageDataUrls)
       ? imageDataUrls
           .filter((u): u is string => typeof u === 'string' && u.startsWith('data:image/') && u.includes(','))
@@ -997,7 +1057,7 @@ ${safeText || '（僅圖片）'}
             },
           },
         },
-        10000
+        5000
       );
 
       const parsed = JSON.parse(response.text || '{}') as {
@@ -1012,8 +1072,8 @@ ${safeText || '（僅圖片）'}
         reasonEn: typeof parsed.reasonEn === 'string' ? parsed.reasonEn.trim().slice(0, 160) : '',
       });
     } catch (error) {
-      console.error('Unified AI moderation error (fail-open):', error);
-      res.json({ flagged: false });
+      console.error('Unified AI moderation error (fail-safe):', error);
+      res.json(serverRedlineFallback(safeText, safeContext));
     }
   });
 
