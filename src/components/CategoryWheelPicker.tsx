@@ -6,6 +6,7 @@ import {
 } from '../utils/categories';
 import {
   Car,
+  Globe,
   GraduationCap,
   Layers,
   SearchCheck,
@@ -48,6 +49,8 @@ function getWheelIcon(cat: PrimaryTaskCategory, active: boolean): React.ReactNod
       return <Users className={cls} strokeWidth={1.8} />;
     case 'tutor':
       return <GraduationCap className={cls} strokeWidth={1.8} />;
+    case 'online_survey':
+      return <Globe className={cls} strokeWidth={1.8} />;
     case 'other':
       return <Layers className={cls} strokeWidth={1.8} />;
   }

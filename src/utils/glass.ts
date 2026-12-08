@@ -20,7 +20,7 @@ export const LIQUID_GLASS_CARD =
  * Bright Modal & Toast Glass Container with colorless hairline bevel.
  */
 export const BRIGHT_MODAL_CARD =
-  'bg-white/48 dark:bg-[#141519]/60 backdrop-blur-2xl backdrop-saturate-[150%] border border-white/60 dark:border-white/15 shadow-[0_24px_60px_rgba(15,23,42,0.10)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.70)]';
+  'bg-white/75 dark:bg-[#1C1C1E]/75 backdrop-blur-2xl backdrop-saturate-[160%] border border-white/60 dark:border-white/15 shadow-[0_24px_60px_rgba(15,23,42,0.10)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.70)]';
 
 /**
  * Refractive Liquid Glass surface with colorless specular bevel (for sticky headers & sheets).

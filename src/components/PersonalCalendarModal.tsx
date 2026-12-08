@@ -263,7 +263,7 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[88vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-[28px] max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[88vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
@@ -277,7 +277,7 @@ export const PersonalCalendarModal: React.FC<PersonalCalendarModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={lang === 'zh' ? '關閉' : 'Close'}
-            className="p-1.5 rounded-full text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full bg-white/75 dark:bg-white/[0.08] hover:bg-white dark:hover:bg-white/15 border border-white/80 dark:border-white/15 text-slate-700 dark:text-neutral-200 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>

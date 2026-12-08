@@ -1,11 +1,12 @@
 import React, { useState, useRef } from 'react';
 import { motion } from 'motion/react';
-import { BRIGHT_MODAL_CARD, GLASS_MODAL_BACKDROP, IRIDESCENT_MODAL_FRAME, SPRING_PHYSICS } from '../utils/glass';
+import { BRIGHT_MODAL_CARD, GLASS_MODAL_BACKDROP, HIGH_CONTRAST_BUTTON, IRIDESCENT_MODAL_FRAME, SPRING_PHYSICS } from '../utils/glass';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { auth, storage } from '../firebase';
 import { OrderItem, PostItem, UserProfile, DisputeCategory, Language } from '../types';
 import { I18N } from '../data/i18n';
-import { X, AlertTriangle, ShieldAlert, Lock, Upload, Image as ImageIcon, Trash2, CheckSquare, Square } from 'lucide-react';
+import { moderateGenericContent } from '../utils/aiModeration';
+import { X, AlertTriangle, ShieldAlert, Lock, Upload, Trash2, CheckSquare, CheckCircle2, Ban, Loader2 } from 'lucide-react';
 
 interface ReportDisputeModalProps {
   isOpen: boolean;
@@ -13,6 +14,7 @@ interface ReportDisputeModalProps {
   order?: OrderItem | null;
   post?: PostItem | null;
   currentUser: UserProfile;
+  isTargetBlocked?: boolean;
   onSubmitReport: (params: {
     order?: OrderItem | null;
     post?: PostItem | null;
@@ -22,6 +24,8 @@ interface ReportDisputeModalProps {
     evidenceUrl?: string;
     evidenceUrls?: string[];
   }) => Promise<boolean | void> | boolean | void;
+  onBlockUser?: (uid: string, nickname: string) => Promise<void> | void;
+  onModerationFlagged?: (reason: string, contextLabel: string) => void;
   onShowToast?: (msg: string) => void;
   lang: Language;
 }
@@ -73,7 +77,10 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
   order,
   post,
   currentUser,
+  isTargetBlocked = false,
   onSubmitReport,
+  onBlockUser,
+  onModerationFlagged,
   onShowToast,
   lang,
 }) => {
@@ -83,8 +90,11 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
   const [description, setDescription] = useState<string>('');
   const [evidencePreviews, setEvidencePreviews] = useState<{ file: File; url: string }[]>([]);
   const [uploadError, setUploadError] = useState<string>('');
+  const [submitError, setSubmitError] = useState<string>('');
   const [isProcessingImage, setIsProcessingImage] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [reportSubmittedSuccess, setReportSubmittedSuccess] = useState<boolean>(false);
+  const [isBlockingAfterReport, setIsBlockingAfterReport] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!isOpen || (!order && !post)) return null;
@@ -167,12 +177,37 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
     setEvidencePreviews((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const targetUid = order
+    ? currentUser.id === order.creatorUid
+      ? order.accepterUid
+      : order.creatorUid
+    : post?.creatorId || '';
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
+    setSubmitError('');
     setIsSubmitting(true);
 
     try {
+      const modRes = await moderateGenericContent({
+        contextType: 'report',
+        text: description.trim(),
+        imageDataUrls: evidencePreviews.map((p) => p.url),
+      });
+      if (modRes.flagged) {
+        const reason =
+          lang === 'zh'
+            ? modRes.reasonZh || '舉報內容或圖片違反安全規範。'
+            : modRes.reasonEn || 'Report text or image violates safety guidelines.';
+        if (onModerationFlagged) {
+          onModerationFlagged(reason, lang === 'zh' ? '舉報內容審核' : 'Report Moderation');
+        } else {
+          setSubmitError(reason);
+        }
+        return;
+      }
+
       const uploadedUrls: string[] = [];
       for (const item of evidencePreviews) {
         let finalUrl = item.url;
@@ -206,6 +241,11 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
       });
 
       if (result === false) {
+        setSubmitError(
+          lang === 'zh'
+            ? '送出舉報時發生錯誤，請檢查網路連線或稍後重試。'
+            : 'Failed to submit report. Please try again.'
+        );
         return;
       }
 
@@ -220,7 +260,18 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
               : 'Report submitted. Admins will review this task shortly.'
         );
       }
-      onClose();
+
+      if (onBlockUser && targetUid && targetUid !== currentUser.id && !isTargetBlocked) {
+        setReportSubmittedSuccess(true);
+      } else {
+        onClose();
+      }
+    } catch {
+      setSubmitError(
+        lang === 'zh'
+          ? '送出舉報失敗，請稍後再試。'
+          : 'Failed to submit report. Please retry.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -232,7 +283,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[92vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-[28px] max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[92vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className="bg-rose-50/90 dark:bg-rose-950/85 backdrop-blur-xl text-rose-950 dark:text-rose-50 px-5 pb-4 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 flex items-center justify-between shrink-0 border-b border-rose-200/80 dark:border-rose-800/60">
@@ -247,12 +298,66 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full text-rose-700 dark:text-rose-300 hover:text-rose-950 dark:hover:text-white hover:bg-rose-200/50 dark:hover:bg-white/10 cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 flex items-center justify-center text-rose-700 dark:text-rose-300 hover:text-rose-950 dark:hover:text-white hover:bg-white dark:hover:bg-white/15 cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
+
+        {reportSubmittedSuccess ? (
+          <div className="p-6 space-y-4 text-center">
+            <div className="w-12 h-12 rounded-full bg-emerald-500/15 dark:bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <div className="space-y-1.5">
+              <h4 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
+                {lang === 'zh'
+                  ? '已送出舉報，是否同時封鎖對方？'
+                  : 'Report Submitted — Block This User?'}
+              </h4>
+              <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
+                {lang === 'zh'
+                  ? '封鎖後雙方將互不可見對方發佈的任務與私訊，您隨時可於「個人 > 設定 > 已封鎖名單」解除封鎖。'
+                  : 'Blocking hides both sides’ tasks and chats. You can unblock anytime in Profile Settings.'}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 py-2.5 rounded-full bg-white/65 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 font-bold text-slate-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/15 cursor-pointer"
+              >
+                {lang === 'zh' ? '暫不封鎖' : 'Not Now'}
+              </button>
+              <button
+                type="button"
+                disabled={isBlockingAfterReport}
+                onClick={async () => {
+                  if (!onBlockUser || !targetUid) return;
+                  setIsBlockingAfterReport(true);
+                  try {
+                    await onBlockUser(targetUid, targetUserLabel);
+                    onClose();
+                  } finally {
+                    setIsBlockingAfterReport(false);
+                  }
+                }}
+                className={`flex-1 py-2.5 rounded-full font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
+              >
+                {isBlockingAfterReport ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Ban className="w-3.5 h-3.5" />
+                )}
+                <span>{lang === 'zh' ? '確認封鎖對方' : 'Block User'}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
 
         {/* Policy Banner */}
         <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/80 text-amber-950 dark:text-amber-200 flex items-start gap-2 shrink-0">
@@ -384,6 +489,11 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
             {uploadError && (
               <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold">{uploadError}</p>
             )}
+            {submitError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 font-semibold text-[11px]">
+                {submitError}
+              </div>
+            )}
           </div>
 
           <div className="pt-2 flex items-center justify-end gap-2">
@@ -397,7 +507,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting || isProcessingImage}
-              className="px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+              className="px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white font-bold rounded-full shadow-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
             >
               {isSubmitting ? (
                 <span>{lang === 'zh' ? '送出舉報中...' : 'Submitting...'}</span>
@@ -410,6 +520,8 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
             </button>
           </div>
         </form>
+          </>
+        )}
       </motion.div>
     </div>
   );

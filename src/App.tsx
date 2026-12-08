@@ -103,6 +103,8 @@ import { downloadOrderIcsFile } from './utils/calendar';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ContextualFeatureTip } from './components/ContextualFeatureTip';
 import { SplashScreen, SPLASH_SESSION_KEY } from './components/SplashScreen';
+import { AiModerationWarningModal } from './components/AiModerationWarningModal';
+import { moderateTaskContent } from './utils/aiModeration';
 import {
   CheckCircle2,
   Trash2,
@@ -287,6 +289,8 @@ function mapTaskDocToPostItem(
         ? { lat: d.locationLat, lng: d.locationLng }
         : resolveLandmarkCoordinates(locName),
     locationZone: (d.locationZone as CampusZone) || 'downhill',
+    isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : d.category === 'online_survey',
+    imageUrl: d.imageUrl ? String(d.imageUrl) : undefined,
     femaleOnlyRecommended: sexRestriction === 'female' || Boolean(d.femaleOnlyRecommended),
     minTrustScoreRequired: 60,
     createdAt: formatRelativeCreatedAt(createdAtMs, lang),
@@ -395,6 +399,7 @@ function mapReviewDocToReviewItem(docSnap: QueryDocumentSnapshot<DocumentData>):
     rating: typeof d.rating === 'number' ? d.rating : 5,
     tags: Array.isArray(d.tags) ? d.tags.map(String) : [],
     comment: d.comment ? String(d.comment) : '',
+    photoUrl: d.photoUrl ? String(d.photoUrl) : undefined,
     scoreDelta: typeof d.scoreDelta === 'number' ? d.scoreDelta : 0,
     createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
   };
@@ -459,6 +464,8 @@ function mapFeedbackDocToItem(
     nickname: String(d.nickname || '政大同學'),
     category: (d.category as FeedbackCategory) || 'bug_report',
     content: String(d.content || ''),
+    penaltyPoints: typeof d.penaltyPoints === 'number' ? d.penaltyPoints : undefined,
+    appealRestored: Boolean(d.appealRestored),
     status: (d.status as FeedbackStatus) || 'pending',
     adminReply: d.adminReply ? String(d.adminReply) : undefined,
     reviewedBy: d.reviewedBy ? String(d.reviewedBy) : undefined,
@@ -1028,6 +1035,11 @@ export default function App() {
   const [showPwaGuide, setShowPwaGuide] = useState<boolean>(false);
   const [showPermissionsOnboarding, setShowPermissionsOnboarding] = useState<boolean>(false);
   const [showTagsBubbleOnboarding, setShowTagsBubbleOnboarding] = useState<boolean>(false);
+  const [aiModerationAlert, setAiModerationAlert] = useState<{
+    isOpen: boolean;
+    reason: string;
+    contextLabel: string;
+  }>({ isOpen: false, reason: '', contextLabel: '' });
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     try {
       return typeof window !== 'undefined' && window.sessionStorage.getItem(SPLASH_SESSION_KEY) !== '1';
@@ -1131,6 +1143,7 @@ export default function App() {
         programs: Array.isArray(u.programs) ? u.programs.map(String) : prev.programs,
         dormLocation: String(u.dormLocation || prev.dormLocation),
         bio: u.bio !== undefined ? String(u.bio) : prev.bio,
+        avatar: u.avatar ? String(u.avatar) : prev.avatar,
         gender: (u.gender as UserProfile['gender']) || bioSex || prev.gender,
         zone: (u.zone as CampusZone) || prev.zone,
         canTutorSubjects: Array.isArray(u.canTutorSubjects)
@@ -1155,6 +1168,10 @@ export default function App() {
           typeof u.maliciousReportCount === 'number'
             ? u.maliciousReportCount
             : prev.maliciousReportCount ?? 0,
+        moderationPenaltyPoints:
+          typeof u.moderationPenaltyPoints === 'number'
+            ? u.moderationPenaltyPoints
+            : prev.moderationPenaltyPoints ?? 0,
         reportSuspendedUntil:
           typeof u.reportSuspendedUntil === 'number'
             ? u.reportSuspendedUntil
@@ -1697,6 +1714,7 @@ export default function App() {
             dormLocation: d.dormLocation ? String(d.dormLocation) : undefined,
             zone: (d.zone as CampusZone) || undefined,
             bio: d.bio ? String(d.bio) : undefined,
+            avatar: d.avatar ? String(d.avatar) : undefined,
             canTutorSubjects: Array.isArray(d.canTutorSubjects)
               ? d.canTutorSubjects.map(String)
               : undefined,
@@ -1731,6 +1749,7 @@ export default function App() {
       map[u.id] = {
         uid: u.id,
         nickname: u.nickname || u.name,
+        avatar: u.avatar,
         biologicalSex: u.biologicalSex,
         department: u.department,
         year: u.year,
@@ -1754,6 +1773,7 @@ export default function App() {
     map[currentUser.id] = {
       uid: currentUser.id,
       nickname: currentUser.nickname || currentUser.name,
+      avatar: currentUser.avatar,
       biologicalSex: currentUser.biologicalSex,
       department: currentUser.department,
       year: currentUser.year,
@@ -1943,9 +1963,10 @@ export default function App() {
           ).length
         );
 
+    const modPenalty = currentUser.moderationPenaltyPoints ?? 0;
     const score = Math.max(
       0,
-      Math.min(100, 90 + reviewDelta - confirmedViolations * 10 - maliciousCount * 10)
+      Math.min(100, 90 + reviewDelta - confirmedViolations * 10 - maliciousCount * 10 - modPenalty)
     );
     return { computedHelpCount: helpTotal, computedTrustScore: score };
   }, [
@@ -1954,6 +1975,7 @@ export default function App() {
     reportsAgainstMe,
     isFirebaseVerified,
     currentUser.maliciousReportCount,
+    currentUser.moderationPenaltyPoints,
     currentUser.id,
     firestoreMyMaliciousReports,
     localReports,
@@ -1983,6 +2005,9 @@ export default function App() {
       helpCount,
       updatedAt: serverTimestamp(),
     };
+    if (profile.avatar && profile.avatar.length <= 240000) {
+      pubPayload.avatar = profile.avatar;
+    }
     if (profile.biologicalSex === 'female' || profile.biologicalSex === 'male') {
       pubPayload.biologicalSex = profile.biologicalSex;
     }
@@ -2718,6 +2743,7 @@ export default function App() {
           programs: (profile.programs || []).slice(0, 10),
           dormLocation: (profile.dormLocation || '').slice(0, 64),
           bio: (profile.bio || '').slice(0, 300),
+          ...(profile.avatar && profile.avatar.length <= 240000 ? { avatar: profile.avatar } : {}),
           gender: immutableSex,
           zone: profile.zone || 'downhill',
           canTutorSubjects: (profile.canTutorSubjects || []).slice(0, 30),
@@ -2725,6 +2751,7 @@ export default function App() {
           boundPaymentGateways: (profile.boundPaymentGateways || ['cash_meetup']).slice(0, 20),
           bookmarkedTaskIds: (profile.bookmarkedTaskIds || []).slice(0, 200),
           blockedUsers: (profile.blockedUsers || []).slice(0, 200),
+          moderationPenaltyPoints: profile.moderationPenaltyPoints ?? 0,
           autoCalendarSync: Boolean(profile.autoCalendarSync),
           updatedAt: serverTimestamp(),
         });
@@ -2751,6 +2778,7 @@ export default function App() {
           programs: (profile.programs || []).slice(0, 10),
           dormLocation: (profile.dormLocation || '').slice(0, 64),
           bio: (profile.bio || '').slice(0, 300),
+          ...(profile.avatar && profile.avatar.length <= 240000 ? { avatar: profile.avatar } : {}),
           gender: bioSex,
           zone: profile.zone || 'downhill',
           canTutorSubjects: (profile.canTutorSubjects || []).slice(0, 30),
@@ -2761,6 +2789,7 @@ export default function App() {
           trustScore: 90,
           helpCount: 0,
           completedTasks: 0,
+          moderationPenaltyPoints: 0,
           isVerifiedStudent: true,
           isProfileSetup: true,
           seenTips: mergeSeenTips(DEFAULT_SEEN_TIPS, profile.seenTips),
@@ -2780,9 +2809,10 @@ export default function App() {
     }
   };
 
-  // Publish new task
+  // Publish new task (or save as draft)
   const handleCreatePost = async (newPostData: Partial<PostItem>) => {
-    if (currentUser.trustScore < 60) {
+    const targetStatus: PostStatus = newPostData.status === 'draft' ? 'draft' : 'open';
+    if (targetStatus === 'open' && currentUser.trustScore < 60) {
       showToast(
         lang === 'zh'
           ? '信任指數低於 60 分，暫停發佈新任務功能。如需申訴請至客服中心。'
@@ -2790,12 +2820,17 @@ export default function App() {
       );
       return;
     }
-    const mins =
+    const rawMins =
       newPostData.remainingMinutes !== undefined ? newPostData.remainingMinutes : 120;
+    const mins = Math.max(0, Math.min(10080, Math.round(rawMins)));
     const expireAtMs = newPostData.expireAtMs ?? Date.now() + mins * 60000;
     const title = (newPostData.title || '無標題任務').trim().slice(0, 160);
     const description = (newPostData.description || '').trim().slice(0, 2000);
-    const location = (newPostData.locationName || '總圖書館').trim().slice(0, 100);
+    const category: PostCategory = newPostData.category || 'marketplace';
+    const isOnlineTask = category === 'online_survey' || Boolean(newPostData.isOnline);
+    const location = isOnlineTask
+      ? '線上進行'
+      : (newPostData.locationName || '總圖書館').trim().slice(0, 100);
     const price = newPostData.rewardAmount !== undefined ? Number(newPostData.rewardAmount) : 0;
     const paymentMethod = normalizeFirestorePaymentMethod(
       price === 0 ? 'free_aid' : newPostData.paymentMethod
@@ -2818,7 +2853,6 @@ export default function App() {
     const isSexRestricted = sexRestriction === 'female' || sexRestriction === 'male';
     const isFemaleDormTask = sexRestriction === 'female';
     const isAnonymous = isSexRestricted ? false : Boolean(newPostData.isCreatorAnonymous);
-    const category: PostCategory = newPostData.category || 'marketplace';
     const effectiveMutualDirection = getEffectiveMutualDirection({
       category,
       paymentDirection,
@@ -2831,6 +2865,10 @@ export default function App() {
     const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
     const myReal = (currentUser.realName || myNick).slice(0, 64);
     const cleanThreshold = newPostData.tutorThreshold?.trim().slice(0, 200);
+    const cleanImageUrl =
+      newPostData.imageUrl && newPostData.imageUrl.length <= 240000
+        ? newPostData.imageUrl
+        : undefined;
 
     if (isFirebaseVerified && firebaseUser) {
       const payload: Record<string, unknown> = {
@@ -2838,6 +2876,7 @@ export default function App() {
         description,
         category,
         mutualDirection: effectiveMutualDirection,
+        isOnline: isOnlineTask,
         location,
         locationZone: newPostData.locationZone || currentZone,
         locationLat: resolvedCoordinates.lat,
@@ -2857,7 +2896,7 @@ export default function App() {
         creatorName: myNick,
         creatorEmail: firebaseUser.email || currentUser.nccuEmail,
         creatorTrustScore: currentUser.trustScore,
-        status: 'open',
+        status: targetStatus,
         timeOption: newPostData.timeOption || '2h',
         remainingMinutes: mins,
         expireAt: expireAtMs,
@@ -2865,6 +2904,9 @@ export default function App() {
         updatedAt: serverTimestamp(),
       };
 
+      if (cleanImageUrl) {
+        payload.imageUrl = cleanImageUrl;
+      }
       if (cleanThreshold) {
         payload.tutorThreshold = cleanThreshold;
       }
@@ -2883,9 +2925,13 @@ export default function App() {
       try {
         await addDoc(collection(db, 'tasks'), payload);
         showToast(
-          lang === 'zh'
-            ? `「${title.slice(0, 16)}」已發布至大廳！`
-            : 'Task published to the campus feed!'
+          targetStatus === 'draft'
+            ? lang === 'zh'
+              ? `「${title.slice(0, 16)}」已儲存至草稿箱！`
+              : 'Task saved to drafts!'
+            : lang === 'zh'
+              ? `「${title.slice(0, 16)}」已發布至大廳！`
+              : 'Task published to the campus feed!'
         );
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, 'tasks');
@@ -2907,6 +2953,8 @@ export default function App() {
       isFemaleDormOnly: isFemaleDormTask,
       sexRestriction,
       category,
+      isOnline: isOnlineTask,
+      imageUrl: cleanImageUrl,
       mutualDirection: effectiveMutualDirection,
       subcategory: newPostData.subcategory,
       tutorThreshold: cleanThreshold || undefined,
@@ -2931,7 +2979,7 @@ export default function App() {
       timeOption: newPostData.timeOption || '2h',
       remainingMinutes: mins,
       timeRemainingText: formatRemainingMinutes(mins, lang),
-      status: 'open',
+      status: targetStatus,
       locationName: location,
       locationNameEn: localizeLocationName(location, 'en', newPostData.locationNameEn),
       locationCoordinates: resolvedCoordinates,
@@ -2945,9 +2993,13 @@ export default function App() {
     };
     setLocalPosts((prev) => [newPost, ...prev]);
     showToast(
-      lang === 'zh'
-        ? `「${newPost.title.slice(0, 16)}」發布成功！`
-        : 'Task published to campus feed!'
+      targetStatus === 'draft'
+        ? lang === 'zh'
+          ? `「${newPost.title.slice(0, 16)}」已儲存至草稿箱！`
+          : 'Saved to drafts!'
+        : lang === 'zh'
+          ? `「${newPost.title.slice(0, 16)}」發布成功！`
+          : 'Task published to campus feed!'
     );
   };
 
@@ -3055,8 +3107,13 @@ export default function App() {
       updates.paymentDirection || existingPost.paymentDirection,
       updates.payerRole || existingPost.payerRole
     );
+    const nextCategory: PostCategory = updates.category || existingPost.category;
+    const isOnlineTask =
+      nextCategory === 'online_survey' ||
+      (updates.isOnline !== undefined ? Boolean(updates.isOnline) : Boolean(existingPost.isOnline));
+    const effectiveLocation = isOnlineTask ? '線上進行' : location;
     const effectiveMutualDirection = getEffectiveMutualDirection({
-      category: updates.category || existingPost.category,
+      category: nextCategory,
       paymentDirection,
       mutualDirection: updates.mutualDirection ?? existingPost.mutualDirection,
     });
@@ -3065,9 +3122,9 @@ export default function App() {
         ? updates.sexRestriction
         : existingPost.sexRestriction !== undefined
           ? existingPost.sexRestriction
-          : isFemaleDormLocationName(location)
+          : isFemaleDormLocationName(effectiveLocation)
             ? 'female'
-            : isMaleDormLocationName(location)
+            : isMaleDormLocationName(effectiveLocation)
               ? 'male'
               : 'none';
     const isSexRestricted = sexRestriction === 'female' || sexRestriction === 'male';
@@ -3075,10 +3132,11 @@ export default function App() {
     const isAnonymous = isSexRestricted
       ? false
       : Boolean(updates.isCreatorAnonymous ?? existingPost.isCreatorAnonymous);
-    const mins =
+    const rawMins =
       updates.remainingMinutes !== undefined
         ? updates.remainingMinutes
         : existingPost.remainingMinutes ?? 120;
+    const mins = Math.max(0, Math.min(10080, Math.round(rawMins)));
     const expireAtMs = updates.expireAtMs ?? existingPost.expireAtMs ?? Date.now() + mins * 60000;
     const nextRemaining =
       updates.remainingQuota !== undefined
@@ -3092,25 +3150,40 @@ export default function App() {
     const nextStatus: PostStatus =
       existingPost.status === 'completed' || existingPost.status === 'cancelled'
         ? existingPost.status
-        : nextRemaining === 0
-          ? 'closed'
-          : expireAtMs > Date.now()
-            ? 'open'
-            : existingPost.status;
+        : updates.status === 'draft'
+          ? 'draft'
+          : updates.status === 'open'
+            ? nextRemaining === 0
+              ? 'closed'
+              : 'open'
+            : existingPost.status === 'draft'
+              ? 'draft'
+              : nextRemaining === 0
+                ? 'closed'
+                : expireAtMs > Date.now()
+                  ? 'open'
+                  : existingPost.status;
     const resolvedCoords = resolveLandmarkCoordinates(
-      location,
+      effectiveLocation,
       updates.locationCoordinates ??
-        (location === existingPost.locationName ? existingPost.locationCoordinates : undefined)
+        (effectiveLocation === existingPost.locationName
+          ? existingPost.locationCoordinates
+          : undefined)
     );
     const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
     const myReal = (currentUser.realName || myNick).slice(0, 64);
+    const hasImageUpdate = 'imageUrl' in updates;
+    const cleanUpdatedImage =
+      updates.imageUrl && updates.imageUrl.length <= 240000 ? updates.imageUrl : undefined;
 
     if (useRemoteTask) {
       const patch: Record<string, unknown> = {
         title,
         description,
+        category: nextCategory,
+        isOnline: isOnlineTask,
         mutualDirection: effectiveMutualDirection,
-        location,
+        location: effectiveLocation,
         locationZone: updates.locationZone || existingPost.locationZone,
         locationLat: resolvedCoords.lat,
         locationLng: resolvedCoords.lng,
@@ -3131,6 +3204,9 @@ export default function App() {
         expireAt: expireAtMs,
         updatedAt: serverTimestamp(),
       };
+      if (hasImageUpdate) {
+        patch.imageUrl = cleanUpdatedImage ? cleanUpdatedImage : deleteField();
+      }
       if (updates.tutorThreshold !== undefined && updates.tutorThreshold.trim()) {
         patch.tutorThreshold = updates.tutorThreshold.trim().slice(0, 200);
       }
@@ -3154,11 +3230,14 @@ export default function App() {
       upsertLocalPost(postId, (p) => ({
         ...p,
         ...updates,
+        category: nextCategory,
+        isOnline: isOnlineTask,
+        imageUrl: hasImageUpdate ? cleanUpdatedImage : p.imageUrl,
         title,
         description,
         mutualDirection: effectiveMutualDirection,
-        locationName: location,
-        locationNameEn: localizeLocationName(location, 'en'),
+        locationName: effectiveLocation,
+        locationNameEn: localizeLocationName(effectiveLocation, 'en'),
         locationCoordinates: resolvedCoords,
         rewardAmount: price,
         escrowDeposit: price,
@@ -3178,7 +3257,57 @@ export default function App() {
       }));
     }
 
-    showToast(lang === 'zh' ? '任務內容已更新！' : 'Task updated!');
+    showToast(
+      nextStatus === 'draft'
+        ? lang === 'zh'
+          ? '草稿內容已更新並儲存！'
+          : 'Draft updated and saved!'
+        : updates.status === 'open' && existingPost.status === 'draft'
+          ? lang === 'zh'
+            ? `「${title.slice(0, 16)}」已發佈至大廳！`
+            : 'Draft published to the campus feed!'
+          : lang === 'zh'
+            ? '任務內容已更新！'
+            : 'Task updated!'
+    );
+  };
+
+  // Publish an existing draft task after AI safety moderation
+  const handlePublishDraft = async (post: PostItem) => {
+    if (currentUser.trustScore < 60) {
+      showToast(
+        lang === 'zh'
+          ? '信任指數低於 60 分，暫停發佈新任務功能。如需申訴請至客服中心。'
+          : 'Trust Score below 60: publishing tasks is restricted.'
+      );
+      return;
+    }
+    const modRes = await moderateTaskContent({
+      title: post.title,
+      category: post.category,
+      tutorThreshold: post.tutorThreshold,
+      description: post.description,
+      paymentNote: post.paymentNote,
+      imageUrl: post.imageUrl,
+      location: post.locationName,
+      sexRestriction: post.sexRestriction || 'none',
+      userBiologicalSex: currentUser.biologicalSex,
+    });
+    if (modRes.flagged) {
+      await handleRecordAiModerationPenalty(
+        (lang === 'zh' ? modRes.reasonZh : modRes.reasonEn) ||
+          modRes.reasonZh ||
+          (lang === 'zh' ? '任務內容或圖片違反安全規範' : 'Safety violation detected'),
+        lang === 'zh' ? '草稿任務發佈審核' : 'Draft Publish Moderation'
+      );
+      return;
+    }
+    const mins = Math.max(30, Math.min(10080, post.remainingMinutes || 120));
+    await handleUpdatePost(post.id, {
+      status: 'open',
+      remainingMinutes: mins,
+      expireAtMs: Date.now() + mins * 60000,
+    });
   };
 
   // Delete existing task (triggered from in-app confirmation modal)
@@ -3900,26 +4029,36 @@ export default function App() {
 
     const nowMs = Date.now();
     if (accept) {
-      const agreedText =
-        '雙方已達成協商取消共識，訂單已解除且雙方皆不扣信任指數，任務名額已釋出回大廳。';
+      const isCreatorInitiated = order.cancelRequestedByUid === order.creatorUid;
+      const agreedText = isCreatorInitiated
+        ? '雙方已達成協商取消共識（由發佈者提出），訂單與原任務皆已關閉結案（雙方皆不扣信任指數）。'
+        : '雙方已達成協商取消共識，訂單已解除且雙方皆不扣信任指數，任務名額已釋出回大廳。';
       if (isFirestoreOrder(order) && firebaseUser) {
         try {
+          // 1. Write system chat message BEFORE cancelling order
           await addDoc(collection(db, 'orders', order.id, 'messages'), {
             text: agreedText,
             senderUid: firebaseUser.uid,
             senderName: currentUser.nickname || currentUser.name,
             createdAt: serverTimestamp(),
           });
-          await updateDoc(doc(db, 'orders', order.id), {
-            status: 'cancelled',
-            cancelRequestedByUid: deleteField(),
-            cancelRequestedAtMs: deleteField(),
-            lastMessageText: agreedText.slice(0, 200),
-            lastMessageSenderUid: firebaseUser.uid,
-            lastMessageAtMs: nowMs,
-            updatedAt: serverTimestamp(),
-          });
-          if (firestoreTaskIdSet.has(order.taskId)) {
+
+          // 2. Differentiated task handling BEFORE cancelling order (firestore.rules checks order.cancelRequestedByUid)
+          if (isCreatorInitiated) {
+            if (firestoreTaskIdSet.has(order.taskId)) {
+              await updateDoc(doc(db, 'tasks', order.taskId), {
+                status: 'cancelled',
+                cancelledByOrderId: order.id,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              upsertLocalPost(order.taskId, (p) => ({
+                ...p,
+                status: 'cancelled',
+                cancelledByOrderId: order.id,
+              }));
+            }
+          } else if (firestoreTaskIdSet.has(order.taskId)) {
             await runTransaction(db, async (tx) => {
               const taskRef = doc(db, 'tasks', order.taskId);
               const taskSnap = await tx.get(taskRef);
@@ -3952,6 +4091,17 @@ export default function App() {
               };
             });
           }
+
+          // 3. Finally cancel the order
+          await updateDoc(doc(db, 'orders', order.id), {
+            status: 'cancelled',
+            cancelRequestedByUid: deleteField(),
+            cancelRequestedAtMs: deleteField(),
+            lastMessageText: agreedText.slice(0, 200),
+            lastMessageSenderUid: firebaseUser.uid,
+            lastMessageAtMs: nowMs,
+            updatedAt: serverTimestamp(),
+          });
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
           return;
@@ -3963,20 +4113,32 @@ export default function App() {
           cancelRequestedByUid: undefined,
           cancelRequestedAtMs: undefined,
         });
-        upsertLocalPost(order.taskId, (p) => {
-          const maxQ = p.totalQuota ?? 1;
-          const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
-          return {
+        if (isCreatorInitiated) {
+          upsertLocalPost(order.taskId, (p) => ({
             ...p,
-            remainingQuota: nextQ,
-            status: p.status === 'closed' ? 'open' : p.status,
-          };
-        });
+            status: 'cancelled',
+            cancelledByOrderId: order.id,
+          }));
+        } else {
+          upsertLocalPost(order.taskId, (p) => {
+            const maxQ = p.totalQuota ?? 1;
+            const nextQ = Math.min(maxQ, (p.remainingQuota ?? 0) + 1);
+            return {
+              ...p,
+              remainingQuota: nextQ,
+              status: p.status === 'closed' ? 'open' : p.status,
+            };
+          });
+        }
       }
       showToast(
-        lang === 'zh'
-          ? '雙方已同意協商取消（不扣分），任務名額已釋出回大廳！'
-          : 'Negotiated cancellation confirmed; task spot released!'
+        isCreatorInitiated
+          ? lang === 'zh'
+            ? '雙方已同意協商取消（不扣分），發佈者取消之任務已同步關閉。'
+            : 'Negotiated cancellation confirmed; creator task has been closed.'
+          : lang === 'zh'
+            ? '雙方已同意協商取消（不扣分），任務名額已釋出回大廳！'
+            : 'Negotiated cancellation confirmed; task spot released!'
       );
       return;
     }
@@ -4155,17 +4317,19 @@ export default function App() {
     );
   };
 
-  // Post-Completion Mutual Rating & Review Submission
+  // Post-Completion Mutual Rating & Review Submission (with optional photo)
   const handleSubmitReview = async ({
     order,
     rating,
     tags,
     comment,
+    photoUrl,
   }: {
     order: OrderItem;
     rating: number;
     tags: string[];
     comment: string;
+    photoUrl?: string;
   }) => {
     const isCreator = currentUser.id === order.creatorUid;
     const revieweeUid = isCreator ? order.accepterUid : order.creatorUid;
@@ -4173,6 +4337,7 @@ export default function App() {
     const scoreDelta = calculateScoreDelta(rating, category, order.paymentDirection);
     const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
     const reviewId = `${order.id}_${currentUser.id}`;
+    const cleanPhoto = photoUrl && photoUrl.length <= 240000 ? photoUrl : undefined;
 
     if (isFirestoreOrder(order) && firebaseUser) {
       const payload: Record<string, unknown> = {
@@ -4191,6 +4356,9 @@ export default function App() {
       };
       if (order.paymentDirection) {
         payload.paymentDirection = order.paymentDirection;
+      }
+      if (cleanPhoto) {
+        payload.photoUrl = cleanPhoto;
       }
 
       try {
@@ -4213,6 +4381,7 @@ export default function App() {
         rating,
         tags: tags.slice(0, 6),
         comment: comment.slice(0, 500),
+        ...(cleanPhoto ? { photoUrl: cleanPhoto } : {}),
         scoreDelta,
         createdAtMs: Date.now(),
       };
@@ -5205,6 +5374,180 @@ export default function App() {
           ? '已回覆並結案該筆意見回饋。'
           : '已將該筆回饋標記為處理中。'
         : 'Feedback ticket updated.'
+    );
+  };
+
+  // Site-wide AI Moderation Penalty (-5 Trust Score) + Warning Modal Trigger
+  const handleRecordAiModerationPenalty = async (reason: string, contextLabel: string) => {
+    const nextPenalty = Math.min(1000, (currentUser.moderationPenaltyPoints ?? 0) + 5);
+    const nextTrust = Math.max(0, (currentUser.trustScore ?? 90) - 5);
+
+    setCurrentUser((prev) => ({
+      ...prev,
+      moderationPenaltyPoints: nextPenalty,
+      trustScore: nextTrust,
+    }));
+
+    if (isFirebaseVerified && firebaseUser && userDocExists) {
+      try {
+        await updateDoc(doc(db, 'users', firebaseUser.uid), {
+          moderationPenaltyPoints: nextPenalty,
+          trustScore: nextTrust,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // fallback sync handled by effect
+      }
+    }
+
+    setAiModerationAlert({
+      isOpen: true,
+      reason,
+      contextLabel,
+    });
+  };
+
+  // Submit AI Moderation Appeal to Admin Feedback Queue
+  const handleSubmitAiAppeal = async (appealMessage: string, originalReason: string) => {
+    const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
+    const composedContent = `[AI 審核誤判上訴 - ${aiModerationAlert.contextLabel || '內容審核'}]\nAI 阻擋原因：${originalReason}\n上訴說明：${appealMessage}`.slice(0, 2000);
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        await addDoc(collection(db, 'feedbacks'), {
+          uid: firebaseUser.uid,
+          email: (firebaseUser.email || currentUser.nccuEmail).slice(0, 128),
+          nickname: myNick,
+          category: 'appeal',
+          content: composedContent,
+          penaltyPoints: 5,
+          appealRestored: false,
+          status: 'pending',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, 'feedbacks');
+        return;
+      }
+    } else {
+      const localItem: FeedbackItem = {
+        id: `appeal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        uid: currentUser.id,
+        email: currentUser.nccuEmail,
+        nickname: myNick,
+        category: 'appeal',
+        content: composedContent,
+        penaltyPoints: 5,
+        appealRestored: false,
+        status: 'pending',
+        createdAt: new Date().toLocaleDateString('zh-TW'),
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now(),
+      };
+      setLocalFeedbacks((prev) => [localItem, ...prev]);
+    }
+
+    showToast(
+      lang === 'zh'
+        ? '上訴案件已送交管理員人工覆核！'
+        : 'Appeal submitted to Admins for review!'
+    );
+  };
+
+  // Admin Approves AI Appeal & Restores +5 Trust Score
+  const handleAdminApproveAppeal = async (feedback: FeedbackItem, adminReply: string) => {
+    if (!isAdminUser || feedback.appealRestored) return;
+    const restorePoints = feedback.penaltyPoints ?? 5;
+    const cleanReply = (
+      adminReply.trim() ||
+      (lang === 'zh'
+        ? `管理員已覆核通過，確認屬正常互動並恢復 ${restorePoints} 分信任指數。`
+        : `Approved by Admin. Restored +${restorePoints} Trust Score.`)
+    ).slice(0, 1000);
+    const reviewerEmail = (firebaseUser?.email || currentUser.nccuEmail).slice(0, 128);
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        await updateDoc(doc(db, 'feedbacks', feedback.id), {
+          status: 'resolved',
+          appealRestored: true,
+          adminReply: cleanReply,
+          reviewedBy: reviewerEmail,
+          reviewedAtMs: Date.now(),
+          updatedAt: serverTimestamp(),
+        });
+
+        const targetUserRef = doc(db, 'users', feedback.uid);
+        const targetSnap = await getDoc(targetUserRef);
+        if (targetSnap.exists()) {
+          const ud = targetSnap.data();
+          const curPenalty =
+            typeof ud.moderationPenaltyPoints === 'number' ? ud.moderationPenaltyPoints : 0;
+          const nextPenalty = Math.max(0, curPenalty - restorePoints);
+          const curTrust = typeof ud.trustScore === 'number' ? ud.trustScore : 90;
+          const nextTrust = Math.min(100, curTrust + restorePoints);
+
+          await updateDoc(targetUserRef, {
+            moderationPenaltyPoints: nextPenalty,
+            trustScore: nextTrust,
+            updatedAt: serverTimestamp(),
+          });
+
+          try {
+            await updateDoc(doc(db, 'public_profiles', feedback.uid), {
+              trustScore: nextTrust,
+              updatedAt: serverTimestamp(),
+            });
+          } catch {
+            // ignore if public_profiles doc does not exist yet
+          }
+        }
+
+        await addDoc(collection(db, 'notifications'), {
+          recipientUid: feedback.uid,
+          type: 'system',
+          title: lang === 'zh' ? 'AI 審核上訴通過通知' : 'AI Moderation Appeal Approved',
+          message: cleanReply,
+          read: false,
+          createdAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `feedbacks/${feedback.id}`);
+        return;
+      }
+    } else {
+      setLocalFeedbacks((prev) =>
+        prev.map((f) =>
+          f.id === feedback.id
+            ? {
+                ...f,
+                status: 'resolved',
+                appealRestored: true,
+                adminReply: cleanReply,
+                reviewedBy: reviewerEmail,
+                reviewedAtMs: Date.now(),
+                updatedAtMs: Date.now(),
+              }
+            : f
+        )
+      );
+      if (feedback.uid === currentUser.id) {
+        setCurrentUser((prev) => ({
+          ...prev,
+          moderationPenaltyPoints: Math.max(
+            0,
+            (prev.moderationPenaltyPoints ?? 0) - restorePoints
+          ),
+          trustScore: Math.min(100, prev.trustScore + restorePoints),
+        }));
+      }
+    }
+
+    showToast(
+      lang === 'zh'
+        ? `已核准上訴並恢復該用戶 +${restorePoints} 分信任指數！`
+        : `Appeal approved! Restored +${restorePoints} Trust Score.`
     );
   };
 
@@ -6348,6 +6691,10 @@ export default function App() {
               setEditingPost(post);
               setIsCreateModalOpen(true);
             }}
+            onPublishDraft={handlePublishDraft}
+            onModerationFlagged={(reason, contextLabel) => {
+              void handleRecordAiModerationPenalty(reason, contextLabel);
+            }}
             onDeletePost={handleRequestDeletePost}
             onAdjustRemainingQuota={handleAdjustRemainingQuota}
             onUpdateLocation={handleUpdateLocation}
@@ -6376,6 +6723,7 @@ export default function App() {
             localOrderMessagesMap={localOrderMessagesMap}
             onDecideReport={handleAdminDecideReport}
             onReplyFeedback={handleAdminReplyFeedback}
+            onApproveAppeal={handleAdminApproveAppeal}
             onSendLowScoreWarning={handleAdminSendLowScoreWarning}
             lang={lang}
           />
@@ -6482,7 +6830,7 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
-              className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+              className={`relative rounded-[28px] max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
               <div className={`${CHARCOAL_MODAL_HEADER} px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between`}>
                 <div className="flex items-center gap-2 min-w-0">
@@ -6495,7 +6843,7 @@ export default function App() {
                   type="button"
                   onClick={() => setViewingCreatorPost(null)}
                   aria-label={lang === 'zh' ? '關閉' : 'Close'}
-                  className="p-1.5 rounded-lg text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-500 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -6504,14 +6852,32 @@ export default function App() {
               <div className="flex-1 overflow-y-auto p-5 space-y-4">
                 <div className="p-4 rounded-2xl bg-white/55 dark:bg-white/[0.06] border border-white/70 dark:border-white/12 backdrop-blur-md space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="text-base font-bold text-slate-900 dark:text-neutral-50">
-                      {isAnonMasked
-                        ? lang === 'zh'
-                          ? '匿名政大同學'
-                          : 'Anonymous Member'
-                        : profile?.nickname || viewingCreatorPost.creatorName}
-                    </h4>
-                    <span className="px-2.5 py-1 rounded-lg bg-white/60 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 text-slate-800 dark:text-neutral-100 font-mono font-bold tabular-nums">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-10 h-10 rounded-full overflow-hidden bg-slate-900 dark:bg-neutral-100 text-white dark:text-neutral-900 flex items-center justify-center font-bold shrink-0">
+                        {!isAnonMasked && profile?.avatar ? (
+                          <img
+                            src={profile.avatar}
+                            alt={profile.nickname}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span>
+                            {(isAnonMasked
+                              ? '匿'
+                              : profile?.nickname || viewingCreatorPost.creatorName
+                            ).slice(0, 1)}
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="text-base font-bold text-slate-900 dark:text-neutral-50 truncate">
+                        {isAnonMasked
+                          ? lang === 'zh'
+                            ? '匿名政大同學'
+                            : 'Anonymous Member'
+                          : profile?.nickname || viewingCreatorPost.creatorName}
+                      </h4>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-lg bg-white/60 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 text-slate-800 dark:text-neutral-100 font-mono font-bold tabular-nums shrink-0">
                       {lang === 'zh'
                         ? `信任指數 ${profile?.trustScore ?? viewingCreatorPost.creatorTrustScore}`
                         : `Trust ${profile?.trustScore ?? viewingCreatorPost.creatorTrustScore}`}
@@ -6593,7 +6959,7 @@ export default function App() {
                       {creatorReviews.map((rev) => (
                         <div
                           key={rev.id}
-                          className="p-3 rounded-xl bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 space-y-1"
+                          className="p-3 rounded-xl bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 space-y-1.5"
                         >
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-slate-800 dark:text-neutral-100">
@@ -6607,6 +6973,13 @@ export default function App() {
                             <p className="text-[11px] text-slate-600 dark:text-neutral-300">
                               {rev.comment}
                             </p>
+                          )}
+                          {rev.photoUrl && (
+                            <img
+                              src={rev.photoUrl}
+                              alt="review attachment"
+                              className="w-24 h-24 rounded-xl object-cover border border-white/75 dark:border-white/15"
+                            />
                           )}
                         </div>
                       ))}
@@ -6630,48 +7003,54 @@ export default function App() {
       })()}
 
       {/* 1-on-1 Real-time Chat Room Modal */}
-      {activeChatOrder && (
-        <ChatRoomModal
-          isOpen={Boolean(activeChatOrder)}
-          onClose={() => setActiveChatOrderId(null)}
-          order={activeChatOrder}
-          linkedTask={posts.find((p) => p.id === activeChatOrder.taskId) || null}
-          currentUser={currentUser}
-          useFirestoreRealtime={isFirebaseVerified}
-          existingReview={existingReviewForActiveOrder}
-          localMessages={localOrderMessagesMap[activeChatOrder.id] || []}
-          onLocalSendMessage={handleLocalSendMessage}
-          onLocalUpdateOrder={handleLocalUpdateOrder}
-          onApproveOrder={handleApproveOrder}
-          onDeclineOrder={handleDeclineOrder}
-          onCancelOrder={handleCancelOrder}
-          onRequestMutualCancel={handleRequestMutualCancel}
-          onRespondMutualCancel={handleRespondMutualCancel}
-          onContinueTask={handleContinueTaskAfterResume}
-          onNoFaultCancelOrder={handleNoFaultCancelOrder}
-          onAdjustOrderDeal={handleAdjustOrderDeal}
-          onMarkOrderRead={handleMarkOrderRead}
-          onOpenPeerProfile={(ord) => setReviewModalOrderId(ord.id)}
-          onSubmitReview={handleSubmitReview}
-          onOpenDispute={(ord) => {
-            setActiveChatOrderId(null);
-            handleOpenDisputeTarget({ order: ord });
-          }}
-          isPeerBlocked={blockedPeerUids.has(
-            activeChatOrder.creatorUid === currentUser.id
-              ? activeChatOrder.accepterUid
-              : activeChatOrder.creatorUid
-          )}
-          onBlockUser={handleBlockUser}
-          onUnblockUser={handleUnblockUser}
-          onNavigateToLobby={() => {
-            setActiveChatOrderId(null);
-            setCurrentNavTab('tasks');
-          }}
-          onShowToast={showToast}
-          lang={lang}
-        />
-      )}
+      {activeChatOrder && (() => {
+        const chatPeerUid =
+          activeChatOrder.creatorUid === currentUser.id
+            ? activeChatOrder.accepterUid
+            : activeChatOrder.creatorUid;
+        return (
+          <ChatRoomModal
+            isOpen={Boolean(activeChatOrder)}
+            onClose={() => setActiveChatOrderId(null)}
+            order={activeChatOrder}
+            linkedTask={posts.find((p) => p.id === activeChatOrder.taskId) || null}
+            currentUser={currentUser}
+            peerAvatar={publicProfilesByUid[chatPeerUid]?.avatar}
+            useFirestoreRealtime={isFirebaseVerified}
+            existingReview={existingReviewForActiveOrder}
+            localMessages={localOrderMessagesMap[activeChatOrder.id] || []}
+            onLocalSendMessage={handleLocalSendMessage}
+            onLocalUpdateOrder={handleLocalUpdateOrder}
+            onApproveOrder={handleApproveOrder}
+            onDeclineOrder={handleDeclineOrder}
+            onCancelOrder={handleCancelOrder}
+            onRequestMutualCancel={handleRequestMutualCancel}
+            onRespondMutualCancel={handleRespondMutualCancel}
+            onContinueTask={handleContinueTaskAfterResume}
+            onNoFaultCancelOrder={handleNoFaultCancelOrder}
+            onAdjustOrderDeal={handleAdjustOrderDeal}
+            onMarkOrderRead={handleMarkOrderRead}
+            onOpenPeerProfile={(ord) => setReviewModalOrderId(ord.id)}
+            onSubmitReview={handleSubmitReview}
+            onOpenDispute={(ord) => {
+              setActiveChatOrderId(null);
+              handleOpenDisputeTarget({ order: ord });
+            }}
+            isPeerBlocked={blockedPeerUids.has(chatPeerUid)}
+            onBlockUser={handleBlockUser}
+            onUnblockUser={handleUnblockUser}
+            onModerationFlagged={(reason, contextLabel) => {
+              void handleRecordAiModerationPenalty(reason, contextLabel);
+            }}
+            onNavigateToLobby={() => {
+              setActiveChatOrderId(null);
+              setCurrentNavTab('tasks');
+            }}
+            onShowToast={showToast}
+            lang={lang}
+          />
+        );
+      })()}
 
       {/* Applicant Profile-First Approval & In-Chat Profile Modal */}
       {reviewModalOrder && (
@@ -6710,17 +7089,30 @@ export default function App() {
       />
 
       {/* Structured Report & Dispute Modal */}
-      {activeDisputeTarget && (
-        <ReportDisputeModal
-          isOpen={Boolean(activeDisputeTarget)}
-          onClose={() => setActiveDisputeTarget(null)}
-          order={activeDisputeTarget.order}
-          post={activeDisputeTarget.post}
-          currentUser={currentUser}
-          onSubmitReport={handleSubmitReport}
-          lang={lang}
-        />
-      )}
+      {activeDisputeTarget && (() => {
+        const targetUid = activeDisputeTarget.order
+          ? activeDisputeTarget.order.creatorUid === currentUser.id
+            ? activeDisputeTarget.order.accepterUid
+            : activeDisputeTarget.order.creatorUid
+          : activeDisputeTarget.post?.creatorId || '';
+        return (
+          <ReportDisputeModal
+            isOpen={Boolean(activeDisputeTarget)}
+            onClose={() => setActiveDisputeTarget(null)}
+            order={activeDisputeTarget.order}
+            post={activeDisputeTarget.post}
+            currentUser={currentUser}
+            isTargetBlocked={targetUid ? blockedPeerUids.has(targetUid) : false}
+            onSubmitReport={handleSubmitReport}
+            onBlockUser={handleBlockUser}
+            onModerationFlagged={(reason, contextLabel) => {
+              void handleRecordAiModerationPenalty(reason, contextLabel);
+            }}
+            onShowToast={showToast}
+            lang={lang}
+          />
+        );
+      })()}
 
       {/* Task Create / Edit Modal */}
       <PostCreateModal
@@ -6736,6 +7128,9 @@ export default function App() {
           void handleCreatePost(data);
         }}
         onUpdatePost={handleUpdatePost}
+        onModerationFlagged={(reason, contextLabel) => {
+          void handleRecordAiModerationPenalty(reason, contextLabel);
+        }}
         onShowToast={showToast}
         lang={lang}
       />
@@ -6747,7 +7142,7 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
-              className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+              className={`relative rounded-[28px] max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-rose-500/15 dark:bg-rose-500/18 border border-rose-300/60 dark:border-rose-400/35 flex items-center justify-center shrink-0">
@@ -6868,12 +7263,23 @@ export default function App() {
         />
       )}
 
+      {/* AI Moderation Warning & Appeal Modal */}
+      <AiModerationWarningModal
+        isOpen={aiModerationAlert.isOpen}
+        reason={aiModerationAlert.reason}
+        contextLabel={aiModerationAlert.contextLabel}
+        onClose={() => setAiModerationAlert({ isOpen: false, reason: '', contextLabel: '' })}
+        onSubmitAppeal={handleSubmitAiAppeal}
+        lang={lang}
+      />
+
       {/* Contextual First-Visit Coach Marks (One-Time per Scene) */}
       {!showSplash &&
         !showFeatureTour &&
         !showPwaGuide &&
         !showPermissionsOnboarding &&
         !showTagsBubbleOnboarding &&
+        !aiModerationAlert.isOpen &&
         !isNotificationsModalOpen &&
         currentNavTab !== 'admin' &&
         !isFeedbackModalOpen &&

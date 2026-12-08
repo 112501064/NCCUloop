@@ -36,7 +36,6 @@ import {
   X,
   MapPin,
   Clock,
-  UserX,
   Wand2,
   Users,
   Wallet,
@@ -49,11 +48,18 @@ import {
   Plus,
   Compass,
   Check,
+  Globe,
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  ImagePlus,
+  Trash2,
+  FileText,
 } from 'lucide-react';
-import { formatRemainingMinutes } from '../utils/formatters';
 import { getCategoryMeta, normalizeToPrimaryCategory, PrimaryTaskCategory } from '../utils/categories';
 import { CategoryWheelPicker } from './CategoryWheelPicker';
 import { WheelPicker, WheelPickerOption } from './WheelPicker';
+import { compressImageFileToDataUrl, moderateTaskContent } from '../utils/aiModeration';
 
 interface PostCreateModalProps {
   isOpen: boolean;
@@ -63,6 +69,7 @@ interface PostCreateModalProps {
   hasActiveOrders?: boolean;
   onCreatePost: (newPost: Partial<PostItem>) => void;
   onUpdatePost?: (postId: string, updates: Partial<PostItem>) => Promise<void> | void;
+  onModerationFlagged?: (reason: string, contextLabel: string) => void;
   onShowToast?: (msg: string) => void;
   lang: Language;
 }
@@ -116,11 +123,13 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   hasActiveOrders = false,
   onCreatePost,
   onUpdatePost,
+  onModerationFlagged,
   onShowToast,
   lang,
 }) => {
   const isEditing = Boolean(editingPost);
-  const lockCoreFields = isEditing && hasActiveOrders;
+  const isEditingDraft = editingPost?.status === 'draft';
+  const lockCoreFields = isEditing && !isEditingDraft && hasActiveOrders;
 
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [slideDir, setSlideDir] = useState<number>(1);
@@ -132,6 +141,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   const [description, setDescription] = useState<string>('');
   const [titleEn, setTitleEn] = useState<string>('');
   const [descriptionEn, setDescriptionEn] = useState<string>('');
+  const [imageUrl, setImageUrl] = useState<string>('');
   const [tutorThreshold, setTutorThreshold] = useState<string>('');
   const [isCustomTutorThreshold, setIsCustomTutorThreshold] = useState<boolean>(false);
   const [quotaInput, setQuotaInput] = useState<string>('1');
@@ -141,7 +151,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   const [customLocationName, setCustomLocationName] = useState<string>('');
   const [meetingCoordinates, setMeetingCoordinates] = useState<{ lat: number; lng: number }>({
     lat: 24.9875,
-    lng: 121.5760,
+    lng: 121.5761,
   });
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
 
@@ -154,6 +164,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   const [deadlineValue, setDeadlineValue] = useState<string>(() =>
     toDatetimeLocalValue(computePresetDeadline('2h'))
   );
+  const [activeAccordion, setActiveAccordion] = useState<'date' | 'time' | null>(null);
+  const [calendarMonth, setCalendarMonth] = useState<Date>(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
   const [isAnonymous, setIsAnonymous] = useState<boolean>(false);
   const [sexRestriction, setSexRestriction] = useState<SexRestriction>('none');
   const [isRefining, setIsRefining] = useState<boolean>(false);
@@ -177,6 +192,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setCurrentStep(1);
+    setActiveAccordion(null);
     setShowLinkImport(false);
     setLinkImportInput('');
     setRequiresManualPaste(false);
@@ -191,6 +207,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       setDescription(editingPost.description);
       setTitleEn(editingPost.titleEn || '');
       setDescriptionEn(editingPost.descriptionEn || '');
+      setImageUrl(editingPost.imageUrl || '');
       const initialThreshold = editingPost.tutorThreshold || '';
       setTutorThreshold(initialThreshold);
       setIsCustomTutorThreshold(
@@ -239,7 +256,9 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               ? editingPost.remainingMinutes
               : 120) *
               60000;
-      setDeadlineValue(toDatetimeLocalValue(new Date(expMs)));
+      const expDate = new Date(expMs);
+      setDeadlineValue(toDatetimeLocalValue(expDate));
+      setCalendarMonth(new Date(expDate.getFullYear(), expDate.getMonth(), 1));
       const initialRestriction: SexRestriction =
         editingPost.sexRestriction ??
         (editingPost.isFemaleDormOnly || isFemaleDormLocationName(editingPost.locationName)
@@ -259,6 +278,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       setDescription('');
       setTitleEn('');
       setDescriptionEn('');
+      setImageUrl('');
       setTutorThreshold('');
       setIsCustomTutorThreshold(false);
       setQuotaInput('1');
@@ -266,14 +286,16 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       setSelectedLocName('總圖書館');
       setIsCustomLoc(false);
       setCustomLocationName('');
-      setMeetingCoordinates({ lat: 24.9875, lng: 121.5760 });
+      setMeetingCoordinates({ lat: 24.9875, lng: 121.5761 });
       setPriceType('free');
       setRewardAmount(50);
       setPaymentMethod('cash_meetup');
       setPaymentNote('');
       setPaymentDirection('accepter_pays');
       setTimeOption('2h');
-      setDeadlineValue(toDatetimeLocalValue(computePresetDeadline('2h')));
+      const defDate = computePresetDeadline('2h');
+      setDeadlineValue(toDatetimeLocalValue(defDate));
+      setCalendarMonth(new Date(defDate.getFullYear(), defDate.getMonth(), 1));
       setSexRestriction('none');
       setIsAnonymous(false);
     }
@@ -291,12 +313,28 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     Math.min(999, parseInt(remainingQuotaInput || '0', 10) || 0)
   );
 
-  const currentLocName = isCustomLoc
-    ? customLocationName.trim() || '政大校園'
-    : selectedLocName;
+  const isOnlineCategory = category === 'online_survey';
+  const currentLocName = isOnlineCategory
+    ? '線上進行'
+    : isCustomLoc
+      ? customLocationName.trim() || '政大校園'
+      : selectedLocName;
 
-  const hasSexRestriction = sexRestriction !== 'none';
+  const hasSexRestriction = !isOnlineCategory && sexRestriction !== 'none';
   const effectiveAnonymous = hasSexRestriction ? false : isAnonymous;
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 960, 0.8);
+      setImageUrl(dataUrl);
+    } catch {
+      onShowToast?.(lang === 'zh' ? '無法讀取此圖片檔案' : 'Failed to load image file.');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const handleSelectCategory = (newCat: PostCategory) => {
     if (lockCoreFields) return;
@@ -488,9 +526,8 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isCreateLocked) {
+  const submitTaskPayload = async (asDraft: boolean) => {
+    if (!asDraft && isCreateLocked) {
       onShowToast?.(
         lang === 'zh'
           ? '信任指數低於 60 分，暫停發佈新任務功能。'
@@ -498,90 +535,92 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       );
       return;
     }
+    if (!asDraft && (!title.trim() || !description.trim())) {
+      onShowToast?.(
+        lang === 'zh' ? '請填寫任務標題與詳細描述' : 'Please fill in task title and description'
+      );
+      setCurrentStep(1);
+      return;
+    }
     if (isSubmitting || isModerating) return;
     setIsSubmitting(true);
-    setIsModerating(true);
+    if (!asDraft) {
+      setIsModerating(true);
+    }
 
     try {
-      // Pre-publish AI content safety moderation
-      try {
-        const modRes = await fetch('/api/tasks/moderate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title: title.trim() || editingPost?.title || '',
-            category,
-            tutorThreshold: category === 'tutor' ? tutorThreshold.trim() : '',
-            description: description.trim(),
-            location: currentLocName,
-            sexRestriction,
-            userBiologicalSex: currentUser.biologicalSex || '',
-          }),
+      if (!asDraft) {
+        const modData = await moderateTaskContent({
+          title: title.trim() || editingPost?.title || '',
+          category,
+          tutorThreshold: category === 'tutor' ? tutorThreshold.trim() : '',
+          description: description.trim(),
+          paymentNote: paymentNote.trim(),
+          imageUrl: imageUrl || undefined,
+          location: currentLocName,
+          sexRestriction: hasSexRestriction ? sexRestriction : 'none',
+          userBiologicalSex: currentUser.biologicalSex || '',
         });
-        if (modRes.ok) {
-          const modData = (await modRes.json().catch(() => ({}))) as {
-            flagged?: boolean;
-            reasonZh?: string;
-            reasonEn?: string;
-          };
-          if (modData.flagged) {
-            const reason =
-              lang === 'zh'
-                ? modData.reasonZh || '內容可能違反政大校園互助安全或平台規範，請修改後再試。'
-                : modData.reasonEn || 'Content may violate campus safety or community guidelines.';
-            onShowToast?.(
-              lang === 'zh'
-                ? `無法發布：${reason}`
-                : `Cannot publish: ${reason}`
-            );
-            return;
-          }
-        }
-      } catch {
-        // Fail-open on network/transient moderation error
-      } finally {
         setIsModerating(false);
-      }
-
-      if (isEditing && editingPost && onUpdatePost) {
-        if (lockCoreFields) {
-          const canEditQuota = editingPost.category !== 'emergency' && editingPost.category !== 'lost_found';
-          const editLockUpdates: Partial<PostItem> = {
-            description: description.trim() || editingPost.description,
-          };
-          if (canEditQuota) {
-            editLockUpdates.remainingQuota = parsedRemainingQuota;
-            editLockUpdates.totalQuota = Math.max(
-              editingPost.totalQuota ?? 1,
-              parsedRemainingQuota
-            );
-            if (parsedRemainingQuota === 0) {
-              editLockUpdates.status = 'closed';
-            } else if (editingPost.status === 'closed') {
-              editLockUpdates.status = 'open';
-            }
+        if (modData.flagged) {
+          const reason =
+            lang === 'zh'
+              ? modData.reasonZh || '內容可能違反政大校園互助安全或平台規範。'
+              : modData.reasonEn || 'Content violates campus safety or community guidelines.';
+          if (onModerationFlagged) {
+            onModerationFlagged(reason, lang === 'zh' ? '任務發佈安全審核' : 'Task Safety Check');
+          } else {
+            onShowToast?.(lang === 'zh' ? `無法發布：${reason}` : `Cannot publish: ${reason}`);
           }
-          await onUpdatePost(editingPost.id, editLockUpdates);
-          onClose();
           return;
         }
       }
 
-      const matchedPreset = !isCustomLoc
-        ? NCCU_LANDMARKS.find((l) => l.name === selectedLocName)
-        : undefined;
-      const locName = currentLocName;
-      const locZone: CampusZone = matchedPreset
-        ? matchedPreset.zone
-        : locName.includes('山上') || locName.includes('社科') || locName.includes('藝文')
-          ? 'uphill'
-          : locName.includes('舍')
-            ? 'dorms'
-            : locName.includes('指南') || locName.includes('麥側')
-              ? 'off_campus'
-              : 'downhill';
+      if (isEditing && editingPost && onUpdatePost && lockCoreFields) {
+        const canEditQuota = editingPost.category !== 'emergency' && editingPost.category !== 'lost_found';
+        const editLockUpdates: Partial<PostItem> = {
+          description: description.trim() || editingPost.description,
+          imageUrl: imageUrl || undefined,
+        };
+        if (canEditQuota) {
+          editLockUpdates.remainingQuota = parsedRemainingQuota;
+          editLockUpdates.totalQuota = Math.max(
+            editingPost.totalQuota ?? 1,
+            parsedRemainingQuota
+          );
+          if (parsedRemainingQuota === 0) {
+            editLockUpdates.status = 'closed';
+          } else if (editingPost.status === 'closed') {
+            editLockUpdates.status = 'open';
+          }
+        }
+        await onUpdatePost(editingPost.id, editLockUpdates);
+        onClose();
+        return;
+      }
 
-      const locCoords = matchedPreset ? matchedPreset.coordinates : meetingCoordinates;
+      const matchedPreset =
+        !isOnlineCategory && !isCustomLoc
+          ? NCCU_LANDMARKS.find((l) => l.name === selectedLocName)
+          : undefined;
+      const locName = currentLocName;
+      const locZone: CampusZone = isOnlineCategory
+        ? 'downhill'
+        : matchedPreset
+          ? matchedPreset.zone
+          : locName.includes('山上') || locName.includes('社科') || locName.includes('藝文')
+            ? 'uphill'
+            : locName.includes('舍')
+              ? 'dorms'
+              : locName.includes('指南') || locName.includes('麥側')
+                ? 'off_campus'
+                : 'downhill';
+
+      const locCoords = isOnlineCategory
+        ? { lat: 24.9875, lng: 121.5761 }
+        : matchedPreset
+          ? matchedPreset.coordinates
+          : meetingCoordinates;
 
       const parsedDeadlineMs = new Date(deadlineValue).getTime();
       const expireAtMs =
@@ -590,30 +629,35 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
           : Date.now() + 120 * 60000;
       const mins = Math.max(5, Math.min(10080, Math.round((expireAtMs - Date.now()) / 60000)));
       const finalQuota = category === 'emergency' || category === 'lost_found' ? 1 : parsedQuota;
-      const nextRemaining = isEditing
-        ? category === 'emergency' || category === 'lost_found'
-          ? editingPost?.remainingQuota ?? 1
-          : parsedRemainingQuota
-        : finalQuota;
-      const nextTotalQuota = isEditing
-        ? Math.max(editingPost?.totalQuota ?? finalQuota, nextRemaining)
-        : finalQuota;
+      const nextRemaining =
+        isEditing && !isEditingDraft
+          ? category === 'emergency' || category === 'lost_found'
+            ? editingPost?.remainingQuota ?? 1
+            : parsedRemainingQuota
+          : finalQuota;
+      const nextTotalQuota =
+        isEditing && !isEditingDraft
+          ? Math.max(editingPost?.totalQuota ?? finalQuota, nextRemaining)
+          : finalQuota;
 
       const isLostFound = category === 'lost_found';
       const effectivePriceType = isLostFound ? 'free' : priceType;
       const effectiveDirection: PaymentDirection =
         effectivePriceType === 'free' ? 'free' : paymentDirection;
       const effectiveReward = effectivePriceType === 'free' ? 0 : rewardAmount;
+      const effectiveSexRestriction: SexRestriction = isOnlineCategory ? 'none' : sexRestriction;
 
       const payload: Partial<PostItem> = {
         category,
         mutualDirection,
         tutorThreshold: category === 'tutor' ? tutorThreshold.trim() : '',
-        title: title.trim(),
+        title: title.trim() || (asDraft ? (lang === 'zh' ? '未命名草稿' : 'Untitled Draft') : ''),
         titleEn: titleEn.trim() || undefined,
-        description: description.trim(),
+        description: description.trim() || (asDraft ? (lang === 'zh' ? '草稿待補充說明' : 'Draft description') : ''),
         descriptionEn: descriptionEn.trim() || undefined,
-        tags: [category, locName],
+        imageUrl: imageUrl || undefined,
+        isOnline: isOnlineCategory,
+        tags: isOnlineCategory ? [category, '線上進行'] : [category, locName],
         rewardAmount: effectiveReward,
         paymentMethod: isLostFound ? 'free_aid' : paymentMethod,
         paymentDirection: effectiveDirection,
@@ -621,16 +665,21 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
         payerRole: effectiveDirection === 'creator_pays' ? 'creator' : 'fulfiller',
         totalQuota: nextTotalQuota,
         remainingQuota: nextRemaining,
-        status: isEditing && nextRemaining === 0 ? 'closed' : 'open',
+        status: asDraft
+          ? 'draft'
+          : isEditing && !isEditingDraft && nextRemaining === 0
+            ? 'closed'
+            : 'open',
         timeOption,
         remainingMinutes: mins,
+        expireAtMs,
         locationName: locName,
         locationCoordinates: locCoords,
-        meetingCoordinates,
+        meetingCoordinates: locCoords,
         locationZone: locZone,
         isCreatorAnonymous: effectiveAnonymous,
-        sexRestriction,
-        isFemaleDormOnly: sexRestriction === 'female',
+        sexRestriction: effectiveSexRestriction,
+        isFemaleDormOnly: effectiveSexRestriction === 'female',
         minTrustScoreRequired: 80,
       };
 
@@ -639,11 +688,67 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
       } else {
         onCreatePost(payload);
       }
+      if (asDraft) {
+        onShowToast?.(
+          lang === 'zh'
+            ? '已儲存草稿，可至「個人 > 我的任務管理 > 草稿」隨時繼續編輯'
+            : 'Draft saved under Profile > My Tasks > Drafts'
+        );
+      }
       onClose();
     } finally {
+      setIsModerating(false);
       setIsSubmitting(false);
     }
   };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitTaskPayload(false);
+  };
+
+  const parsedDeadlineObj = (() => {
+    const d = new Date(deadlineValue);
+    return Number.isNaN(d.getTime()) ? computePresetDeadline('2h') : d;
+  })();
+
+  const applyNewDateParts = (year: number, monthIdx: number, day: number) => {
+    const next = new Date(parsedDeadlineObj);
+    next.setFullYear(year, monthIdx, day);
+    if (next.getTime() <= Date.now()) {
+      const nowPlus = new Date(Date.now() + 30 * 60000);
+      next.setHours(nowPlus.getHours(), nowPlus.getMinutes(), 0, 0);
+    }
+    setTimeOption('custom_time');
+    setDeadlineValue(toDatetimeLocalValue(next));
+  };
+
+  const selectedHour24 = parsedDeadlineObj.getHours();
+  const selectedPeriod: 'AM' | 'PM' = selectedHour24 >= 12 ? 'PM' : 'AM';
+  const selectedHour12 = selectedHour24 % 12 === 0 ? 12 : selectedHour24 % 12;
+  const selectedMinuteBucket = Math.min(55, Math.round(parsedDeadlineObj.getMinutes() / 5) * 5);
+
+  const applyTimePart = (hour12: number, minute: number, period: 'AM' | 'PM') => {
+    const next = new Date(parsedDeadlineObj);
+    let h24 = hour12 % 12;
+    if (period === 'PM') h24 += 12;
+    next.setHours(h24, minute, 0, 0);
+    setTimeOption('custom_time');
+    setDeadlineValue(toDatetimeLocalValue(next));
+  };
+
+  const hourWheelOptions: WheelPickerOption<string>[] = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((h) => ({
+    id: String(h),
+    label: String(h).padStart(2, '0'),
+  }));
+  const minuteWheelOptions: WheelPickerOption<string>[] = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => ({
+    id: String(m),
+    label: String(m).padStart(2, '0'),
+  }));
+  const periodWheelOptions: WheelPickerOption<'AM' | 'PM'>[] = [
+    { id: 'AM', label: lang === 'zh' ? '上午' : 'AM' },
+    { id: 'PM', label: lang === 'zh' ? '下午' : 'PM' },
+  ];
 
   const locationWheelOptions: WheelPickerOption<string>[] = [
     ...visiblePresetLocations.map((l) => ({
@@ -679,34 +784,32 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
     },
   ];
 
-  const deadlineWheelOptions: WheelPickerOption<TimeOption>[] = [
-    { id: '30m', label: lang === 'zh' ? '+30 分鐘' : '+30 mins', icon: <Clock className="w-4 h-4 text-slate-500 shrink-0" /> },
-    { id: '1h', label: lang === 'zh' ? '+1 小時' : '+1 hour', icon: <Clock className="w-4 h-4 text-slate-500 shrink-0" /> },
-    { id: '2h', label: lang === 'zh' ? '+2 小時' : '+2 hours', icon: <Clock className="w-4 h-4 text-slate-500 shrink-0" /> },
-    { id: 'tonight', label: lang === 'zh' ? '今天晚上 22:00' : 'Tonight 22:00', icon: <Clock className="w-4 h-4 text-slate-500 shrink-0" /> },
-    { id: 'tomorrow', label: lang === 'zh' ? '明天下午 18:00' : 'Tomorrow 18:00', icon: <Clock className="w-4 h-4 text-slate-500 shrink-0" /> },
-    { id: 'custom_time', label: lang === 'zh' ? '自訂精確時間' : 'Custom Time', icon: <Clock className="w-4 h-4 text-slate-700 dark:text-neutral-200 shrink-0" /> },
-  ];
-
   return (
     <div className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 ${GLASS_MODAL_BACKDROP}`}>
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-[28px] max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className={`px-6 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
           <h3 className="text-base font-bold text-slate-900 dark:text-neutral-50">
-            {isEditing ? t.editTitle : t.createTitle}
+            {isEditingDraft
+              ? lang === 'zh'
+                ? '繼續編輯草稿'
+                : 'Edit Draft'
+              : isEditing
+                ? t.editTitle
+                : t.createTitle}
           </h3>
           <button
+            type="button"
             onClick={onClose}
             aria-label={lang === 'zh' ? '關閉' : 'Close'}
-            className="p-1.5 rounded-full text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 flex items-center justify-center text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-white/15 cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -839,7 +942,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   <CategoryWheelPicker
                     value={normalizeToPrimaryCategory(category)}
                     onChange={(cat) => handleSelectCategory(cat)}
-                    disabled={lockCoreFields || isEditing}
+                    disabled={lockCoreFields || (isEditing && !isEditingDraft)}
                     lang={lang}
                   />
                 </div>
@@ -1036,98 +1139,322 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                     }
                     className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30 leading-relaxed font-sans"
                   />
+                  {aiPolishNotice && (
+                    <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">{aiPolishNotice}</p>
+                  )}
+                </div>
+
+                {/* Optional Task Photo Upload */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-slate-700 dark:text-neutral-200 font-bold">
+                      {lang === 'zh' ? '任務附圖（選填）' : 'Task Photo (Optional)'}
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/65 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 text-[11px] font-bold text-slate-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/15 cursor-pointer">
+                      <ImagePlus className="w-3.5 h-3.5" />
+                      <span>{imageUrl ? (lang === 'zh' ? '更換照片' : 'Replace') : (lang === 'zh' ? '上傳圖片' : 'Upload Photo')}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleImageUpload}
+                      />
+                    </label>
+                  </div>
+                  {imageUrl && (
+                    <div className="relative rounded-2xl overflow-hidden border border-white/75 dark:border-white/15 bg-black/5">
+                      <img src={imageUrl} alt="Task preview" className="w-full max-h-40 object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setImageUrl('')}
+                        aria-label={lang === 'zh' ? '移除圖片' : 'Remove photo'}
+                        className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </>
             )}
 
             {currentStep === 2 && (
               <>
-                {/* Meetup Location */}
-                <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-slate-600 dark:text-neutral-300" />
-                      <span>{lang === 'zh' ? '面交／集合地點' : 'Campus Location'}</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setShowPinModal(true)}
-                      className="px-2.5 py-1 rounded-xl bg-white/75 dark:bg-white/10 hover:bg-white dark:hover:bg-white/18 border border-white/85 dark:border-white/15 text-slate-800 dark:text-neutral-100 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                    >
-                      <Compass className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200" />
-                      <span>{lang === 'zh' ? '地圖拖動圖釘' : 'Draggable Pin'}</span>
-                    </button>
+                {/* Meetup Location OR Online Mode Notice */}
+                {isOnlineCategory ? (
+                  <div className="p-4 rounded-2xl bg-white/60 dark:bg-white/[0.06] border border-white/80 dark:border-white/15 flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-white/75 dark:bg-white/10 border border-white/85 dark:border-white/15 flex items-center justify-center shrink-0">
+                      <Globe className="w-5 h-5 text-slate-800 dark:text-neutral-100" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 dark:text-neutral-50 text-xs">
+                        {lang === 'zh' ? '線上進行（免實體面交）' : 'Online Task (No Physical Meetup)'}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-neutral-400">
+                        {lang === 'zh'
+                          ? '問卷連結與線上諮詢將於大廳標示為「線上進行」'
+                          : 'Displayed as Online in the feed without campus pin.'}
+                      </div>
+                    </div>
                   </div>
+                ) : (
+                  <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-slate-600 dark:text-neutral-300" />
+                        <span>{lang === 'zh' ? '面交／集合地點' : 'Campus Location'}</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowPinModal(true)}
+                        className="px-2.5 py-1 rounded-xl bg-white/75 dark:bg-white/10 hover:bg-white dark:hover:bg-white/18 border border-white/85 dark:border-white/15 text-slate-800 dark:text-neutral-100 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                      >
+                        <Compass className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200" />
+                        <span>{lang === 'zh' ? '地圖拖動圖釘' : 'Draggable Pin'}</span>
+                      </button>
+                    </div>
 
-                  <WheelPicker
-                    options={locationWheelOptions}
-                    value={isCustomLoc ? '__custom__' : selectedLocName}
-                    onChange={(val) => {
-                      if (val === '__custom__') {
-                        setIsCustomLoc(true);
-                      } else {
-                        setIsCustomLoc(false);
-                        setSelectedLocName(val);
-                        const preset = visiblePresetLocations.find((l) => l.name === val);
-                        if (preset) {
-                          setMeetingCoordinates(preset.coordinates);
-                          if (preset.isFemaleDorm && !isMaleUser) {
-                            setSexRestriction('female');
-                            setIsAnonymous(false);
-                          } else if (preset.isMaleDorm && !isFemaleUser) {
-                            setSexRestriction('male');
-                            setIsAnonymous(false);
+                    <WheelPicker
+                      options={locationWheelOptions}
+                      value={isCustomLoc ? '__custom__' : selectedLocName}
+                      onChange={(val) => {
+                        if (val === '__custom__') {
+                          setIsCustomLoc(true);
+                        } else {
+                          setIsCustomLoc(false);
+                          setSelectedLocName(val);
+                          const preset = visiblePresetLocations.find((l) => l.name === val);
+                          if (preset) {
+                            setMeetingCoordinates(preset.coordinates);
+                            if (preset.isFemaleDorm && !isMaleUser) {
+                              setSexRestriction('female');
+                              setIsAnonymous(false);
+                            } else if (preset.isMaleDorm && !isFemaleUser) {
+                              setSexRestriction('male');
+                              setIsAnonymous(false);
+                            }
                           }
                         }
-                      }
-                    }}
-                    disabled={lockCoreFields}
-                    ariaLabel={lang === 'zh' ? '選擇面交地點' : 'Select Campus Location'}
-                  />
-
-                  {isCustomLoc && (
-                    <input
-                      type="text"
-                      value={customLocationName}
-                      onChange={(e) => setCustomLocationName(e.target.value)}
-                      placeholder={
-                        lang === 'zh'
-                          ? '請輸入政大校園或指南路地點（例：季陶樓一樓）...'
-                          : 'Enter custom campus spot...'
-                      }
-                      className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
+                      }}
+                      disabled={lockCoreFields}
+                      ariaLabel={lang === 'zh' ? '選擇面交地點' : 'Select Campus Location'}
                     />
-                  )}
-                </fieldset>
 
-                {/* Deadline */}
-                <fieldset disabled={lockCoreFields} className="space-y-2 disabled:opacity-60">
+                    {isCustomLoc && (
+                      <input
+                        type="text"
+                        value={customLocationName}
+                        onChange={(e) => setCustomLocationName(e.target.value)}
+                        placeholder={
+                          lang === 'zh'
+                            ? '請輸入政大校園或指南路地點（例：季陶樓一樓）...'
+                            : 'Enter custom campus spot...'
+                        }
+                        className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-2.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
+                      />
+                    )}
+                  </fieldset>
+                )}
+
+                {/* iOS 26 Inline Accordion Date & Time Picker */}
+                <fieldset disabled={lockCoreFields} className="space-y-2.5 disabled:opacity-60">
                   <label className="text-slate-700 dark:text-neutral-200 font-bold flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5 text-slate-600 dark:text-neutral-300" />
                     <span>{lang === 'zh' ? '截止時間設定' : 'Deadline'}</span>
                   </label>
 
-                  <WheelPicker
-                    options={deadlineWheelOptions}
-                    value={timeOption}
-                    onChange={(opt) => {
-                      setTimeOption(opt);
-                      if (opt !== 'custom_time') {
-                        setDeadlineValue(toDatetimeLocalValue(computePresetDeadline(opt)));
-                      }
-                    }}
-                    disabled={lockCoreFields}
-                    ariaLabel={lang === 'zh' ? '選擇截止時間' : 'Select Deadline'}
-                  />
+                  {/* Quick Preset Chips */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      {
+                        id: '30m' as const,
+                        zh: '30分鐘後',
+                        en: 'In 30m',
+                        onPick: () => {
+                          setTimeOption('30m');
+                          setDeadlineValue(toDatetimeLocalValue(computePresetDeadline('30m')));
+                        },
+                      },
+                      {
+                        id: '1h' as const,
+                        zh: '1小時後',
+                        en: 'In 1h',
+                        onPick: () => {
+                          setTimeOption('1h');
+                          setDeadlineValue(toDatetimeLocalValue(computePresetDeadline('1h')));
+                        },
+                      },
+                      {
+                        id: '3h' as const,
+                        zh: '3小時後',
+                        en: 'In 3h',
+                        onPick: () => {
+                          setTimeOption('custom_time');
+                          setDeadlineValue(toDatetimeLocalValue(new Date(Date.now() + 180 * 60000)));
+                        },
+                      },
+                      {
+                        id: 'tomorrow' as const,
+                        zh: '明天',
+                        en: 'Tomorrow',
+                        onPick: () => {
+                          setTimeOption('tomorrow');
+                          const d = computePresetDeadline('tomorrow');
+                          setDeadlineValue(toDatetimeLocalValue(d));
+                          setCalendarMonth(new Date(d.getFullYear(), d.getMonth(), 1));
+                        },
+                      },
+                    ].map((chip) => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => {
+                          chip.onPick();
+                          setActiveAccordion(null);
+                        }}
+                        className="px-3 py-1.5 rounded-full bg-white/60 dark:bg-white/[0.08] hover:bg-white/90 dark:hover:bg-white/15 border border-white/80 dark:border-white/15 text-[11px] font-semibold text-slate-800 dark:text-neutral-100 cursor-pointer transition-colors"
+                      >
+                        {lang === 'zh' ? chip.zh : chip.en}
+                      </button>
+                    ))}
+                  </div>
 
-                  {timeOption === 'custom_time' && (
-                    <input
-                      type="datetime-local"
-                      value={deadlineValue}
-                      min={toDatetimeLocalValue(new Date())}
-                      onChange={(e) => setDeadlineValue(e.target.value)}
-                      className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 font-mono focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
-                    />
+                  {/* Collapsed Date & Time Capsules */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveAccordion((prev) => (prev === 'date' ? null : 'date'))
+                      }
+                      className={`min-h-[42px] px-3.5 py-2 rounded-2xl border text-left flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                        activeAccordion === 'date'
+                          ? `${HIGH_CONTRAST_BUTTON} border-transparent`
+                          : 'bg-white/60 dark:bg-white/[0.08] border-white/80 dark:border-white/15 text-slate-900 dark:text-neutral-100 hover:bg-white/85 dark:hover:bg-white/14'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-mono font-bold text-xs truncate">
+                        <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {parsedDeadlineObj.getFullYear()}/{parsedDeadlineObj.getMonth() + 1}/{parsedDeadlineObj.getDate()}
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveAccordion((prev) => (prev === 'time' ? null : 'time'))
+                      }
+                      className={`min-h-[42px] px-3.5 py-2 rounded-2xl border text-left flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                        activeAccordion === 'time'
+                          ? `${HIGH_CONTRAST_BUTTON} border-transparent`
+                          : 'bg-white/60 dark:bg-white/[0.08] border-white/80 dark:border-white/15 text-slate-900 dark:text-neutral-100 hover:bg-white/85 dark:hover:bg-white/14'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-mono font-bold text-xs truncate">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {lang === 'zh'
+                            ? `${selectedPeriod === 'AM' ? '上午' : '下午'} ${String(selectedHour12).padStart(2, '0')}:${String(selectedMinuteBucket).padStart(2, '0')}`
+                            : `${String(selectedHour12).padStart(2, '0')}:${String(selectedMinuteBucket).padStart(2, '0')} ${selectedPeriod}`}
+                        </span>
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Inline Expanded Calendar Panel */}
+                  {activeAccordion === 'date' && (() => {
+                    const y = calendarMonth.getFullYear();
+                    const m = calendarMonth.getMonth();
+                    const firstWeekday = new Date(y, m, 1).getDay();
+                    const daysInMonth = new Date(y, m + 1, 0).getDate();
+                    const todayStart = new Date();
+                    todayStart.setHours(0, 0, 0, 0);
+                    const cells: Array<number | null> = [
+                      ...Array.from({ length: firstWeekday }, () => null),
+                      ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+                    ];
+                    return (
+                      <div className="p-3 rounded-2xl bg-white/70 dark:bg-white/[0.06] border border-white/80 dark:border-white/15 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <button
+                            type="button"
+                            onClick={() => setCalendarMonth(new Date(y, m - 1, 1))}
+                            className="w-7 h-7 rounded-full bg-white/70 dark:bg-white/10 flex items-center justify-center cursor-pointer"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <span className="font-bold text-xs text-slate-900 dark:text-neutral-100">
+                            {y} 年 {m + 1} 月
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setCalendarMonth(new Date(y, m + 1, 1))}
+                            className="w-7 h-7 rounded-full bg-white/70 dark:bg-white/10 flex items-center justify-center cursor-pointer"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400">
+                          {['日', '一', '二', '三', '四', '五', '六'].map((d) => (
+                            <span key={d}>{d}</span>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-7 gap-1">
+                          {cells.map((dayNum, idx) => {
+                            if (!dayNum) return <span key={`empty-${idx}`} />;
+                            const cellDate = new Date(y, m, dayNum);
+                            const isPast = cellDate.getTime() < todayStart.getTime();
+                            const isPicked =
+                              parsedDeadlineObj.getFullYear() === y &&
+                              parsedDeadlineObj.getMonth() === m &&
+                              parsedDeadlineObj.getDate() === dayNum;
+                            return (
+                              <button
+                                key={dayNum}
+                                type="button"
+                                disabled={isPast}
+                                onClick={() => {
+                                  applyNewDateParts(y, m, dayNum);
+                                  setActiveAccordion(null);
+                                }}
+                                className={`h-8 rounded-full font-mono text-xs font-bold transition-all cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed ${
+                                  isPicked
+                                    ? HIGH_CONTRAST_BUTTON
+                                    : 'text-slate-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/12'
+                                }`}
+                              >
+                                {dayNum}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Inline Expanded 3-Column Scroll Time Wheel */}
+                  {activeAccordion === 'time' && (
+                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-2xl bg-white/70 dark:bg-white/[0.06] border border-white/80 dark:border-white/15">
+                      <WheelPicker
+                        options={hourWheelOptions}
+                        value={String(selectedHour12)}
+                        onChange={(h) => applyTimePart(Number(h), selectedMinuteBucket, selectedPeriod)}
+                        ariaLabel={lang === 'zh' ? '小時' : 'Hour'}
+                      />
+                      <WheelPicker
+                        options={minuteWheelOptions}
+                        value={String(selectedMinuteBucket)}
+                        onChange={(min) => applyTimePart(selectedHour12, Number(min), selectedPeriod)}
+                        ariaLabel={lang === 'zh' ? '分鐘' : 'Minute'}
+                      />
+                      <WheelPicker
+                        options={periodWheelOptions}
+                        value={selectedPeriod}
+                        onChange={(p) => applyTimePart(selectedHour12, selectedMinuteBucket, p)}
+                        ariaLabel={lang === 'zh' ? '上午或下午' : 'AM or PM'}
+                      />
+                    </div>
                   )}
                 </fieldset>
               </>
@@ -1192,16 +1519,60 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                             />
                           </div>
                         </div>
+                        <input
+                          type="text"
+                          maxLength={120}
+                          value={paymentNote}
+                          onChange={(e) => setPaymentNote(e.target.value)}
+                          placeholder={
+                            lang === 'zh'
+                              ? '收款／費用備註（例：LINE Pay 帳號後四碼或當面現金）'
+                              : 'Payment note (optional)'
+                          }
+                          className="w-full bg-white/60 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none"
+                        />
                       </div>
                     )}
                   </fieldset>
                 )}
+
+                {/* Anonymous & Dorm Restriction */}
+                <div className="p-3.5 bg-white/50 dark:bg-white/[0.05] border border-white/75 dark:border-white/12 rounded-2xl flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />
+                    <span className="font-bold text-slate-900 dark:text-neutral-100">
+                      {lang === 'zh' ? '發佈前隱藏真實暱稱（匿名）' : 'Post Anonymously'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={hasSexRestriction || lockCoreFields}
+                    onClick={() => setIsAnonymous((v) => !v)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all cursor-pointer disabled:opacity-45 ${
+                      effectiveAnonymous
+                        ? HIGH_CONTRAST_BUTTON
+                        : 'bg-white/65 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 text-slate-700 dark:text-neutral-200'
+                    }`}
+                  >
+                    {hasSexRestriction
+                      ? lang === 'zh'
+                        ? '宿區強制實名'
+                        : 'Real Name'
+                      : effectiveAnonymous
+                        ? lang === 'zh'
+                          ? '已匿名'
+                          : 'Anonymous'
+                        : lang === 'zh'
+                          ? '公開暱稱'
+                          : 'Public'}
+                  </button>
+                </div>
               </>
             )}
           </motion.div>
 
           {/* Step Navigation / Submit Bar */}
-          <div className="pt-4 flex items-center gap-2">
+          <div className="pt-4 flex flex-wrap items-center gap-2">
             {currentStep > 1 && (
               <button
                 type="button"
@@ -1209,9 +1580,21 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   setSlideDir(-1);
                   setCurrentStep((s) => s - 1);
                 }}
-                className="px-4 py-3 rounded-xl bg-white/60 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 font-bold text-slate-700 dark:text-neutral-200 hover:bg-white/80 dark:hover:bg-white/[0.12] transition-colors cursor-pointer"
+                className="px-4 py-3 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 font-bold text-slate-700 dark:text-neutral-200 hover:bg-white/80 dark:hover:bg-white/[0.12] transition-colors cursor-pointer"
               >
                 {lang === 'zh' ? '上一步' : 'Back'}
+              </button>
+            )}
+
+            {!lockCoreFields && (
+              <button
+                type="button"
+                disabled={isSubmitting || isModerating}
+                onClick={() => submitTaskPayload(true)}
+                className="px-4 py-3 rounded-full bg-white/65 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 font-bold text-slate-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/15 transition-colors cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>{lang === 'zh' ? '儲存草稿' : 'Save Draft'}</span>
               </button>
             )}
 
@@ -1222,7 +1605,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   setSlideDir(1);
                   setCurrentStep((s) => s + 1);
                 }}
-                className={`flex-1 py-3 text-sm font-bold rounded-xl cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
+                className={`flex-1 py-3 text-sm font-bold rounded-full cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
               >
                 {lang === 'zh' ? '下一步' : 'Next'}
               </button>
@@ -1246,7 +1629,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                   <>
                     <Check className="w-4 h-4" />
                     <span>
-                      {isEditing
+                      {isEditing && !isEditingDraft
                         ? lang === 'zh'
                           ? '儲存任務變更'
                           : 'Save Changes'

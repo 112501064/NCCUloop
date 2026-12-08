@@ -21,14 +21,14 @@ export const NCCU_LANDMARKS: CampusLandmark[] = [
     name: '總圖書館',
     nameEn: 'Main Library',
     zone: 'downhill',
-    coordinates: { lat: 24.9866, lng: 121.5766 },
+    coordinates: { lat: 24.9875, lng: 121.5761 },
   },
   {
     id: 'commerce',
     name: '商學院',
     nameEn: 'College of Commerce',
     zone: 'downhill',
-    coordinates: { lat: 24.9866, lng: 121.5754 },
+    coordinates: { lat: 24.9866, lng: 121.5768 },
   },
   {
     id: 'zongyuan',
@@ -42,7 +42,7 @@ export const NCCU_LANDMARKS: CampusLandmark[] = [
     name: '達賢圖書館',
     nameEn: 'Dah Hsian Library',
     zone: 'downhill',
-    coordinates: { lat: 24.9849, lng: 121.5727 },
+    coordinates: { lat: 24.9852, lng: 121.5778 },
   },
   {
     id: 'zhuangjing',
@@ -65,7 +65,7 @@ export const NCCU_LANDMARKS: CampusLandmark[] = [
     name: '自強十舍',
     nameEn: 'Ziqiang Dorm 10',
     zone: 'dorms',
-    coordinates: { lat: 24.9815, lng: 121.5812 },
+    coordinates: { lat: 24.9818, lng: 121.5742 },
     isFemaleDorm: true,
   },
   {
@@ -95,7 +95,7 @@ export const NCCU_LANDMARKS: CampusLandmark[] = [
     name: '麥側',
     nameEn: "McDonald's Side",
     zone: 'off_campus',
-    coordinates: { lat: 24.9881, lng: 121.5772 },
+    coordinates: { lat: 24.9879, lng: 121.5752 },
   },
 ];
 
@@ -150,6 +150,8 @@ export const NCCU_LOCATION_BILINGUAL_MAP: Record<string, string> = {
   山下校區: 'Downhill Campus',
   山上校區: 'Uphill Campus',
   指南路: 'Zhinan Rd.',
+  線上進行: 'Online',
+  線上問卷: 'Online Survey',
 };
 
 export function localizeLocationName(
@@ -265,16 +267,16 @@ export function formatDistance(meters: number): string {
   return `${(meters / 1000).toFixed(1)}km`;
 }
 
-export const NCCU_CAMPUS_CENTER: Coordinates = { lat: 24.9875, lng: 121.576 };
+export const NCCU_CAMPUS_CENTER: Coordinates = { lat: 24.9875, lng: 121.5761 };
 
 const LANDMARK_ALIAS_COORDS: { keywords: string[]; coordinates: Coordinates }[] = [
-  { keywords: ['總圖', '中正圖書館', 'Main Library'], coordinates: { lat: 24.9866, lng: 121.5766 } },
-  { keywords: ['商學院', '商館', 'Commerce'], coordinates: { lat: 24.9866, lng: 121.5754 } },
+  { keywords: ['總圖', '中正圖書館', 'Main Library'], coordinates: { lat: 24.9875, lng: 121.5761 } },
+  { keywords: ['商學院', '商館', 'Commerce'], coordinates: { lat: 24.9866, lng: 121.5768 } },
   { keywords: ['綜院', '綜合大樓', '綜合院館', 'General Building'], coordinates: { lat: 24.9862, lng: 121.5755 } },
-  { keywords: ['達賢', 'Dah Hsian'], coordinates: { lat: 24.9849, lng: 121.5727 } },
+  { keywords: ['達賢', 'Dah Hsian'], coordinates: { lat: 24.9852, lng: 121.5778 } },
   { keywords: ['莊敬外舍', '莊敬舍', 'Zhuangjing Dorm', 'ZhuangJing Dorm'], coordinates: { lat: 24.9888, lng: 121.5722 } },
   { keywords: ['莊敬一', '莊敬二', '莊敬三'], coordinates: { lat: 24.9872, lng: 121.5761 } },
-  { keywords: ['自強十舍', 'Ziqiang Dorm 10'], coordinates: { lat: 24.9815, lng: 121.5812 } },
+  { keywords: ['自強十舍', 'Ziqiang Dorm 10'], coordinates: { lat: 24.9818, lng: 121.5742 } },
   { keywords: ['自強', 'Ziqiang', 'ZiQiang'], coordinates: { lat: 24.9818, lng: 121.581 } },
   { keywords: ['藝文中心', 'Art & Culture'], coordinates: { lat: 24.9841, lng: 121.5801 } },
   { keywords: ['行政大樓', '八角亭', 'Admin'], coordinates: { lat: 24.9868, lng: 121.5742 } },
@@ -286,7 +288,7 @@ const LANDMARK_ALIAS_COORDS: { keywords: string[]; coordinates: Coordinates }[] 
   { keywords: ['研究大樓', 'Research'], coordinates: { lat: 24.9855, lng: 121.5748 } },
   { keywords: ['山頂運動場', '六期', 'Hilltop'], coordinates: { lat: 24.9818, lng: 121.5815 } },
   { keywords: ['校門', 'Main Gate'], coordinates: { lat: 24.9877, lng: 121.5759 } },
-  { keywords: ['麥側', '指南路', 'McDonald', 'Zhinan'], coordinates: { lat: 24.9881, lng: 121.5772 } },
+  { keywords: ['麥側', '指南路', 'McDonald', 'Zhinan'], coordinates: { lat: 24.9879, lng: 121.5752 } },
 ];
 
 export function resolveLandmarkCoordinates(

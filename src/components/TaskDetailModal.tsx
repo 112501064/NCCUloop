@@ -56,6 +56,7 @@ import {
   GraduationCap,
   RotateCcw,
   Bookmark,
+  Globe,
 } from 'lucide-react';
 
 interface TaskDetailModalProps {
@@ -129,6 +130,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
   const isMyPost = post.creatorId === currentUser.id;
   const isEmergency = post.category === 'emergency';
+  const isOnlineTask = post.category === 'online_survey' || Boolean(post.isOnline);
   const isLeftovers = post.category === 'leftovers';
   const isGroupBuy = post.category === 'group_buy';
   const effSex: SexRestriction =
@@ -198,7 +200,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[90vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-[28px] max-w-lg w-full overflow-hidden text-xs flex flex-col max-h-[90vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div
@@ -278,9 +280,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <button
               onClick={onClose}
               aria-label={lang === 'zh' ? '關閉' : 'Close'}
-              className="p-1.5 rounded-full text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              className="w-8 h-8 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 flex items-center justify-center text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-white dark:hover:bg-white/15 cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -389,14 +391,36 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             {displayDesc}
           </div>
 
+          {post.imageUrl && (
+            <div className="rounded-2xl overflow-hidden border border-white/75 dark:border-white/15 bg-black/5">
+              <img
+                src={post.imageUrl}
+                alt={displayTitle}
+                className="w-full max-h-60 object-cover"
+              />
+            </div>
+          )}
+
           {/* 2 Split Side-by-Side Stat Cards: Distance & Countdown (#39) */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="p-3 bg-white/55 dark:bg-white/[0.06] backdrop-blur-md border border-white/75 dark:border-white/15 rounded-xl flex items-center gap-2.5 text-slate-900 dark:text-neutral-100">
-              <MapPin className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />
+              {isOnlineTask ? (
+                <Globe className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />
+              ) : (
+                <MapPin className="w-4 h-4 text-slate-600 dark:text-neutral-300 shrink-0" />
+              )}
               <div className="min-w-0">
-                <div className="font-bold text-xs truncate">{displayLocation}</div>
+                <div className="font-bold text-xs truncate">
+                  {isOnlineTask ? (lang === 'zh' ? '線上進行' : 'Online') : displayLocation}
+                </div>
                 <div className="text-[11px] text-slate-500 dark:text-neutral-400 font-mono tabular-nums">
-                  {lang === 'zh' ? `距離 ${formattedDist}` : `${formattedDist} away`}
+                  {isOnlineTask
+                    ? lang === 'zh'
+                      ? '免實體面交'
+                      : 'No meetup'
+                    : lang === 'zh'
+                      ? `距離 ${formattedDist}`
+                      : `${formattedDist} away`}
                 </div>
               </div>
             </div>

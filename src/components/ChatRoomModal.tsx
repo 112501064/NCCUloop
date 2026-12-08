@@ -11,6 +11,7 @@ import {
   SPRING_PHYSICS,
   TACTILE_SPRING,
 } from '../utils/glass';
+import { compressImageFileToDataUrl, moderateGenericContent } from '../utils/aiModeration';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, auth, storage, handleFirestoreError, OperationType } from '../firebase';
 import {
@@ -52,7 +53,6 @@ import {
   CheckCircle2,
   UserCheck,
   AlertTriangle,
-  Image as ImageIcon,
   MapPin,
   Clock,
   Coins,
@@ -70,6 +70,8 @@ import {
   Unlock,
   Loader2,
   Ban,
+  Plus,
+  Camera,
 } from 'lucide-react';
 
 interface ChatRoomModalProps {
@@ -102,12 +104,15 @@ interface ChatRoomModalProps {
     rating: number;
     tags: string[];
     comment: string;
+    photoUrl?: string;
   }) => Promise<void> | void;
   onOpenDispute: (order: OrderItem) => void;
   onShowToast: (msg: string) => void;
+  peerAvatar?: string;
   isPeerBlocked?: boolean;
   onBlockUser?: (uid: string, nickname: string) => Promise<void> | void;
   onUnblockUser?: (uid: string) => Promise<void> | void;
+  onModerationFlagged?: (reason: string, contextLabel: string) => void;
   onNavigateToLobby?: () => void;
   lang: Language;
 }
@@ -195,10 +200,12 @@ async function uploadChatImageWithFallback(
 const ChatMessageBubble: React.FC<{
   msg: OrderMessage;
   isMe: boolean;
+  isFirstInGroup: boolean;
+  isLastInGroup: boolean;
   otherPartyDisplayName: string;
   onPreviewImage: (url: string) => void;
   lang: Language;
-}> = ({ msg, isMe, otherPartyDisplayName, onPreviewImage, lang }) => {
+}> = ({ msg, isMe, isFirstInGroup, isLastInGroup, otherPartyDisplayName, onPreviewImage, lang }) => {
   const baseText = localizeChatMessageText(msg.text, lang);
   const translatedText = useAutoTranslateText(baseText, lang);
   const isSystem = msg.senderUid === 'system';
@@ -209,9 +216,9 @@ const ChatMessageBubble: React.FC<{
         initial={{ opacity: 0, scale: 0.9, y: 6 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className="text-center my-1.5"
+        className="text-center my-2.5"
       >
-        <span className="inline-block text-[11px] text-slate-600 dark:text-neutral-300 bg-white/55 dark:bg-white/[0.08] border border-white/60 dark:border-white/10 backdrop-blur-md px-3 py-1 rounded-full max-w-[90%]">
+        <span className="inline-block text-[11px] text-slate-600 dark:text-neutral-300 bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/12 backdrop-blur-md px-3.5 py-1 rounded-full max-w-[90%] shadow-2xs">
           {translatedText}
         </span>
       </motion.div>
@@ -224,46 +231,81 @@ const ChatMessageBubble: React.FC<{
       : 'Me'
     : otherPartyDisplayName;
 
+  const bubbleRadiusClass = isMe
+    ? isFirstInGroup && isLastInGroup
+      ? 'rounded-[20px] rounded-br-[6px]'
+      : isFirstInGroup
+        ? 'rounded-[20px] rounded-br-[6px]'
+        : isLastInGroup
+          ? 'rounded-[20px] rounded-tr-[6px] rounded-br-[6px]'
+          : 'rounded-[20px] rounded-r-[6px]'
+    : isFirstInGroup && isLastInGroup
+      ? 'rounded-[20px] rounded-bl-[6px]'
+      : isFirstInGroup
+        ? 'rounded-[20px] rounded-bl-[6px]'
+        : isLastInGroup
+          ? 'rounded-[20px] rounded-tl-[6px] rounded-bl-[6px]'
+          : 'rounded-[20px] rounded-l-[6px]';
+
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.85, y: 8 }}
+      initial={{ opacity: 0, scale: 0.9, y: 6 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       transition={SPRING_PHYSICS}
-      className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} space-y-1`}
+      className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} ${
+        isFirstInGroup ? 'mt-3' : 'mt-0.5'
+      }`}
     >
-      <div className="flex items-center gap-1.5 text-[10px] text-slate-400 dark:text-slate-500 px-1">
-        {!isMe && <span>{senderDisplayName} ·</span>}
-        <span className="font-mono tabular-nums">
-          {localizeTimeString(msg.timestampText || '剛剛', lang)}
-        </span>
-      </div>
+      {isFirstInGroup && (
+        <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-neutral-400 px-1.5 mb-1">
+          {!isMe && <span className="font-medium">{senderDisplayName} ·</span>}
+          <span className="font-mono tabular-nums">
+            {localizeTimeString(msg.timestampText || '剛剛', lang)}
+          </span>
+        </div>
+      )}
 
-      <motion.div
-        whileTap={{ scale: 0.98 }}
-        transition={TACTILE_SPRING}
-        className={`px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed max-w-[82%] select-text space-y-1.5 ${
-          isMe
-            ? 'bg-[#18191D]/90 dark:bg-white/92 text-white dark:text-[#121316] border border-white/20 dark:border-white/80 backdrop-blur-xl rounded-br-sm shadow-[0_6px_18px_rgba(15,23,42,0.14)]'
-            : 'bg-gradient-to-b from-white/88 via-white/78 to-white/68 dark:from-white/[0.12] dark:via-white/[0.08] dark:to-white/[0.05] backdrop-blur-xl text-slate-900 dark:text-neutral-100 border border-white/95 dark:border-white/15 shadow-[0_4px_14px_rgba(15,23,42,0.06)] rounded-bl-sm'
-        }`}
-      >
-        {msg.imageUrl && (
-          <button
-            type="button"
-            onClick={() => onPreviewImage(msg.imageUrl!)}
-            className="block rounded-xl overflow-hidden cursor-zoom-in focus:outline-none"
+      <div className={`relative max-w-[80%] flex items-end ${isMe ? 'justify-end' : 'justify-start'}`}>
+        <motion.div
+          whileTap={{ scale: 0.985 }}
+          transition={TACTILE_SPRING}
+          className={`relative px-3.5 py-2.5 text-xs leading-relaxed select-text space-y-1.5 ${bubbleRadiusClass} ${
+            isMe
+              ? 'bg-[#18191D]/92 dark:bg-[#2C2C2E] text-white border border-white/15 backdrop-blur-xl shadow-[0_6px_18px_rgba(15,23,42,0.14)]'
+              : 'bg-white/85 dark:bg-white/[0.11] backdrop-blur-xl text-slate-900 dark:text-neutral-100 border border-white/95 dark:border-white/15 shadow-[0_4px_14px_rgba(15,23,42,0.06)]'
+          }`}
+        >
+          {msg.imageUrl && (
+            <button
+              type="button"
+              onClick={() => onPreviewImage(msg.imageUrl!)}
+              className="block rounded-2xl overflow-hidden cursor-zoom-in focus:outline-none"
+            >
+              <img
+                src={msg.imageUrl}
+                alt={lang === 'zh' ? '聊天圖片附件' : 'Chat image'}
+                className="max-h-56 w-auto rounded-2xl object-cover"
+              />
+            </button>
+          )}
+          {(!msg.imageUrl || (msg.text && msg.text !== '[圖片]' && msg.text !== '[Image]')) && (
+            <div className="whitespace-pre-wrap break-words">{translatedText}</div>
+          )}
+        </motion.div>
+        {isLastInGroup && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 12 16"
+            className={`w-3 h-4 shrink-0 -mb-[1px] pointer-events-none ${
+              isMe
+                ? '-ml-[3px] text-[#18191D]/92 dark:text-[#2C2C2E]'
+                : '-order-1 -mr-[3px] scale-x-[-1] text-white/85 dark:text-white/[0.11]'
+            }`}
           >
-            <img
-              src={msg.imageUrl}
-              alt={lang === 'zh' ? '聊天圖片附件' : 'Chat image'}
-              className="max-h-56 w-auto rounded-xl object-cover"
-            />
-          </button>
+            <path d="M0 16 C5 16 10 12 12 0 C8 7 4 11 0 11 Z" fill="currentColor" />
+          </svg>
         )}
-        {(!msg.imageUrl || (msg.text && msg.text !== '[圖片]' && msg.text !== '[Image]')) && (
-          <div>{translatedText}</div>
-        )}
-      </motion.div>
+      </div>
     </motion.div>
   );
 };
@@ -292,9 +334,11 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   onSubmitReview,
   onOpenDispute,
   onShowToast,
+  peerAvatar,
   isPeerBlocked = false,
   onBlockUser,
   onUnblockUser,
+  onModerationFlagged,
   onNavigateToLobby,
   lang,
 }) => {
@@ -326,6 +370,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const [rating, setRating] = useState<number>(5);
   const [selectedTags, setSelectedTags] = useState<string[]>(['準時面交', '親切友善']);
   const [reviewComment, setReviewComment] = useState<string>('');
+  const [reviewPhotoUrl, setReviewPhotoUrl] = useState<string>('');
+  const [isProcessingReviewPhoto, setIsProcessingReviewPhoto] = useState<boolean>(false);
   const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
   const [settlementBanner, setSettlementBanner] = useState<{
     earnedAmount: number;
@@ -339,6 +385,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const reviewPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const prevOrderStatusRef = useRef<OrderItem['status']>(order.status);
   const celebratedOrderIdRef = useRef<string | null>(null);
 
@@ -429,6 +476,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       setShowBlockConfirm(false);
       setShowAdjustDealModal(false);
       setPreviewImageUrl(null);
+      setReviewPhotoUrl('');
       setFetchedTask(null);
       setSettlementBanner(null);
       celebratedOrderIdRef.current = null;
@@ -1052,17 +1100,62 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     }
   };
 
+  const handleReviewPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || isProcessingReviewPhoto) return;
+    if (!file.type.startsWith('image/')) {
+      onShowToast(lang === 'zh' ? '請選擇圖片檔案' : 'Please select an image file');
+      return;
+    }
+    setIsProcessingReviewPhoto(true);
+    try {
+      const compressed = await compressImageFileToDataUrl(file, 900, 0.8);
+      if (compressed.length > 240000) {
+        onShowToast(
+          lang === 'zh' ? '圖片容量過大，請改選較小的照片' : 'Image too large, pick a smaller photo'
+        );
+        return;
+      }
+      setReviewPhotoUrl(compressed);
+    } catch {
+      onShowToast(lang === 'zh' ? '圖片處理失敗，請再試一次' : 'Failed to process image');
+    } finally {
+      setIsProcessingReviewPhoto(false);
+    }
+  };
+
   const handleSubmitReviewForm = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingReview) return;
     setIsSubmittingReview(true);
     try {
+      const cleanComment = reviewComment.trim();
+      if (cleanComment || reviewPhotoUrl) {
+        const modResult = await moderateGenericContent({
+          contextType: 'review',
+          text: cleanComment,
+          imageDataUrls: reviewPhotoUrl ? [reviewPhotoUrl] : [],
+        });
+        if (modResult.flagged) {
+          onModerationFlagged?.(
+            lang === 'zh'
+              ? modResult.reasonZh || '評價文字或圖片疑似違反平台安全規範，系統已攔截並扣分。'
+              : modResult.reasonEn || 'Review text or photo flagged by AI safety moderation.',
+            lang === 'zh' ? '互助評價審核' : 'Review Moderation'
+          );
+          return;
+        }
+      }
       await onSubmitReview({
         order,
         rating,
         tags: selectedTags,
-        comment: reviewComment.trim(),
+        comment: cleanComment,
+        photoUrl: reviewPhotoUrl || undefined,
       });
       setReviewComment('');
+      setReviewPhotoUrl('');
     } finally {
       setIsSubmittingReview(false);
     }
@@ -1353,13 +1446,26 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       if (existingReview) {
         return (
           <div className="px-4 py-2.5 bg-white/65 dark:bg-white/[0.06] border-t border-white/75 dark:border-white/12 flex items-center justify-between gap-2 text-slate-900 dark:text-neutral-100 shrink-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold min-w-0">
+            <div className="flex items-center gap-2 text-[11px] font-semibold min-w-0">
               <CheckCircle2 className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200 shrink-0" />
               <span className="truncate">
                 {lang === 'zh'
                   ? `已完成互助並給予 ${existingReview.rating} 顆星評價`
                   : `Completed · Rated ${existingReview.rating} stars`}
               </span>
+              {existingReview.photoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewImageUrl(existingReview.photoUrl!)}
+                  className="shrink-0 w-7 h-7 rounded-lg overflow-hidden border border-white/80 dark:border-white/15 cursor-zoom-in"
+                >
+                  <img
+                    src={existingReview.photoUrl}
+                    alt="Review"
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <div className="flex items-center gap-0.5 text-amber-500 shrink-0">
@@ -1387,7 +1493,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       return (
         <form
           onSubmit={handleSubmitReviewForm}
-          className="p-3.5 bg-white/65 dark:bg-white/[0.06] border-t border-white/75 dark:border-white/12 shrink-0 space-y-2.5"
+          className="p-3.5 bg-white/70 dark:bg-white/[0.06] border-t border-white/75 dark:border-white/12 shrink-0 space-y-2.5"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-bold text-slate-900 dark:text-neutral-100 text-xs">
@@ -1435,7 +1541,53 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             })}
           </div>
 
+          {reviewPhotoUrl && (
+            <div className="flex items-center gap-2">
+              <div className="relative w-14 h-14 rounded-xl overflow-hidden border border-white/85 dark:border-white/15 shrink-0">
+                <img
+                  src={reviewPhotoUrl}
+                  alt="Review preview"
+                  className="w-full h-full object-cover cursor-zoom-in"
+                  onClick={() => setPreviewImageUrl(reviewPhotoUrl)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setReviewPhotoUrl('')}
+                  aria-label={lang === 'zh' ? '移除照片' : 'Remove photo'}
+                  className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+              <span className="text-[10px] text-slate-500 dark:text-neutral-400">
+                {lang === 'zh' ? '將隨評價公開展示於對方檔案' : 'Attached to public review'}
+              </span>
+            </div>
+          )}
+
           <div className="flex items-center gap-2">
+            <input
+              ref={reviewPhotoInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => void handleReviewPhotoChange(e)}
+            />
+            <button
+              type="button"
+              disabled={isProcessingReviewPhoto}
+              onClick={() => reviewPhotoInputRef.current?.click()}
+              title={lang === 'zh' ? '上傳感謝照片' : 'Upload Photo'}
+              aria-label={lang === 'zh' ? '上傳感謝照片' : 'Upload Photo'}
+              className="min-h-[34px] px-2.5 rounded-full bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 text-slate-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/15 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+            >
+              {isProcessingReviewPhoto ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Camera className="w-3.5 h-3.5" />
+              )}
+              <span>{lang === 'zh' ? '照片' : 'Photo'}</span>
+            </button>
             <input
               type="text"
               value={reviewComment}
@@ -1445,11 +1597,11 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   ? '寫一句感謝或互助心得（選填）...'
                   : 'Optional review comment...'
               }
-              className="flex-1 bg-white/65 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
+              className="flex-1 bg-white/65 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-full px-3.5 py-1.5 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
             />
             <button
               type="submit"
-              disabled={isSubmittingReview}
+              disabled={isSubmittingReview || isProcessingReviewPhoto}
               className={`px-3.5 py-1.5 rounded-full font-bold text-xs cursor-pointer shrink-0 disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
             >
               {isSubmittingReview
@@ -1474,16 +1626,16 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative sm:rounded-3xl w-full max-w-lg h-full sm:h-[90vh] flex flex-col overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative sm:rounded-[28px] w-full max-w-lg h-full sm:h-[90vh] flex flex-col overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
-        {/* Minimalist Top Bar: Icon-only Back | Center Peer Nickname | Right ••• */}
-        <header className="min-h-14 pt-[max(env(safe-area-inset-top),8px)] sm:pt-0 sm:h-14 px-2 sm:px-3 pb-1.5 sm:pb-0 bg-white/82 dark:bg-[#16181D]/90 backdrop-blur-xl border-b border-white/85 dark:border-white/12 grid grid-cols-[1fr_auto_1fr] items-center shrink-0">
+        {/* iOS 26 Floating Glass Header: Circular Back | Centered Peer Avatar + Nickname Pill | Circular ••• */}
+        <header className="pt-[max(env(safe-area-inset-top),10px)] sm:pt-3 px-3 pb-2.5 bg-white/55 dark:bg-[#16181D]/65 backdrop-blur-2xl border-b border-white/75 dark:border-white/10 grid grid-cols-[1fr_auto_1fr] items-center shrink-0">
           <div className="flex items-center justify-start">
             <button
               type="button"
               onClick={onClose}
               aria-label={lang === 'zh' ? '返回' : 'Back'}
-              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/10 cursor-pointer"
+              className="w-10 h-10 inline-flex items-center justify-center rounded-full bg-white/75 dark:bg-white/[0.1] border border-white/85 dark:border-white/15 text-slate-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/[0.18] shadow-xs cursor-pointer transition-colors"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -1495,7 +1647,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             onClick={() => {
               if (!isReportedTarget) onOpenPeerProfile?.(order);
             }}
-            className={`min-h-[44px] px-2 flex flex-col items-center justify-center max-w-[210px] ${
+            className={`px-2 flex flex-col items-center justify-center max-w-[220px] ${
               isReportedTarget ? 'cursor-default' : 'cursor-pointer group'
             }`}
             title={
@@ -1508,19 +1660,30 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   : 'Tap to view peer profile'
             }
           >
-            <div className="flex items-center gap-1.5 max-w-full">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/75 dark:bg-white/[0.1] border border-white/85 dark:border-white/15 shadow-xs max-w-full">
+              {peerAvatar && bothRevealed && !isReportedTarget ? (
+                <img
+                  src={peerAvatar}
+                  alt={otherPartyDisplayName}
+                  className="w-6 h-6 rounded-full object-cover border border-white/80 dark:border-white/20 shrink-0"
+                />
+              ) : (
+                <span className="w-6 h-6 rounded-full bg-[#18191D]/85 dark:bg-white/20 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                  {otherPartyDisplayName.slice(0, 1)}
+                </span>
+              )}
               {isEmergency && !isReportedTarget && (
                 <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
               )}
               <span
-                className={`text-sm font-semibold text-slate-900 dark:text-slate-50 truncate ${
+                className={`text-xs font-bold text-slate-900 dark:text-slate-50 truncate ${
                   isReportedTarget ? '' : 'group-hover:underline'
                 }`}
               >
                 {otherPartyDisplayName}
               </span>
             </div>
-            <span className="text-[10px] text-slate-400 dark:text-slate-500 truncate max-w-full">
+            <span className="text-[10px] text-slate-500 dark:text-neutral-400 truncate max-w-full mt-1">
               {displayedTaskTitle}
             </span>
           </button>
@@ -1530,7 +1693,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowMoreSheet(true)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                className="w-10 h-10 inline-flex items-center justify-center rounded-full bg-white/75 dark:bg-white/[0.1] border border-white/85 dark:border-white/15 text-slate-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/[0.18] shadow-xs transition-colors cursor-pointer"
                 aria-label={lang === 'zh' ? '更多工具與任務資訊' : 'More actions'}
               >
                 <MoreHorizontal className="w-5 h-5" />
@@ -1552,10 +1715,10 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </div>
         )}
 
-        {/* Clean Message Thread Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-white/35 dark:bg-[#121316]/35">
-          <div className="text-center pb-1">
-            <span className="text-[10px] text-slate-400 dark:text-slate-500">
+        {/* iOS 26 Neutral Mesh Message Thread Body */}
+        <div className="flex-1 overflow-y-auto px-4 py-4 chat-mesh-bg">
+          <div className="text-center pb-2">
+            <span className="inline-block px-3 py-1 rounded-full bg-white/55 dark:bg-white/[0.06] border border-white/70 dark:border-white/10 text-[10px] text-slate-500 dark:text-neutral-400">
               {isReportedTarget
                 ? lang === 'zh'
                   ? '案件已進入安全審查，對話與對方資料已鎖定'
@@ -1575,23 +1738,41 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </div>
 
           {messages.length === 0 && (
-            <div className="text-center py-12 text-slate-400 dark:text-slate-500 text-xs">
+            <div className="text-center py-12 text-slate-500 dark:text-neutral-400 text-xs">
               {lang === 'zh'
                 ? '尚未有訊息，輸入訊息或使用下方快捷回覆開始聯絡'
                 : 'No messages yet. Say hello or pick a quick phrase below'}
             </div>
           )}
 
-          {messages.map((msg) => (
-            <ChatMessageBubble
-              key={msg.id}
-              msg={msg}
-              isMe={msg.senderUid === currentUser.id}
-              otherPartyDisplayName={otherPartyDisplayName}
-              onPreviewImage={(url) => setPreviewImageUrl(url)}
-              lang={lang}
-            />
-          ))}
+          {messages.map((msg, idx) => {
+            const prevMsg = idx > 0 ? messages[idx - 1] : null;
+            const nextMsg = idx < messages.length - 1 ? messages[idx + 1] : null;
+            const isSameAsPrev = Boolean(
+              prevMsg &&
+                prevMsg.senderUid !== 'system' &&
+                msg.senderUid !== 'system' &&
+                prevMsg.senderUid === msg.senderUid
+            );
+            const isSameAsNext = Boolean(
+              nextMsg &&
+                nextMsg.senderUid !== 'system' &&
+                msg.senderUid !== 'system' &&
+                nextMsg.senderUid === msg.senderUid
+            );
+            return (
+              <ChatMessageBubble
+                key={msg.id}
+                msg={msg}
+                isMe={msg.senderUid === currentUser.id}
+                isFirstInGroup={!isSameAsPrev}
+                isLastInGroup={!isSameAsNext}
+                otherPartyDisplayName={otherPartyDisplayName}
+                onPreviewImage={(url) => setPreviewImageUrl(url)}
+                lang={lang}
+              />
+            );
+          })}
           <div ref={messagesEndRef} />
         </div>
 
@@ -1771,14 +1952,14 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               type="button"
               disabled={isUploadingImage}
               onClick={() => imageInputRef.current?.click()}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 rounded-xl hover:bg-white/60 dark:hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+              className="w-10 h-10 flex items-center justify-center rounded-full bg-white/80 dark:bg-white/[0.1] border border-white/85 dark:border-white/15 text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-white/20 shadow-xs transition-colors cursor-pointer disabled:opacity-40 shrink-0"
               title={lang === 'zh' ? '上傳圖片' : 'Upload image'}
               aria-label={lang === 'zh' ? '上傳圖片' : 'Upload image'}
             >
               {isUploadingImage ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <ImageIcon className="w-4 h-4" />
+                <Plus className="w-4 h-4" />
               )}
             </button>
 
@@ -1786,17 +1967,17 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder={lang === 'zh' ? '輸入訊息...' : 'Message...'}
-              className="flex-1 min-h-[40px] bg-white/70 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 rounded-full px-4 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
+              placeholder={lang === 'zh' ? 'iMessage 訊息...' : 'Message...'}
+              className="flex-1 min-h-[40px] bg-white/75 dark:bg-white/[0.08] border border-white/85 dark:border-white/15 rounded-full px-4 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
             />
 
             <button
               type="submit"
               disabled={!inputText.trim() || isSending}
-              className={`min-h-[40px] px-4 disabled:opacity-40 font-bold rounded-full transition-all cursor-pointer flex items-center gap-1 shrink-0 ${HIGH_CONTRAST_BUTTON}`}
+              aria-label={lang === 'zh' ? '發送' : 'Send'}
+              className={`w-10 h-10 disabled:opacity-40 font-bold rounded-full transition-all cursor-pointer flex items-center justify-center shrink-0 ${HIGH_CONTRAST_BUTTON}`}
             >
-              <Send className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{lang === 'zh' ? '發送' : 'Send'}</span>
+              <Send className="w-4 h-4" />
             </button>
           </form>
         )}
@@ -1817,7 +1998,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.94, y: 10 }}
                 transition={SPRING_PHYSICS}
-                className={`relative w-full max-w-sm rounded-3xl overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+                className={`relative w-full max-w-sm rounded-[28px] overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="px-5 py-3.5 flex items-center justify-between border-b border-slate-200/60 dark:border-white/10">
@@ -1832,7 +2013,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowMoreSheet(false)}
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-full text-slate-500 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white cursor-pointer"
+                    className="w-8 h-8 flex items-center justify-center rounded-full bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 text-slate-500 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white cursor-pointer shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -2007,29 +2188,17 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                     </button>
                   )}
 
-                  {peerUid && (onBlockUser || onUnblockUser) && (
+                  {peerUid && isPeerBlocked && onUnblockUser && (
                     <button
                       type="button"
                       onClick={() => {
                         setShowMoreSheet(false);
                         setShowBlockConfirm(true);
                       }}
-                      className={`w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold transition-colors cursor-pointer ${
-                        isPeerBlocked
-                          ? 'text-slate-800 dark:text-neutral-100 hover:bg-slate-900/5 dark:hover:bg-white/10'
-                          : 'text-rose-600 dark:text-rose-400 hover:bg-rose-500/10'
-                      }`}
+                      className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-slate-800 dark:text-neutral-100 hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                     >
                       <Ban className="w-4 h-4 shrink-0" />
-                      <span>
-                        {isPeerBlocked
-                          ? lang === 'zh'
-                            ? '解除封鎖此用戶'
-                            : 'Unblock User'
-                          : lang === 'zh'
-                            ? '封鎖此用戶'
-                            : 'Block User'}
-                      </span>
+                      <span>{lang === 'zh' ? '解除封鎖此用戶' : 'Unblock User'}</span>
                     </button>
                   )}
                 </div>
@@ -2069,7 +2238,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             initial={{ opacity: 0, scale: 0.94, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-[28px] max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             <div className="space-y-1.5">
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
@@ -2120,7 +2289,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             initial={{ opacity: 0, scale: 0.94, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-[28px] max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             <div className="space-y-1.5">
               <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
@@ -2166,7 +2335,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
             onSubmit={handleSaveAdjustDeal}
-            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-[28px] max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
@@ -2175,7 +2344,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAdjustDealModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                className="w-8 h-8 rounded-full bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2269,7 +2438,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             initial={{ opacity: 0, scale: 0.94, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-[28px] max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             <div className="space-y-1.5">
               <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
@@ -2316,7 +2485,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             initial={{ opacity: 0, scale: 0.94, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-[28px] max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
               <div className="flex items-center gap-2 min-w-0">
@@ -2328,7 +2497,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowTaskInfoModal(false)}
-                className="p-1.5 rounded-full text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                className="w-8 h-8 rounded-full bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-500 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2343,6 +2512,16 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   {displayedTaskTitle}
                 </h4>
               </div>
+
+              {effectiveTask?.imageUrl && (
+                <div className="rounded-2xl overflow-hidden border border-white/75 dark:border-white/15 bg-black/5">
+                  <img
+                    src={effectiveTask.imageUrl}
+                    alt={displayedTaskTitle}
+                    className="w-full max-h-56 object-cover"
+                  />
+                </div>
+              )}
 
               <div>
                 <span className="text-[10px] font-bold text-slate-400 dark:text-neutral-400 uppercase block mb-1">
@@ -2451,7 +2630,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             initial={{ opacity: 0, scale: 0.94, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-[28px] max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
           >
             <div className="space-y-1.5">
               <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">

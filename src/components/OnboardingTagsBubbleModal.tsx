@@ -40,6 +40,13 @@ const PRESET_BUBBLE_TAGS: PresetBubbleTag[] = [
   { id: '#考前伴讀', zh: '考前伴讀', en: 'ExamStudy', sizeClass: 'w-24 h-24 text-xs', offsetClass: 'translate-y-0' },
 ];
 
+const SELECTED_BUBBLE_TONES = [
+  'bg-[#FB923C]/28 dark:bg-[#FB923C]/22 border border-[#FB923C]/45 dark:border-[#FB923C]/35 text-slate-900 dark:text-white shadow-[0_8px_22px_rgba(251,146,60,0.16),inset_0_1px_1px_rgba(255,255,255,0.85)]',
+  'bg-[#5EEAD4]/28 dark:bg-[#5EEAD4]/22 border border-[#5EEAD4]/45 dark:border-[#5EEAD4]/35 text-slate-900 dark:text-white shadow-[0_8px_22px_rgba(94,234,212,0.16),inset_0_1px_1px_rgba(255,255,255,0.85)]',
+  'bg-[#FBBF24]/28 dark:bg-[#FBBF24]/22 border border-[#FBBF24]/45 dark:border-[#FBBF24]/35 text-slate-900 dark:text-white shadow-[0_8px_22px_rgba(251,191,36,0.16),inset_0_1px_1px_rgba(255,255,255,0.85)]',
+  'bg-[#E2E8F0]/50 dark:bg-white/20 border border-white/80 dark:border-white/30 text-slate-900 dark:text-white shadow-[0_8px_22px_rgba(15,23,42,0.10),inset_0_1px_1px_rgba(255,255,255,0.85)]',
+] as const;
+
 export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps> = ({
   initialSelectedTags = [],
   onComplete,
@@ -61,7 +68,7 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
         initial={{ opacity: 0, scale: 0.94, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative max-w-md w-full rounded-[42px] p-6 sm:p-7 space-y-5 overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative max-w-md w-full rounded-[28px] p-6 sm:p-7 space-y-5 overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Localized Bottom Monochrome Glow */}
         <div
@@ -89,8 +96,9 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
           layout
           className="relative z-10 flex flex-wrap items-center justify-center gap-3 py-2.5"
         >
-          {PRESET_BUBBLE_TAGS.map((tag) => {
+          {PRESET_BUBBLE_TAGS.map((tag, idx) => {
             const isSelected = selected.includes(tag.id);
+            const selectedToneClass = SELECTED_BUBBLE_TONES[idx % SELECTED_BUBBLE_TONES.length];
             return (
               <motion.button
                 key={tag.id}
@@ -102,7 +110,7 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
                 onClick={() => toggleTag(tag.id)}
                 className={`relative aspect-square rounded-full flex flex-col items-center justify-center gap-1 p-2 text-center font-semibold cursor-pointer select-none transition-colors ${tag.sizeClass} ${tag.offsetClass} ${
                   isSelected
-                    ? 'bg-gradient-to-br from-sky-300/30 via-indigo-200/28 to-fuchsia-200/28 dark:from-sky-400/25 dark:via-indigo-400/25 dark:to-purple-400/25 border border-white/75 dark:border-white/25 text-slate-900 dark:text-white shadow-[0_8px_22px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.85)] font-bold backdrop-blur-xl'
+                    ? `${selectedToneClass} font-bold backdrop-blur-xl`
                     : 'bg-white/45 dark:bg-white/[0.07] hover:bg-white/65 dark:hover:bg-white/[0.13] border border-white/60 dark:border-white/15 text-slate-700 dark:text-neutral-200 backdrop-blur-xl shadow-[0_4px_14px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.7)]'
                 }`}
               >

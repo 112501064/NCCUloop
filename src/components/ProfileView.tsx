@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import {
   BRIGHT_MODAL_CARD,
@@ -14,6 +14,7 @@ import {
   LIQUID_GLASS_CARD,
   SPRING_PHYSICS,
 } from '../utils/glass';
+import { moderateProfileContent } from '../utils/aiModeration';
 import {
   UserProfile,
   Language,
@@ -72,6 +73,11 @@ import {
   Sparkles,
   Wallet,
   Ban,
+  Camera,
+  Loader2,
+  FileEdit,
+  Rocket,
+  ZoomIn,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -106,6 +112,7 @@ interface ProfileViewProps {
   onAddReward?: (postId: string, delta: number) => void;
   onExtendTime?: (postId: string, minutes: number) => void;
   onRepublishPost?: (postId: string) => void;
+  onPublishDraft?: (post: PostItem) => Promise<void> | void;
   onSelectPost: (post: PostItem) => void;
   onEditPost?: (post: PostItem) => void;
   onDeletePost?: (post: PostItem) => void;
@@ -118,6 +125,7 @@ interface ProfileViewProps {
   ) => void;
   onToggleAutoCalendarSync?: (enabled: boolean) => void;
   onShowToast?: (msg: string) => void;
+  onModerationFlagged?: (reason: string, contextLabel: string) => void;
   onOpenTranscriptVerify: () => void;
   allPosts?: PostItem[];
   onToggleBookmark?: (postId: string) => void;
@@ -131,7 +139,7 @@ interface ProfileViewProps {
 type ProfileSubView = 'main' | 'my_tasks' | 'edit_profile' | 'settings';
 type EditProfileTab = 'basic' | 'payment' | 'tags';
 type MyTasksTopTab = 'posted' | 'accepted' | 'completed' | 'bookmarked';
-type PostedSubTab = 'lobby' | 'closed' | 'expired';
+type PostedSubTab = 'lobby' | 'closed' | 'expired' | 'draft';
 type AcceptedSubTab = 'pending' | 'in_progress';
 type CompletedSubTab = 'claimed' | 'posted';
 
@@ -151,7 +159,11 @@ function formatGatewayDisplay(gate: string, lang: Language): string {
   return gate;
 }
 
-const ReceivedReviewCard: React.FC<{ rev: ReviewItem; lang: Language }> = ({ rev, lang }) => {
+const ReceivedReviewCard: React.FC<{
+  rev: ReviewItem;
+  onPreviewPhoto?: (url: string) => void;
+  lang: Language;
+}> = ({ rev, onPreviewPhoto, lang }) => {
   const displayTaskTitle = useAutoTranslateText(rev.taskTitle, lang);
   const displayComment = useAutoTranslateText(rev.comment, lang);
   const displayTags = useAutoTranslateArray(
@@ -160,7 +172,7 @@ const ReceivedReviewCard: React.FC<{ rev: ReviewItem; lang: Language }> = ({ rev
   );
 
   return (
-    <div className="p-3.5 rounded-xl bg-white/45 dark:bg-white/[0.05] border border-white/70 dark:border-white/10 space-y-1.5">
+    <div className="p-3.5 rounded-xl bg-white/45 dark:bg-white/[0.05] border border-white/70 dark:border-white/10 space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="font-bold text-slate-900 dark:text-slate-100 truncate">
@@ -196,6 +208,20 @@ const ReceivedReviewCard: React.FC<{ rev: ReviewItem; lang: Language }> = ({ rev
         <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
           {displayComment}
         </p>
+      )}
+
+      {rev.photoUrl && (
+        <button
+          type="button"
+          onClick={() => onPreviewPhoto?.(rev.photoUrl!)}
+          className="block rounded-xl overflow-hidden border border-white/80 dark:border-white/15 cursor-zoom-in"
+        >
+          <img
+            src={rev.photoUrl}
+            alt={lang === 'zh' ? '互助評價照片' : 'Review photo'}
+            className="max-h-36 w-auto object-cover"
+          />
+        </button>
       )}
     </div>
   );
@@ -302,10 +328,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onRemoveTutorSkill,
   onAddFollowedTag,
   onRemoveFollowedTag,
+  onRepublishPost,
+  onPublishDraft,
   onSelectPost,
+  onEditPost,
   onUpdateLocation,
   onToggleAutoCalendarSync,
   onShowToast,
+  onModerationFlagged,
   onOpenTranscriptVerify,
   allPosts = [],
   onToggleBookmark,
@@ -325,6 +355,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [completedSubTab, setCompletedSubTab] = useState<CompletedSubTab>('claimed');
   const [showTrustScoreModal, setShowTrustScoreModal] = useState<boolean>(false);
   const [showReviewsModal, setShowReviewsModal] = useState<boolean>(false);
+  const [previewReviewPhotoUrl, setPreviewReviewPhotoUrl] = useState<string | null>(null);
+  const [publishingDraftId, setPublishingDraftId] = useState<string | null>(null);
 
   const bookmarkedTasksList = useMemo(() => {
     const ids = new Set(currentUser.bookmarkedTaskIds || []);
@@ -334,6 +366,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   }, [currentUser.bookmarkedTaskIds, allPosts, myPosts]);
 
   // Edit Profile form states
+  const [editAvatarUrl, setEditAvatarUrl] = useState<string>(currentUser.avatar || '');
+  const [cropSourceImg, setCropSourceImg] = useState<HTMLImageElement | null>(null);
+  const [cropZoom, setCropZoom] = useState<number>(1);
+  const [cropOffset, setCropOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const cropDragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+  });
+  const cropCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false);
+
   const [editNickname, setEditNickname] = useState<string>(currentUser.nickname || currentUser.name);
   const [editMajorGrade, setEditMajorGrade] = useState<string>(
     currentUser.majorGrade ||
@@ -393,7 +440,87 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
+  // Draw 1:1 cropper canvas whenever source image, zoom, or offset updates
+  useEffect(() => {
+    const canvas = cropCanvasRef.current;
+    if (!canvas || !cropSourceImg) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const size = canvas.width;
+    ctx.clearRect(0, 0, size, size);
+    const iw = cropSourceImg.naturalWidth || cropSourceImg.width || 1;
+    const ih = cropSourceImg.naturalHeight || cropSourceImg.height || 1;
+    const baseScale = Math.max(size / iw, size / ih);
+    const drawW = iw * baseScale * cropZoom;
+    const drawH = ih * baseScale * cropZoom;
+    const dx = (size - drawW) / 2 + cropOffset.x;
+    const dy = (size - drawH) / 2 + cropOffset.y;
+    ctx.drawImage(cropSourceImg, dx, dy, drawW, drawH);
+
+    // Subtle darkened corner mask outside circular crop
+    ctx.save();
+    ctx.fillStyle = 'rgba(18, 19, 22, 0.48)';
+    ctx.beginPath();
+    ctx.rect(0, 0, size, size);
+    ctx.arc(size / 2, size / 2, size / 2 - 4, 0, Math.PI * 2, true);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2 - 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }, [cropSourceImg, cropZoom, cropOffset]);
+
+  const handleOpenAvatarCropper = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      onShowToast?.(lang === 'zh' ? '請選擇圖片檔案' : 'Please select an image file');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        setCropSourceImg(img);
+        setCropZoom(1);
+        setCropOffset({ x: 0, y: 0 });
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleConfirmAvatarCrop = () => {
+    if (!cropSourceImg) return;
+    const outSize = 320;
+    const offscreen = document.createElement('canvas');
+    offscreen.width = outSize;
+    offscreen.height = outSize;
+    const ctx = offscreen.getContext('2d');
+    if (!ctx) return;
+    const previewSize = 220;
+    const ratio = outSize / previewSize;
+    const iw = cropSourceImg.naturalWidth || cropSourceImg.width || 1;
+    const ih = cropSourceImg.naturalHeight || cropSourceImg.height || 1;
+    const baseScale = Math.max(outSize / iw, outSize / ih);
+    const drawW = iw * baseScale * cropZoom;
+    const drawH = ih * baseScale * cropZoom;
+    const dx = (outSize - drawW) / 2 + cropOffset.x * ratio;
+    const dy = (outSize - drawH) / 2 + cropOffset.y * ratio;
+    ctx.drawImage(cropSourceImg, dx, dy, drawW, drawH);
+    let dataUrl = offscreen.toDataURL('image/jpeg', 0.82);
+    if (dataUrl.length > 200000) {
+      dataUrl = offscreen.toDataURL('image/jpeg', 0.6);
+    }
+    setEditAvatarUrl(dataUrl);
+    setCropSourceImg(null);
+  };
+
   const handleOpenEditSubView = () => {
+    setEditAvatarUrl(currentUser.avatar || '');
     setEditNickname(currentUser.nickname || currentUser.name);
     setEditMajorGrade(
       currentUser.majorGrade ||
@@ -456,45 +583,69 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setCustomPaymentInput('');
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingProfile) return;
     const cleanNick = editNickname.trim() || currentUser.name;
     const cleanMajorGrade = editMajorGrade.trim() || editDepartment.trim() || '未填寫系級';
+    const cleanBio = editBio.trim();
+    const avatarChanged = Boolean(editAvatarUrl && editAvatarUrl !== currentUser.avatar);
 
-    const finalDoubles =
-      editDoubleMajorInput.trim() && !editDoubleMajors.includes(editDoubleMajorInput.trim())
-        ? [...editDoubleMajors, editDoubleMajorInput.trim()]
-        : editDoubleMajors;
-    const finalMinors =
-      editMinorInput.trim() && !editMinors.includes(editMinorInput.trim())
-        ? [...editMinors, editMinorInput.trim()]
-        : editMinors;
-    const finalPrograms =
-      editProgramInput.trim() && !editPrograms.includes(editProgramInput.trim())
-        ? [...editPrograms, editProgramInput.trim()]
-        : editPrograms;
+    setIsSavingProfile(true);
+    try {
+      const modResult = await moderateProfileContent({
+        nickname: cleanNick,
+        bio: cleanBio,
+        avatarDataUrl: avatarChanged ? editAvatarUrl : undefined,
+      });
+      if (modResult.flagged) {
+        onModerationFlagged?.(
+          lang === 'zh'
+            ? modResult.reasonZh || '暱稱、自介或頭像疑似違反平台安全規範，系統已攔截並扣分。'
+            : modResult.reasonEn || 'Nickname, bio, or avatar flagged by AI safety moderation.',
+          lang === 'zh' ? '個人檔案與頭像審核' : 'Profile & Avatar Moderation'
+        );
+        return;
+      }
 
-    const finalPaymentGateways =
-      customPaymentInput.trim() && !editPaymentGateways.includes(customPaymentInput.trim())
-        ? [...editPaymentGateways, customPaymentInput.trim().slice(0, 32)]
-        : editPaymentGateways;
+      const finalDoubles =
+        editDoubleMajorInput.trim() && !editDoubleMajors.includes(editDoubleMajorInput.trim())
+          ? [...editDoubleMajors, editDoubleMajorInput.trim()]
+          : editDoubleMajors;
+      const finalMinors =
+        editMinorInput.trim() && !editMinors.includes(editMinorInput.trim())
+          ? [...editMinors, editMinorInput.trim()]
+          : editMinors;
+      const finalPrograms =
+        editProgramInput.trim() && !editPrograms.includes(editProgramInput.trim())
+          ? [...editPrograms, editProgramInput.trim()]
+          : editPrograms;
 
-    onUpdateProfile({
-      nickname: cleanNick,
-      name: cleanNick,
-      majorGrade: cleanMajorGrade,
-      department: cleanMajorGrade,
-      year: editYear.trim(),
-      doubleMajors: finalDoubles,
-      minors: finalMinors,
-      programs: finalPrograms,
-      dormLocation: editDormLocation.trim() || '山下校區',
-      zone: editZone,
-      bio: editBio.trim(),
-      boundPaymentGateways:
-        finalPaymentGateways.length > 0 ? finalPaymentGateways : ['cash_meetup'],
-    });
-    setActiveSubView('main');
+      const finalPaymentGateways =
+        customPaymentInput.trim() && !editPaymentGateways.includes(customPaymentInput.trim())
+          ? [...editPaymentGateways, customPaymentInput.trim().slice(0, 32)]
+          : editPaymentGateways;
+
+      onUpdateProfile({
+        ...(editAvatarUrl ? { avatar: editAvatarUrl } : {}),
+        nickname: cleanNick,
+        name: cleanNick,
+        majorGrade: cleanMajorGrade,
+        department: cleanMajorGrade,
+        year: editYear.trim(),
+        doubleMajors: finalDoubles,
+        minors: finalMinors,
+        programs: finalPrograms,
+        dormLocation: editDormLocation.trim() || '山下校區',
+        zone: editZone,
+        bio: cleanBio,
+        boundPaymentGateways:
+          finalPaymentGateways.length > 0 ? finalPaymentGateways : ['cash_meetup'],
+      });
+      setActiveSubView('main');
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   const handleSubmitSexChange = async (e: React.FormEvent) => {
@@ -527,18 +678,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setNewTagText('');
   };
 
-  // Partition posts & orders for #31 / #32 3-tier My Tasks
+  // Partition posts & orders for #31 / #32 3-tier My Tasks + Drafts
   const isPostClosedStatus = (p: PostItem) =>
     p.status === 'completed' || p.status === 'cancelled' || p.status === 'closed';
 
+  const postedDraftPosts = myPosts.filter((p) => p.status === 'draft');
+
   const postedLobbyPosts = myPosts.filter((p) => {
+    if (p.status === 'draft') return false;
     const paused = Boolean(underReviewTaskIds?.has(p.id));
     return !isPostClosedStatus(p) && !isPostExpired(p, nowMs, paused) && p.status !== 'refunded';
   });
 
-  const postedClosedPosts = myPosts.filter((p) => isPostClosedStatus(p));
+  const postedClosedPosts = myPosts.filter((p) => p.status !== 'draft' && isPostClosedStatus(p));
 
   const postedExpiredPosts = myPosts.filter((p) => {
+    if (p.status === 'draft') return false;
     const paused = Boolean(underReviewTaskIds?.has(p.id));
     return !isPostClosedStatus(p) && (isPostExpired(p, nowMs, paused) || p.status === 'refunded');
   });
@@ -607,7 +762,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         ? postedLobbyPosts
         : postedSubTab === 'closed'
           ? postedClosedPosts
-          : postedExpiredPosts;
+          : postedSubTab === 'draft'
+            ? postedDraftPosts
+            : postedExpiredPosts;
 
     const displayedAccepted =
       acceptedSubTab === 'pending' ? acceptedPendingOrders : acceptedInProgressOrders;
@@ -645,21 +802,30 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           })}
         </div>
 
-        {/* Level 2 Sub-Bars (100%-Width, Misty Ice-Blue Active Pill) */}
+        {/* Level 2 Sub-Bars (100%-Width, Monochrome Pill + Drafts) */}
         {myTasksTopTab === 'posted' && (
-          <div className={`w-full grid grid-cols-3 gap-1 p-1 rounded-xl ${GLASS_SEGMENTED_BAR}`}>
+          <div className={`w-full grid grid-cols-4 gap-1 p-1 rounded-xl ${GLASS_SEGMENTED_BAR}`}>
             {(
               [
                 { id: 'lobby' as const, label: lang === 'zh' ? '大廳' : 'Lobby' },
                 { id: 'closed' as const, label: lang === 'zh' ? '結案' : 'Closed' },
                 { id: 'expired' as const, label: lang === 'zh' ? '過期' : 'Expired' },
+                {
+                  id: 'draft' as const,
+                  label:
+                    postedDraftPosts.length > 0
+                      ? `${lang === 'zh' ? '草稿' : 'Drafts'} · ${postedDraftPosts.length}`
+                      : lang === 'zh'
+                        ? '草稿'
+                        : 'Drafts',
+                },
               ] as const
             ).map((sub) => (
               <button
                 key={sub.id}
                 type="button"
                 onClick={() => setPostedSubTab(sub.id)}
-                className={`min-h-[32px] px-2 rounded-lg text-[11px] whitespace-nowrap transition-all cursor-pointer ${
+                className={`min-h-[32px] px-1.5 rounded-lg text-[11px] whitespace-nowrap transition-all cursor-pointer ${
                   postedSubTab === sub.id
                     ? GLASS_SEGMENTED_PILL_ACTIVE
                     : 'font-bold text-slate-500 dark:text-neutral-400 hover:text-slate-800 dark:hover:text-neutral-200'
@@ -724,19 +890,66 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="space-y-3">
             {displayedPosted.length === 0 ? (
               <div className={`relative overflow-hidden rounded-2xl p-10 text-center text-slate-400 text-xs ${LIQUID_GLASS_CARD}`}>
-                {lang === 'zh' ? '此分類目前沒有任務' : 'No tasks in this category.'}
+                {postedSubTab === 'draft'
+                  ? lang === 'zh'
+                    ? '目前沒有儲存的草稿'
+                    : 'No saved drafts yet.'
+                  : lang === 'zh'
+                    ? '此分類目前沒有任務'
+                    : 'No tasks in this category.'}
               </div>
             ) : (
               displayedPosted.map((post) => (
-                <CleanTaskCard
-                  key={post.id}
-                  post={post}
-                  currentUser={currentUser}
-                  nowMs={nowMs}
-                  onClick={() => onSelectPost(post)}
-                  isPausedByReview={Boolean(underReviewTaskIds?.has(post.id))}
-                  lang={lang}
-                />
+                <div key={post.id} className="space-y-2">
+                  <CleanTaskCard
+                    post={post}
+                    currentUser={currentUser}
+                    nowMs={nowMs}
+                    onClick={() => (post.status === 'draft' && onEditPost ? onEditPost(post) : onSelectPost(post))}
+                    isPausedByReview={Boolean(underReviewTaskIds?.has(post.id))}
+                    lang={lang}
+                  />
+                  {post.status === 'draft' && (
+                    <div className="flex items-center justify-end gap-2 px-1">
+                      {onEditPost && (
+                        <button
+                          type="button"
+                          onClick={() => onEditPost(post)}
+                          className="min-h-[34px] px-3.5 rounded-full border border-white/80 dark:border-white/15 bg-white/70 dark:bg-white/[0.08] text-slate-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/[0.14] text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <FileEdit className="w-3.5 h-3.5" />
+                          <span>{lang === 'zh' ? '繼續編輯' : 'Resume Edit'}</span>
+                        </button>
+                      )}
+                      {(onPublishDraft || onRepublishPost) && (
+                        <button
+                          type="button"
+                          disabled={publishingDraftId === post.id}
+                          onClick={async () => {
+                            setPublishingDraftId(post.id);
+                            try {
+                              if (onPublishDraft) {
+                                await onPublishDraft(post);
+                              } else {
+                                onRepublishPost?.(post.id);
+                              }
+                            } finally {
+                              setPublishingDraftId(null);
+                            }
+                          }}
+                          className={`min-h-[34px] px-3.5 rounded-full text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
+                        >
+                          {publishingDraftId === post.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Rocket className="w-3.5 h-3.5" />
+                          )}
+                          <span>{lang === 'zh' ? '一鍵發佈' : 'Publish Now'}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               ))
             )}
           </div>
@@ -873,6 +1086,39 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           >
             {editProfileTab === 'basic' && (
               <>
+                {/* Circular Avatar Picker + 1:1 Cropper Trigger */}
+                <div className="p-3 rounded-2xl bg-white/45 dark:bg-white/[0.04] border border-white/70 dark:border-white/12 flex items-center gap-3.5">
+                  <div className="relative shrink-0">
+                    <img
+                      src={editAvatarUrl || currentUser.avatar}
+                      alt={editNickname || currentUser.name}
+                      className="w-16 h-16 rounded-full object-cover border-2 border-white/90 dark:border-white/25 shadow-sm"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="text-[11px] font-bold text-slate-800 dark:text-neutral-100">
+                      {lang === 'zh' ? '個人頭像（1:1 圓形裁切）' : 'Profile Avatar (1:1 Circle Crop)'}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        ref={avatarFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleOpenAvatarCropper}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => avatarFileInputRef.current?.click()}
+                        className="px-3 py-1.5 rounded-full bg-white/80 dark:bg-white/[0.1] border border-white/85 dark:border-white/15 text-[11px] font-bold text-slate-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/[0.18] flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>{lang === 'zh' ? '上傳並裁切頭像' : 'Upload & Crop'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-200 mb-1">
@@ -1348,17 +1594,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
+                disabled={isSavingProfile}
                 onClick={() => setActiveSubView('main')}
-                className="min-h-[40px] px-4 border border-black/10 dark:border-white/12 rounded-xl text-slate-600 dark:text-neutral-300 hover:bg-white/50 dark:hover:bg-white/[0.06] font-semibold cursor-pointer"
+                className="min-h-[40px] px-4 border border-black/10 dark:border-white/12 rounded-full text-slate-600 dark:text-neutral-300 hover:bg-white/50 dark:hover:bg-white/[0.06] font-semibold cursor-pointer"
               >
                 {lang === 'zh' ? '取消' : 'Cancel'}
               </button>
               <button
                 type="submit"
-                className={`min-h-[40px] px-5 rounded-full font-bold flex items-center gap-1 cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
+                disabled={isSavingProfile}
+                className={`min-h-[40px] px-5 rounded-full font-bold flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
               >
-                <Check className="w-3.5 h-3.5" />
-                <span>{lang === 'zh' ? '儲存個人資料' : 'Save Profile'}</span>
+                {isSavingProfile ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Check className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isSavingProfile
+                    ? lang === 'zh'
+                      ? '審核與儲存中...'
+                      : 'Checking...'
+                    : lang === 'zh'
+                      ? '儲存個人資料'
+                      : 'Save Profile'}
+                </span>
               </button>
             </div>
           </form>
@@ -1499,6 +1759,99 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         )}
 
+        {/* 1:1 Circular Avatar Cropper Modal */}
+        {cropSourceImg && (
+          <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}>
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={SPRING_PHYSICS}
+              className={`relative rounded-[28px] max-w-xs w-full p-5 space-y-4 overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
+                  {lang === 'zh' ? '調整圓形頭像' : 'Crop Circular Avatar'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setCropSourceImg(null)}
+                  className="w-8 h-8 rounded-full bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-col items-center gap-3">
+                <canvas
+                  ref={cropCanvasRef}
+                  width={220}
+                  height={220}
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    cropDragRef.current = {
+                      active: true,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      origX: cropOffset.x,
+                      origY: cropOffset.y,
+                    };
+                  }}
+                  onPointerMove={(e) => {
+                    if (!cropDragRef.current.active) return;
+                    const dx = e.clientX - cropDragRef.current.startX;
+                    const dy = e.clientY - cropDragRef.current.startY;
+                    setCropOffset({
+                      x: Math.max(-160, Math.min(160, cropDragRef.current.origX + dx)),
+                      y: Math.max(-160, Math.min(160, cropDragRef.current.origY + dy)),
+                    });
+                  }}
+                  onPointerUp={() => {
+                    cropDragRef.current.active = false;
+                  }}
+                  onPointerCancel={() => {
+                    cropDragRef.current.active = false;
+                  }}
+                  className="rounded-2xl cursor-grab active:cursor-grabbing touch-none border border-white/80 dark:border-white/15 shadow-sm"
+                />
+
+                <div className="w-full flex items-center gap-2.5 px-1">
+                  <ZoomIn className="w-4 h-4 text-slate-500 dark:text-neutral-400 shrink-0" />
+                  <input
+                    type="range"
+                    min={1}
+                    max={3}
+                    step={0.05}
+                    value={cropZoom}
+                    onChange={(e) => setCropZoom(Number(e.target.value))}
+                    className="flex-1 accent-slate-900 dark:accent-white cursor-pointer"
+                  />
+                  <span className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-neutral-300 w-9 text-right">
+                    {cropZoom.toFixed(1)}x
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCropSourceImg(null)}
+                  className="px-4 py-2 rounded-full border border-black/10 dark:border-white/12 text-slate-600 dark:text-neutral-300 font-semibold cursor-pointer"
+                >
+                  {lang === 'zh' ? '取消' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmAvatarCrop}
+                  className={`px-4 py-2 rounded-full font-bold flex items-center gap-1 cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{lang === 'zh' ? '確認裁切' : 'Apply'}</span>
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
         {/* Biological Sex Change Request Modal */}
         {showSexChangeModal && (
           <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}>
@@ -1507,7 +1860,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={SPRING_PHYSICS}
               onSubmit={handleSubmitSexChange}
-              className={`relative rounded-3xl max-w-sm w-full px-5 pb-5 pt-[max(env(safe-area-inset-top),20px)] sm:pt-5 space-y-4 overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+              className={`relative rounded-[28px] max-w-sm w-full px-5 pb-5 pt-[max(env(safe-area-inset-top),20px)] sm:pt-5 space-y-4 overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50 flex items-center gap-1.5">
@@ -1517,7 +1870,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowSexChangeModal(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1774,7 +2127,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <img
             src={currentUser.avatar}
             alt={currentUser.nickname || currentUser.name}
-            className="w-14 h-14 rounded-2xl object-cover border border-white/60 dark:border-white/15 shrink-0"
+            className="w-14 h-14 rounded-full object-cover border border-white/80 dark:border-white/20 shrink-0 shadow-xs"
           />
 
           <div className="min-w-0 flex-1 space-y-1">
@@ -1978,11 +2331,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}
           onClick={() => setShowTrustScoreModal(false)}
         >
-          <motion.div
+            <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-[28px] max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between ${CHARCOAL_MODAL_HEADER}`}>
@@ -1995,7 +2348,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowTrustScoreModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                className="w-8 h-8 rounded-full bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2110,7 +2463,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={SPRING_PHYSICS}
-            className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            className={`relative rounded-[28px] max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[82vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between ${CHARCOAL_MODAL_HEADER}`}>
@@ -2128,7 +2481,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowReviewsModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                className="w-8 h-8 rounded-full bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2143,11 +2496,38 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </div>
               ) : (
                 receivedReviews.map((rev) => (
-                  <ReceivedReviewCard key={rev.id} rev={rev} lang={lang} />
+                  <ReceivedReviewCard
+                    key={rev.id}
+                    rev={rev}
+                    onPreviewPhoto={(url) => setPreviewReviewPhotoUrl(url)}
+                    lang={lang}
+                  />
                 ))
               )}
             </div>
           </motion.div>
+        </div>
+      )}
+
+      {previewReviewPhotoUrl && (
+        <div
+          className={`fixed inset-0 z-[70] flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}
+          onClick={() => setPreviewReviewPhotoUrl(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setPreviewReviewPhotoUrl(null)}
+            aria-label={lang === 'zh' ? '關閉圖片' : 'Close'}
+            className="absolute top-[max(env(safe-area-inset-top),16px)] right-4 w-10 h-10 rounded-full bg-[#18191D]/80 text-white flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={previewReviewPhotoUrl}
+            alt="Review photo"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[85vh] rounded-2xl object-contain shadow-2xl"
+          />
         </div>
       )}
     </div>

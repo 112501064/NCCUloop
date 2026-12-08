@@ -3,10 +3,12 @@ import {
   OrderItem,
   OrderMessage,
   UserProfile,
+  PublicProfileItem,
   Language,
 } from '../types';
 import { I18N } from '../data/i18n';
 import { localizeChatMessageText } from '../utils/formatters';
+import { isFemaleDormLocationName, isMaleDormLocationName } from '../utils/lbs';
 import { useAutoTranslateText } from '../hooks/useAutoTranslate';
 import {
   FOLDER_TAB_ACTIVE,
@@ -20,6 +22,7 @@ import { ChevronLeft, ChevronRight, MessageSquare, UserCheck } from 'lucide-reac
 interface ChatsViewProps {
   orders: OrderItem[];
   currentUser: UserProfile;
+  publicProfilesByUid?: Record<string, PublicProfileItem>;
   onOpenOrderChat: (order: OrderItem) => void;
   onOpenPeerProfile?: (order: OrderItem) => void;
   localOrderMessagesMap?: Record<string, OrderMessage[]>;
@@ -103,14 +106,64 @@ function getUnreadMessageCount(
   return 0;
 }
 
+function resolveOrderPeerAvatar(
+  order: OrderItem,
+  currentUserId: string,
+  publicProfilesByUid?: Record<string, PublicProfileItem>
+): { avatarUrl?: string; initial: string } {
+  const isCreator = currentUserId === order.creatorUid;
+  const peerUid = isCreator ? order.accepterUid : order.creatorUid;
+  const peerName = (isCreator ? order.accepterName : order.creatorName) || '同學';
+  const isUnderReview = order.status === 'under_review' || order.status === 'reported';
+  const isBlockedByReview = Boolean(
+    isUnderReview &&
+      (order.reportedTargetUid
+        ? order.reportedTargetUid === currentUserId
+        : Boolean(order.reportedByUid && order.reportedByUid !== currentUserId))
+  );
+  if (isBlockedByReview) {
+    return { initial: '?' };
+  }
+  const effSex =
+    order.sexRestriction ??
+    (order.isFemaleDormOnly || isFemaleDormLocationName(order.taskLocation)
+      ? 'female'
+      : isMaleDormLocationName(order.taskLocation)
+        ? 'male'
+        : 'none');
+  const isDormRestricted = effSex === 'female' || effSex === 'male';
+  const bothRevealed = Boolean(
+    isDormRestricted ||
+      !order.creatorAnonymous ||
+      (order.revealCreator === true && order.revealAccepter === true)
+  );
+  if (!bothRevealed) {
+    return { initial: '匿' };
+  }
+  const prof = publicProfilesByUid?.[peerUid];
+  return {
+    avatarUrl: prof?.avatar,
+    initial: (prof?.nickname || peerName).slice(0, 1),
+  };
+}
+
 const InboxMessageRow: React.FC<{
   order: OrderItem;
   currentUser: UserProfile;
+  publicProfilesByUid?: Record<string, PublicProfileItem>;
   localMessages?: OrderMessage[];
   lastReadAtMs: number;
   onSelect: (order: OrderItem) => void;
   lang: Language;
-}> = ({ order, currentUser, localMessages, lastReadAtMs, onSelect, lang }) => {
+}> = ({
+  order,
+  currentUser,
+  publicProfilesByUid,
+  localMessages,
+  lastReadAtMs,
+  onSelect,
+  lang,
+}) => {
   const localLatest =
     localMessages && localMessages.length > 0
       ? localMessages[localMessages.length - 1]
@@ -163,6 +216,11 @@ const InboxMessageRow: React.FC<{
     localMessages
   );
   const isUnread = unreadCount > 0;
+  const { avatarUrl, initial } = resolveOrderPeerAvatar(
+    order,
+    currentUser.id,
+    publicProfilesByUid
+  );
 
   return (
     <button
@@ -170,6 +228,20 @@ const InboxMessageRow: React.FC<{
       onClick={() => onSelect(order)}
       className="w-full min-h-[68px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
     >
+      <div className="shrink-0">
+        {avatarUrl ? (
+          <img
+            src={avatarUrl}
+            alt=""
+            className="w-11 h-11 rounded-full object-cover border border-white/80 dark:border-white/20 shadow-2xs"
+          />
+        ) : (
+          <div className="w-11 h-11 rounded-full bg-white/70 dark:bg-white/[0.1] border border-white/80 dark:border-white/15 flex items-center justify-center text-sm font-bold text-slate-800 dark:text-neutral-100">
+            {initial}
+          </div>
+        )}
+      </div>
+
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center gap-1.5 min-w-0">
           {isEmergency && (
@@ -212,11 +284,18 @@ const InboxMessageRow: React.FC<{
 
 const PendingApplicationRow: React.FC<{
   order: OrderItem;
+  currentUserId: string;
+  publicProfilesByUid?: Record<string, PublicProfileItem>;
   onReview: (order: OrderItem) => void;
   lang: Language;
-}> = ({ order, onReview, lang }) => {
+}> = ({ order, currentUserId, publicProfilesByUid, onReview, lang }) => {
   const displayTaskTitle = useAutoTranslateText(order.taskTitle, lang, order.taskTitleEn);
   const isEmergency = order.taskCategory === 'emergency';
+  const { avatarUrl, initial } = resolveOrderPeerAvatar(
+    order,
+    currentUserId,
+    publicProfilesByUid
+  );
 
   return (
     <button
@@ -224,6 +303,20 @@ const PendingApplicationRow: React.FC<{
       onClick={() => onReview(order)}
       className="w-full min-h-[64px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] active:bg-white/60 dark:active:bg-white/[0.1] transition-colors cursor-pointer"
     >
+      <div className="shrink-0">
+        {avatarUrl ? (
+          <img
+            src={avatarUrl}
+            alt=""
+            className="w-10 h-10 rounded-full object-cover border border-white/80 dark:border-white/20 shadow-2xs"
+          />
+        ) : (
+          <div className="w-10 h-10 rounded-full bg-white/70 dark:bg-white/[0.1] border border-white/80 dark:border-white/15 flex items-center justify-center text-xs font-bold text-slate-800 dark:text-neutral-100">
+            {initial}
+          </div>
+        )}
+      </div>
+
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center gap-1.5 min-w-0">
           {isEmergency && (
@@ -253,6 +346,7 @@ const PendingApplicationRow: React.FC<{
 export const ChatsView: React.FC<ChatsViewProps> = ({
   orders,
   currentUser,
+  publicProfilesByUid,
   onOpenOrderChat,
   onOpenPeerProfile,
   localOrderMessagesMap,
@@ -337,6 +431,8 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
             <PendingApplicationRow
               key={order.id}
               order={order}
+              currentUserId={currentUser.id}
+              publicProfilesByUid={publicProfilesByUid}
               onReview={(ord) => {
                 if (onOpenPeerProfile) {
                   onOpenPeerProfile(ord);
@@ -454,6 +550,7 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
               key={order.id}
               order={order}
               currentUser={currentUser}
+              publicProfilesByUid={publicProfilesByUid}
               localMessages={localOrderMessagesMap?.[order.id]}
               lastReadAtMs={lastReadAtMap?.[order.id] ?? 0}
               onSelect={onOpenOrderChat}

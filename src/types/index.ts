@@ -26,6 +26,7 @@ export type PostCategory =
   | 'tutor'       // 家教伴讀
   | 'skill'       // 技能教學 (legacy)
   | 'group_buy'   // 揪團
+  | 'online_survey' // 線上互助／填問卷
   | 'other';      // 其他任務
 
 export type EmergencySubcategory =
@@ -114,6 +115,7 @@ export interface UserProfile {
   completedTasks: number;
   disputeCount: number;
   maliciousReportCount?: number;
+  moderationPenaltyPoints?: number;
   reportSuspendedUntil?: number;
   hasScooter: boolean;
   canTutorSubjects: string[];
@@ -147,6 +149,7 @@ export interface LowScoreUserSummary {
 export interface PublicProfileItem {
   uid: string;
   nickname: string;
+  avatar?: string;
   biologicalSex?: BiologicalSex;
   department: string;
   year: string;
@@ -209,6 +212,8 @@ export interface PostItem {
   timeRemainingText?: string;
 
   status: PostStatus;
+  imageUrl?: string;
+  isOnline?: boolean;
   locationName: string;
   locationNameEn?: string;
   locationCoordinates: { lat: number; lng: number };
@@ -269,6 +274,7 @@ export type DisputeCategory =
   | 'verbal_abuse'
   | 'sex_restriction_violation'
   | 'spam'
+  | 'ai_moderation_appeal'
   | 'other';             // 其他
 
 export type ReportStatus =
@@ -442,6 +448,7 @@ export interface ReviewItem {
   rating: number;
   tags: string[];
   comment: string;
+  photoUrl?: string;
   scoreDelta: number;
   createdAtMs?: number;
 }
@@ -461,6 +468,8 @@ export interface FeedbackItem {
   nickname: string;
   category: FeedbackCategory;
   content: string;
+  penaltyPoints?: number;
+  appealRestored?: boolean;
   status: FeedbackStatus;
   adminReply?: string;
   reviewedBy?: string;

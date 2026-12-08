@@ -157,3 +157,17 @@
     transparent 100%
   );
 }
+
+/* iOS 26 Monochrome Liquid Glass Chat Mesh Background (Zero blue) */
+.chat-mesh-bg {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.92) 0%, transparent 48%),
+    radial-gradient(circle at 86% 78%, rgba(226, 229, 234, 0.65) 0%, transparent 52%),
+    linear-gradient(180deg, #F4F5F7 0%, #EAECEF 55%, #E5E7EB 100%);
+}
+.dark .chat-mesh-bg {
+  background:
+    radial-gradient(circle at 20% 14%, rgba(255, 255, 255, 0.05) 0%, transparent 46%),
+    radial-gradient(circle at 82% 84%, rgba(161, 161, 170, 0.04) 0%, transparent 50%),
+    linear-gradient(180deg, #121315 0%, #18191D 58%, #1F2024 100%);
+}

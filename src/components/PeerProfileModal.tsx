@@ -99,6 +99,16 @@ const ReviewRow: React.FC<{ rev: ReviewItem; lang: Language }> = ({ rev, lang })
       {translatedComment && (
         <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">{translatedComment}</p>
       )}
+
+      {rev.photoUrl && (
+        <div className="pt-1">
+          <img
+            src={rev.photoUrl}
+            alt="Review photo"
+            className="w-full max-h-44 object-cover rounded-xl border border-white/60 dark:border-white/15"
+          />
+        </div>
+      )}
     </div>
   );
 };
@@ -125,8 +135,8 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
   const [isApproving, setIsApproving] = useState<boolean>(false);
   const [isDeclining, setIsDeclining] = useState<boolean>(false);
   const [isRevealing, setIsRevealing] = useState<boolean>(false);
-  const [confirmBlockStep, setConfirmBlockStep] = useState<boolean>(false);
   const [isBlocking, setIsBlocking] = useState<boolean>(false);
+  void onBlockUser;
 
   const isCreator = currentUser.id === order.creatorUid;
   const peerUid = isCreator ? order.accepterUid : order.creatorUid;
@@ -222,6 +232,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
             nickname: String(
               d.nickname || (isCreator ? order.accepterName : order.creatorName)
             ),
+            avatar: d.avatar ? String(d.avatar) : undefined,
             biologicalSex:
               d.biologicalSex === 'female' || d.biologicalSex === 'male'
                 ? d.biologicalSex
@@ -292,6 +303,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
               rating: typeof d.rating === 'number' ? d.rating : 5,
               tags: Array.isArray(d.tags) ? d.tags.map(String) : [],
               comment: d.comment ? String(d.comment) : '',
+              photoUrl: d.photoUrl ? String(d.photoUrl) : undefined,
               scoreDelta: typeof d.scoreDelta === 'number' ? d.scoreDelta : 0,
               createdAtMs: ts ? ts.getTime() : Date.now(),
             };
@@ -391,7 +403,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[88vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-[28px] max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[88vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
@@ -411,9 +423,9 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 flex items-center justify-center text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-white/15 cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -486,9 +498,17 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
               <div className="p-4 bg-white/50 dark:bg-white/[0.06] border border-white/60 dark:border-white/15 rounded-2xl space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className={`w-11 h-11 rounded-xl font-bold text-base flex items-center justify-center shrink-0 ${MISTY_ICE_BLUE_GLOW}`}>
-                      {peerNickname.slice(0, 1)}
-                    </div>
+                    {peerProfile?.avatar ? (
+                      <img
+                        src={peerProfile.avatar}
+                        alt={peerNickname}
+                        className="w-11 h-11 rounded-full object-cover border border-white/75 dark:border-white/20 shrink-0"
+                      />
+                    ) : (
+                      <div className={`w-11 h-11 rounded-full font-bold text-base flex items-center justify-center shrink-0 ${MISTY_ICE_BLUE_GLOW}`}>
+                        {peerNickname.slice(0, 1)}
+                      </div>
+                    )}
                     <div className="min-w-0">
                       <h4 className="font-bold text-slate-900 dark:text-slate-50 text-sm truncate">
                         {peerDisplayName}
@@ -676,72 +696,24 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
             </button>
           )}
 
-          {peerUid && peerUid !== currentUser.id && (onBlockUser || onUnblockUser) && (
+          {peerUid && peerUid !== currentUser.id && isPeerBlocked && onUnblockUser && (
             <div className="pt-1">
-              {isPeerBlocked ? (
-                onUnblockUser && (
-                  <button
-                    type="button"
-                    disabled={isBlocking}
-                    onClick={async () => {
-                      setIsBlocking(true);
-                      try {
-                        await onUnblockUser(peerUid);
-                      } finally {
-                        setIsBlocking(false);
-                      }
-                    }}
-                    className="w-full py-1.5 text-[11px] font-semibold text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100 flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <Ban className="w-3 h-3" />
-                    <span>{lang === 'zh' ? '已封鎖此用戶（點擊解除封鎖）' : 'Blocked (Tap to Unblock)'}</span>
-                  </button>
-                )
-              ) : confirmBlockStep ? (
-                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-300/40 dark:border-rose-400/30">
-                  <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-                    {lang === 'zh' ? '確定封鎖此用戶？' : 'Block this user?'}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmBlockStep(false)}
-                      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-neutral-300 hover:bg-white/50 dark:hover:bg-white/10 cursor-pointer"
-                    >
-                      {lang === 'zh' ? '取消' : 'Cancel'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBlocking}
-                      onClick={async () => {
-                        if (!onBlockUser) return;
-                        setIsBlocking(true);
-                        try {
-                          await onBlockUser(peerUid, peerNickname);
-                          setConfirmBlockStep(false);
-                          onClose();
-                        } finally {
-                          setIsBlocking(false);
-                        }
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
-                    >
-                      {lang === 'zh' ? '確認封鎖' : 'Confirm'}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                onBlockUser && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmBlockStep(true)}
-                    className="w-full py-1.5 text-[11px] font-semibold text-rose-600/80 dark:text-rose-400/80 hover:text-rose-700 dark:hover:text-rose-300 flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <Ban className="w-3 h-3" />
-                    <span>{lang === 'zh' ? '封鎖此用戶' : 'Block User'}</span>
-                  </button>
-                )
-              )}
+              <button
+                type="button"
+                disabled={isBlocking}
+                onClick={async () => {
+                  setIsBlocking(true);
+                  try {
+                    await onUnblockUser(peerUid);
+                  } finally {
+                    setIsBlocking(false);
+                  }
+                }}
+                className="w-full py-1.5 text-[11px] font-semibold text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100 flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <Ban className="w-3 h-3" />
+                <span>{lang === 'zh' ? '已封鎖此用戶（點擊解除封鎖）' : 'Blocked (Tap to Unblock)'}</span>
+              </button>
             </div>
           )}
         </div>

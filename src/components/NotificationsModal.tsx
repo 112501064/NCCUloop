@@ -120,7 +120,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-[28px] max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[85vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-3.5 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
@@ -142,7 +142,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                 onClick={() => void onMarkAllAsRead()}
                 title={lang === 'zh' ? '全部標為已讀' : 'Mark all as read'}
                 aria-label={lang === 'zh' ? '全部標為已讀' : 'Mark all as read'}
-                className="w-8 h-8 rounded-full bg-white/65 dark:bg-white/[0.08] hover:bg-white dark:hover:bg-white/15 text-slate-700 dark:text-neutral-200 border border-white/75 dark:border-white/12 flex items-center justify-center cursor-pointer transition-colors"
+                className="w-9 h-9 rounded-full bg-white/75 dark:bg-white/[0.08] hover:bg-white dark:hover:bg-white/15 text-slate-700 dark:text-neutral-200 border border-white/80 dark:border-white/15 flex items-center justify-center cursor-pointer transition-colors"
               >
                 <CheckCheck className="w-4 h-4" />
               </button>
@@ -151,7 +151,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label={lang === 'zh' ? '關閉' : 'Close'}
-              className="w-8 h-8 rounded-full text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer transition-colors"
+              className="w-9 h-9 rounded-full bg-white/75 dark:bg-white/[0.08] hover:bg-white dark:hover:bg-white/15 text-slate-700 dark:text-neutral-200 border border-white/80 dark:border-white/15 flex items-center justify-center cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" />
             </button>

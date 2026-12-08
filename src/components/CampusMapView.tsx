@@ -5,6 +5,7 @@ import {
   Coordinates,
   findNearestLandmark,
   formatDistance,
+  NCCU_CAMPUS_CENTER,
 } from '../utils/lbs';
 import {
   EIGHT_TASK_CATEGORIES,
@@ -18,7 +19,7 @@ import {
   useAutoTranslateText,
 } from '../hooks/useAutoTranslate';
 import { I18N } from '../data/i18n';
-import { ArrowRight, Clock, Loader2, MapPin, Navigation, Users, X } from 'lucide-react';
+import { ArrowRight, Clock, Globe, Loader2, MapPin, Navigation, Users, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   FOLDER_TAB_ACTIVE,
@@ -50,7 +51,7 @@ interface CampusMapViewProps {
   lang: Language;
 }
 
-const NCCU_CENTER: Coordinates = { lat: 24.9875, lng: 121.576 };
+const NCCU_CENTER: Coordinates = NCCU_CAMPUS_CENTER;
 
 const DOWNHILL_KEYWORDS = [
   '總圖',
@@ -144,6 +145,7 @@ const MapPreviewCard: React.FC<{
     post.locationCoordinates
   );
   const isEmergency = post.category === 'emergency';
+  const isOnlineTask = post.category === 'online_survey' || Boolean(post.isOnline);
 
   return (
     <motion.div
@@ -164,13 +166,22 @@ const MapPreviewCard: React.FC<{
               {getCategoryLabel(post.category, lang)}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="truncate max-w-[140px]">{displayLocation}</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono font-semibold text-slate-800 dark:text-neutral-100 tabular-nums">
-              {lang === 'zh'
-                ? `距您 ${formatDistance(distanceMeters)}`
-                : `${formatDistance(distanceMeters)} away`}
-            </span>
+            {isOnlineTask ? (
+              <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-neutral-100">
+                <Globe className="w-3 h-3" />
+                <span>{lang === 'zh' ? '線上進行' : 'Online'}</span>
+              </span>
+            ) : (
+              <>
+                <span className="truncate max-w-[140px]">{displayLocation}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono font-semibold text-slate-800 dark:text-neutral-100 tabular-nums">
+                  {lang === 'zh'
+                    ? `距您 ${formatDistance(distanceMeters)}`
+                    : `${formatDistance(distanceMeters)} away`}
+                </span>
+              </>
+            )}
           </div>
 
           <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50 line-clamp-1 leading-snug">
@@ -243,6 +254,7 @@ const DistanceSortedTaskCard: React.FC<{
     post.locationNameEn
   );
   const isEmergency = post.category === 'emergency';
+  const isOnlineTask = post.category === 'online_survey' || Boolean(post.isOnline);
   const liveMins = getLiveRemainingMinutes(post, nowMs);
   const displayTime = isPausedByReview
     ? lang === 'zh'
@@ -285,10 +297,17 @@ const DistanceSortedTaskCard: React.FC<{
               {getCategoryLabel(post.category, lang)}
             </span>
 
-            <span className="inline-flex items-center gap-1 font-mono font-bold px-2 py-0.5 rounded-lg tabular-nums bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/12 text-slate-800 dark:text-neutral-100">
-              <Navigation className="w-2.5 h-2.5" />
-              <span>{formatDistance(distanceMeters)}</span>
-            </span>
+            {isOnlineTask ? (
+              <span className="inline-flex items-center gap-1 font-mono font-bold px-2 py-0.5 rounded-lg bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/12 text-slate-800 dark:text-neutral-100">
+                <Globe className="w-2.5 h-2.5" />
+                <span>{lang === 'zh' ? '線上進行' : 'Online'}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 font-mono font-bold px-2 py-0.5 rounded-lg tabular-nums bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/12 text-slate-800 dark:text-neutral-100">
+                <Navigation className="w-2.5 h-2.5" />
+                <span>{formatDistance(distanceMeters)}</span>
+              </span>
+            )}
 
             {isFocused && (
               <span className="text-[10px] font-bold text-slate-700 dark:text-neutral-200">
@@ -318,8 +337,17 @@ const DistanceSortedTaskCard: React.FC<{
       <div className="pt-2 border-t border-black/5 dark:border-white/10 flex items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center gap-2 text-slate-600 dark:text-neutral-300 font-mono min-w-0 flex-wrap">
           <span className="inline-flex items-center gap-1 min-w-0">
-            <MapPin className="w-3 h-3 text-slate-500 dark:text-neutral-400 shrink-0" />
-            <span className="truncate max-w-[120px]">{displayLocation}</span>
+            {isOnlineTask ? (
+              <>
+                <Globe className="w-3 h-3 text-slate-500 dark:text-neutral-400 shrink-0" />
+                <span>{lang === 'zh' ? '線上進行' : 'Online'}</span>
+              </>
+            ) : (
+              <>
+                <MapPin className="w-3 h-3 text-slate-500 dark:text-neutral-400 shrink-0" />
+                <span className="truncate max-w-[120px]">{displayLocation}</span>
+              </>
+            )}
           </span>
           <span className="text-slate-300 dark:text-neutral-600">·</span>
           <span className="inline-flex items-center gap-1 tabular-nums">
@@ -386,7 +414,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
     labelEn: string;
   }>({
     coords: NCCU_CENTER,
-    zoom: 16,
+    zoom: 17,
     labelZh: '國立政治大學',
     labelEn: 'NCCU Campus',
   });
@@ -483,27 +511,27 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
     if (zone === 'all') {
       setMapFocus({
         coords: NCCU_CENTER,
-        zoom: 16,
+        zoom: 17,
         labelZh: '國立政治大學',
         labelEn: 'NCCU Campus',
       });
     } else if (zone === 'downhill') {
       setMapFocus({
-        coords: { lat: 24.9866, lng: 121.5758 },
-        zoom: 16,
+        coords: { lat: 24.9866, lng: 121.5768 },
+        zoom: 17,
         labelZh: '山下校區',
         labelEn: 'Downhill Campus',
       });
     } else if (zone === 'uphill_dorms') {
       setMapFocus({
-        coords: { lat: 24.9818, lng: 121.5805 },
-        zoom: 16,
+        coords: { lat: 24.9818, lng: 121.5742 },
+        zoom: 17,
         labelZh: '山上舍區',
         labelEn: 'Uphill Dorms',
       });
     } else if (zone === 'zhinan') {
       setMapFocus({
-        coords: { lat: 24.9881, lng: 121.5772 },
+        coords: { lat: 24.9879, lng: 121.5752 },
         zoom: 17,
         labelZh: '指南路商圈',
         labelEn: 'Zhinan Rd.',
@@ -512,6 +540,10 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   };
 
   const handleFocusTaskOnMap = (post: PostItem) => {
+    if (post.category === 'online_survey' || post.isOnline) {
+      onSelectPost(post);
+      return;
+    }
     const coords = post.locationCoordinates || NCCU_CENTER;
     setFocusedPostId(post.id);
     setMapFocus({

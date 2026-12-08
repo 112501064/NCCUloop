@@ -97,8 +97,8 @@ function getBuiltinFaqAnswer(
     return {
       text:
         lang === 'zh'
-          ? '• 初始分數：新帳號初始信任指數為 90 分（上限 100 分）。\n• 匿名與實名：日常任務預設可匿名，發單與接單前可先預覽對方過往評價與信任指數；進入聊天室並由雙方互相點選同意後，才會解鎖真實姓名。（宿舍／廁所任務則強制實名且對異性完全隱藏）\n• 加扣分規則：完成任務獲得 4–5 星好評可加 1–2 分，1–2 星扣 3 分；經管理員查證屬實違規者扣 10 分，惡意濫用檢舉者亦扣 10 分。'
-          : '• Initial Trust Score: 90 (max 100).\n• Anonymity & Preview: Daily tasks allow anonymity while letting both sides preview ratings & trust score first. Real names unlock only after mutual consent in chat (dorm/restroom tasks require real names and are hidden from opposite sex).\n• Violations / Malicious Reports: Confirmed violations deduct 10 pts; malicious reports also deduct 10 pts.',
+          ? '• 初始分數：新帳號初始信任指數為 90 分（上限 100 分）；低於 60 分將暫停發佈與接單功能。\n• 全站 AI 審核與上訴：發佈任務、個人頭像／簡介、評價與舉報若觸犯安全紅線將即時扣除 5 分，可於警告視窗直接向管理員上訴恢復。\n• 加扣分規則：完成任務獲 4–5 星好評可加 1–2 分，1–2 星扣 3 分；經管理員查證屬實違規或惡意濫用檢舉皆扣 10 分。'
+          : '• Initial Trust Score: 90 (max 100); below 60 pauses posting and claiming.\n• AI Moderation & Appeal: Unsafe text or images are blocked with an immediate -5 deduction, with an appeal button to request Admin restoration.\n• Reviews & Reports: Good reviews add 1–2 pts; confirmed violations or malicious reports deduct 10 pts.',
     };
   }
   if (faqId === 'dispute') {
@@ -107,8 +107,8 @@ function getBuiltinFaqAnswer(
       defaultCategory: 'appeal',
       text:
         lang === 'zh'
-          ? '若合作時遇到放鳥、騷擾或糾紛：\n1. 請點擊聊天室右上角「•••」置中選單中的「舉報」，並上傳截圖證據圖片。\n2. 送出舉報後，該對話將即時凍結（under_review）並互相隱藏，不會未審先扣分。\n3. 經管理員查證屬實違規者將扣 10 分信任指數；若查證為惡意濫用檢舉機制，檢舉人亦會被扣 10 分。若需補充申訴，歡迎點擊「轉接管理員」。'
-          : 'If a dispute occurs:\n1. Open the "•••" menu in the top-right of the chat room, select Report, and upload evidence screenshots.\n2. The chat immediately freezes (under_review) and hides both sides without pre-judging.\n3. Confirmed violators lose 10 Trust Score points; malicious reporters also lose 10 points. Tap "Contact Admin" if you need further assistance.',
+          ? '若合作時遇到放鳥、騷擾或糾紛：\n1. 請點擊聊天室右上角「•••」選單中的「舉報」，並上傳截圖證據。\n2. 舉報送出後對話將即時凍結進入管理員審查，並詢問您是否同時封鎖對方。\n3. 經管理員查證屬實違規者扣 10 分；若需補充申訴或 AI 誤判上訴，歡迎點擊「轉接管理員」。'
+          : 'If a dispute occurs:\n1. Open the "•••" menu in chat, tap Report, and upload screenshots.\n2. The chat freezes for admin review and asks whether you want to block the peer.\n3. Tap "Contact Admin" for further assistance or appeals.',
     };
   }
   return {
@@ -116,8 +116,8 @@ function getBuiltinFaqAnswer(
     defaultCategory: 'bug_report',
     text:
       lang === 'zh'
-        ? '感謝協助優化 LOOP NCCU！如果您遇到系統異常、或想反映建議（也歡迎試試聊天室「•••」的一鍵匯出 Google 日曆／下載 .ics 檔案與個人頁「我的任務行事曆」），請點擊「轉接管理員」提交問題或建議，管理員會即時收到並回覆。'
-        : 'Thanks for helping improve LOOP NCCU! Tap "Contact Admin" to send a bug report or feature suggestion directly to our admin team.',
+        ? '感謝協助優化 LOOP NCCU！目前已支援「線上互助（填問卷／線上諮詢）」免地點分類、發佈前「儲存草稿」、以及「一鍵匯出 Google 日曆／下載 .ics 檔案」。若遇到問題或建議，請點擊「轉接管理員」提交給我們。'
+        : 'Thanks for helping improve LOOP NCCU! You can also use Online & Surveys tasks, Save Draft, and Calendar export. Tap "Contact Admin" to report bugs or suggest improvements.',
   };
 }
 
@@ -339,12 +339,12 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl w-full max-w-lg h-[86vh] max-h-[680px] flex flex-col overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-[28px] w-full max-w-lg h-[86vh] max-h-[680px] flex flex-col overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         {/* Header */}
         <div className={`px-4 pt-[max(env(safe-area-inset-top),14px)] sm:pt-3.5 pb-3.5 flex items-center justify-between gap-2 shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-full bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center shrink-0">
               <Bot className="w-4 h-4 text-slate-800 dark:text-neutral-100" />
             </div>
             <div className="min-w-0">
@@ -368,7 +368,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-full text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              className="w-8 h-8 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 flex items-center justify-center text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-white/15 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -649,10 +649,17 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                   key={fb.id}
                   className="bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 backdrop-blur-xl rounded-2xl p-3.5 space-y-2 shadow-2xs"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="px-2 py-0.5 rounded-md bg-white/70 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 font-bold text-[10px]">
-                      {getCategoryLabel(fb.category, lang)}
-                    </span>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-md bg-white/70 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 font-bold text-[10px]">
+                        {getCategoryLabel(fb.category, lang)}
+                      </span>
+                      {fb.appealRestored && (
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold">
+                          {lang === 'zh' ? '已恢復 +5 分' : '+5 Restored'}
+                        </span>
+                      )}
+                    </div>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-1 ${
                         fb.status === 'resolved'

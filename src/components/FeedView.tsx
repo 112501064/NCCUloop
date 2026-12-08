@@ -34,6 +34,7 @@ import {
   CalendarDays,
   Car,
   ChevronDown,
+  Globe,
   GraduationCap,
   Layers,
   LayoutGrid,
@@ -88,6 +89,8 @@ function getCategoryLineIcon(cat: PrimaryTaskCategory): React.ReactNode {
       return <Users className="w-6 h-6 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />;
     case 'tutor':
       return <GraduationCap className="w-6 h-6 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />;
+    case 'online_survey':
+      return <Globe className="w-6 h-6 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />;
     case 'other':
       return <Layers className="w-6 h-6 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />;
   }
@@ -134,9 +137,12 @@ export const FeedView: React.FC<FeedViewProps> = ({
     }
   }, [selectedCategory, mode, onActiveCategoryChange]);
 
-  // Base visible posts (respecting strict biological sex isolation & bidirectional user blocking, including expired & completed for tiered sorting)
+  // Base visible posts (respecting strict biological sex isolation & bidirectional user blocking, excluding drafts)
   const allVisiblePosts = useMemo(() => {
     return posts.filter((p) => {
+      if (p.status === 'draft') {
+        return false;
+      }
       if (p.creatorId !== currentUser.id && blockedPeerUids?.has(p.creatorId)) {
         return false;
       }
@@ -188,6 +194,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
       traffic: 0,
       group_buy: 0,
       tutor: 0,
+      online_survey: 0,
       other: 0,
     };
     const unread: Record<PrimaryTaskCategory, number> = {
@@ -198,6 +205,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
       traffic: 0,
       group_buy: 0,
       tutor: 0,
+      online_survey: 0,
       other: 0,
     };
     visibleOpenPosts.forEach((p) => {
@@ -210,6 +218,136 @@ export const FeedView: React.FC<FeedViewProps> = ({
     const totalUnread = visibleOpenPosts.filter((p) => !seenSet.has(p.id)).length;
     return { total, unread, totalUnread };
   }, [visibleOpenPosts, seenSet]);
+
+  // Hoisted above early returns to keep React hook count invariant across menu <-> category transitions
+  const postsWithDistance = useMemo(() => {
+    const searchTerms = searchQuery
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+
+    const filtered = allVisiblePosts.filter((p) => {
+      if (selectedCategory !== 'all' && selectedCategory !== 'menu') {
+        if (normalizeToPrimaryCategory(p.category) !== selectedCategory) {
+          return false;
+        }
+      }
+
+      if (directionFilter !== 'all') {
+        if (getEffectiveMutualDirection(p) !== directionFilter) {
+          return false;
+        }
+      }
+
+      if (searchTerms.length > 0) {
+        const haystack = [
+          p.title,
+          p.titleEn || '',
+          getCachedTranslation(p.title) || '',
+          p.description,
+          p.descriptionEn || '',
+          getCachedTranslation(p.description) || '',
+          p.locationName,
+          p.locationNameEn || '',
+          localizeLocationName(p.locationName, 'en', p.locationNameEn),
+          ...p.tags,
+        ]
+          .join(' ')
+          .toLowerCase();
+
+        if (!searchTerms.every((term) => haystack.includes(term))) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+
+    const mapped = filtered.map((p) => {
+      const isPausedByReview = Boolean(underReviewTaskIds?.has(p.id));
+      const isExpired = isPostExpired(p, nowMs, isPausedByReview);
+      const isCompleted =
+        p.status === 'completed' ||
+        p.status === 'closed' ||
+        p.status === 'refunded' ||
+        p.status === 'cancelled' ||
+        (p.remainingQuota !== undefined && p.remainingQuota <= 0);
+      const statusPriority = isCompleted ? 2 : isExpired ? 1 : 0;
+      const isOnlineTask = p.category === 'online_survey' || Boolean(p.isOnline);
+      return {
+        ...p,
+        isExpired,
+        isCompleted,
+        statusPriority,
+        distanceMeters: isOnlineTask
+          ? 0
+          : calculateHaversineDistanceMeters(
+              currentUser.currentCoordinates,
+              p.locationCoordinates
+            ),
+      };
+    });
+
+    mapped.sort((a, b) => {
+      if (a.statusPriority !== b.statusPriority) {
+        return a.statusPriority - b.statusPriority;
+      }
+      if (sortBy === 'closest') {
+        return a.distanceMeters - b.distanceMeters;
+      }
+      return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
+    });
+
+    return mapped;
+  }, [
+    allVisiblePosts,
+    selectedCategory,
+    directionFilter,
+    searchQuery,
+    underReviewTaskIds,
+    nowMs,
+    currentUser.currentCoordinates,
+    sortBy,
+  ]);
+
+  const timelineGroups = useMemo(() => {
+    const chronoSorted = [...postsWithDistance].sort(
+      (a, b) => (b.createdAtMs ?? nowMs) - (a.createdAtMs ?? nowMs)
+    );
+    const map = new Map<
+      string,
+      {
+        dateKey: string;
+        dayNum: string;
+        monthLabel: string;
+        weekdayLabel: string;
+        items: typeof postsWithDistance;
+      }
+    >();
+    const weekdayNamesZh = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+    const weekdayNamesEn = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    chronoSorted.forEach((post) => {
+      const ts = post.createdAtMs ?? nowMs;
+      const d = new Date(ts);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const key = `${y}-${m}-${day}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          dateKey: key,
+          dayNum: day,
+          monthLabel: `${d.getMonth() + 1}月`,
+          weekdayLabel:
+            lang === 'zh' ? weekdayNamesZh[d.getDay()] : weekdayNamesEn[d.getDay()],
+          items: [],
+        });
+      }
+      map.get(key)!.items.push(post);
+    });
+    return Array.from(map.values());
+  }, [postsWithDistance, nowMs, lang]);
 
   const markCategoryAsSeen = (cat: 'all' | PrimaryTaskCategory) => {
     const idsToMark = visibleOpenPosts
@@ -349,125 +487,12 @@ export const FeedView: React.FC<FeedViewProps> = ({
   }
 
   // Tier 2: Drill-down Category Task List
-  const searchTerms = searchQuery
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean);
-
-  const filtered = allVisiblePosts.filter((p) => {
-    if (selectedCategory !== 'all') {
-      if (normalizeToPrimaryCategory(p.category) !== selectedCategory) {
-        return false;
-      }
-    }
-
-    if (directionFilter !== 'all') {
-      if (getEffectiveMutualDirection(p) !== directionFilter) {
-        return false;
-      }
-    }
-
-    if (searchTerms.length > 0) {
-      const haystack = [
-        p.title,
-        p.titleEn || '',
-        getCachedTranslation(p.title) || '',
-        p.description,
-        p.descriptionEn || '',
-        getCachedTranslation(p.description) || '',
-        p.locationName,
-        p.locationNameEn || '',
-        localizeLocationName(p.locationName, 'en', p.locationNameEn),
-        ...p.tags,
-      ]
-        .join(' ')
-        .toLowerCase();
-
-      if (!searchTerms.every((term) => haystack.includes(term))) {
-        return false;
-      }
-    }
-
-    return true;
-  });
-
-  const postsWithDistance = filtered.map((p) => {
-    const isPausedByReview = Boolean(underReviewTaskIds?.has(p.id));
-    const isExpired = isPostExpired(p, nowMs, isPausedByReview);
-    const isCompleted =
-      p.status === 'completed' ||
-      p.status === 'closed' ||
-      p.status === 'refunded' ||
-      p.status === 'cancelled' ||
-      (p.remainingQuota !== undefined && p.remainingQuota <= 0);
-    const statusPriority = isCompleted ? 2 : isExpired ? 1 : 0;
-    return {
-      ...p,
-      isExpired,
-      isCompleted,
-      statusPriority,
-      distanceMeters: calculateHaversineDistanceMeters(
-        currentUser.currentCoordinates,
-        p.locationCoordinates
-      ),
-    };
-  });
-
-  postsWithDistance.sort((a, b) => {
-    if (a.statusPriority !== b.statusPriority) {
-      return a.statusPriority - b.statusPriority;
-    }
-    if (sortBy === 'closest') {
-      return a.distanceMeters - b.distanceMeters;
-    }
-    return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
-  });
-
   const hasActiveFilters = searchQuery.trim().length > 0 || directionFilter !== 'all';
 
   const handleResetFilters = () => {
     setSearchQuery('');
     setDirectionFilter('all');
   };
-
-  const timelineGroups = useMemo(() => {
-    const chronoSorted = [...postsWithDistance].sort(
-      (a, b) => (b.createdAtMs ?? nowMs) - (a.createdAtMs ?? nowMs)
-    );
-    const map = new Map<
-      string,
-      {
-        dateKey: string;
-        dayNum: string;
-        monthLabel: string;
-        weekdayLabel: string;
-        items: typeof postsWithDistance;
-      }
-    >();
-    const weekdayNamesZh = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
-    const weekdayNamesEn = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-    chronoSorted.forEach((post) => {
-      const ts = post.createdAtMs ?? nowMs;
-      const d = new Date(ts);
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      const key = `${y}-${m}-${day}`;
-      if (!map.has(key)) {
-        map.set(key, {
-          dateKey: key,
-          dayNum: day,
-          monthLabel: `${d.getMonth() + 1}月`,
-          weekdayLabel:
-            lang === 'zh' ? weekdayNamesZh[d.getDay()] : weekdayNamesEn[d.getDay()],
-          items: [],
-        });
-      }
-      map.get(key)!.items.push(post);
-    });
-    return Array.from(map.values());
-  }, [postsWithDistance, nowMs, lang]);
 
   return (
     <div className="space-y-3 pb-24">
@@ -481,7 +506,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
             setSearchQuery('');
             setDirectionFilter('all');
           }}
-          className="w-10 h-10 rounded-xl bg-white/50 dark:bg-white/[0.06] backdrop-blur-xl border border-white/75 dark:border-white/12 hover:bg-white/75 dark:hover:bg-white/[0.12] text-slate-700 dark:text-neutral-200 inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors shadow-2xs"
+          className="w-10 h-10 rounded-full bg-white/55 dark:bg-white/[0.08] backdrop-blur-xl border border-white/75 dark:border-white/15 hover:bg-white/80 dark:hover:bg-white/[0.14] text-slate-700 dark:text-neutral-200 inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors shadow-2xs"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
@@ -491,18 +516,20 @@ export const FeedView: React.FC<FeedViewProps> = ({
             aria-label={lang === 'zh' ? '切換任務分類' : 'Switch task category'}
             value={selectedCategory}
             onChange={(e) => handleOpenCategory(e.target.value as 'all' | PrimaryTaskCategory)}
-            className="w-full min-h-[40px] appearance-none bg-white/50 dark:bg-white/[0.06] backdrop-blur-xl border border-white/75 dark:border-white/12 hover:border-slate-900/20 dark:hover:border-white/25 rounded-xl pl-3.5 pr-8 py-2 text-xs font-bold text-slate-900 dark:text-neutral-50 focus:outline-none cursor-pointer shadow-2xs"
+            className="w-full min-h-[40px] appearance-none bg-white/55 dark:bg-white/[0.08] backdrop-blur-xl border border-white/75 dark:border-white/15 hover:border-slate-900/20 dark:hover:border-white/25 rounded-full pl-4 pr-8 py-2 text-xs font-bold text-slate-900 dark:text-neutral-50 focus:outline-none cursor-pointer shadow-2xs"
           >
             <option value="all" className="dark:bg-[#18191D]">
-              {lang === 'zh' ? '全部動態' : 'All Tasks'}
+              {lang === 'zh' ? `全部動態 · ${visibleOpenPosts.length}` : `All Tasks · ${visibleOpenPosts.length}`}
             </option>
             {EIGHT_TASK_CATEGORIES.map((cat) => (
               <option key={cat.id} value={cat.id} className="dark:bg-[#18191D]">
-                {lang === 'zh' ? cat.labelZh : cat.labelEn}
+                {lang === 'zh'
+                  ? `${cat.labelZh} · ${categoryStats.total[cat.id]}`
+                  : `${cat.labelEn} · ${categoryStats.total[cat.id]}`}
               </option>
             ))}
           </select>
-          <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-neutral-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
         {/* Chronological Sticky Date Rail vs Grid View Toggle */}

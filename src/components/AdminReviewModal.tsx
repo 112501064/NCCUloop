@@ -60,6 +60,10 @@ interface AdminReviewModalProps {
     status: FeedbackStatus,
     adminReply: string
   ) => Promise<void> | void;
+  onApproveAppeal?: (
+    feedback: FeedbackItem,
+    adminReply: string
+  ) => Promise<void> | void;
   onSendLowScoreWarning?: (user: LowScoreUserSummary) => Promise<void> | void;
   lang: Language;
 }
@@ -69,7 +73,15 @@ type AdminCategoryTab = 'pending_reports' | 'sex_change' | 'low_score' | 'feedba
 function getCategoryLabel(cat: DisputeCategory, lang: Language): string {
   switch (cat) {
     case 'harassment':
-      return lang === 'zh' ? '言語騷擾' : 'Harassment';
+      return lang === 'zh' ? '安全威脅' : 'Safety Threat';
+    case 'dangerous_items':
+      return lang === 'zh' ? '危險違禁品' : 'Dangerous Items';
+    case 'verbal_abuse':
+      return lang === 'zh' ? '言語騷擾' : 'Verbal Abuse';
+    case 'sex_restriction_violation':
+      return lang === 'zh' ? '宿區性別違規' : 'Dorm Sex Violation';
+    case 'spam':
+      return lang === 'zh' ? '洗版廣告' : 'Spam';
     case 'no_show':
       return lang === 'zh' ? '未完成／放鳥' : 'No-Show';
     case 'malicious_cancel':
@@ -82,6 +94,8 @@ function getCategoryLabel(cat: DisputeCategory, lang: Language): string {
       return lang === 'zh' ? '假冒身分' : 'Impersonation';
     case 'sex_change_request':
       return lang === 'zh' ? '性別變更' : 'Sex Change';
+    case 'ai_moderation_appeal':
+      return lang === 'zh' ? 'AI 審核上訴' : 'AI Appeal';
     default:
       return lang === 'zh' ? '其他爭議' : 'Other';
   }
@@ -189,6 +203,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
   localOrderMessagesMap,
   onDecideReport,
   onReplyFeedback,
+  onApproveAppeal,
   onSendLowScoreWarning,
   lang,
 }) => {
@@ -198,6 +213,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
   const [feedbackReplyDraftById, setFeedbackReplyDraftById] = useState<Record<string, string>>({});
   const [loadedMessages, setLoadedMessages] = useState<OrderMessage[]>([]);
   const [isLoadingMsgs, setIsLoadingMsgs] = useState<boolean>(false);
+  const [isRunningAiTriage, setIsRunningAiTriage] = useState<boolean>(false);
   const [aiDraftByReport, setAiDraftByReport] = useState<Record<string, string>>({});
   const [adminNoteByReport, setAdminNoteByReport] = useState<Record<string, string>>({});
   const [isDeciding, setIsDeciding] = useState<boolean>(false);
@@ -271,13 +287,83 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
 
   if (!isOpen && !asTabView) return null;
 
-  const handleRunAiSummary = () => {
-    if (!selectedReport) return;
-    const summary = generateAiRiskSummary(selectedReport, loadedMessages, lang);
-    setAiDraftByReport((prev) => ({
-      ...prev,
-      [selectedReport.id]: summary,
-    }));
+  const handleRunAiSummary = async () => {
+    if (!selectedReport || isRunningAiTriage) return;
+    setIsRunningAiTriage(true);
+    try {
+      const chatMessagesText = loadedMessages
+        .slice(-25)
+        .map((m) => `${m.senderName}: ${m.text}`)
+        .join('\n');
+      const res = await fetch('/api/reports/triage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reasonCategory: selectedReport.reasonCategory,
+          description: selectedReport.description,
+          taskTitle: selectedReport.taskTitle || '',
+          hasEvidence: Boolean(selectedReport.evidenceUrl),
+          chatMessagesText,
+          lang,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          riskLevel?: string;
+          summary?: string;
+          suggestedAction?: string;
+          suggestedReason?: string;
+        };
+        if (data.summary) {
+          const riskTag =
+            data.riskLevel === 'high'
+              ? lang === 'zh'
+                ? '高風險'
+                : 'HIGH RISK'
+              : data.riskLevel === 'low'
+                ? lang === 'zh'
+                  ? '低風險'
+                  : 'LOW RISK'
+                : lang === 'zh'
+                  ? '中度風險'
+                  : 'MEDIUM RISK';
+          const actionLabel =
+            data.suggestedAction === 'confirmed_violation'
+              ? lang === 'zh'
+                ? '確認違規 (-10)'
+                : 'Confirm Violation (-10)'
+              : data.suggestedAction === 'malicious_report'
+                ? lang === 'zh'
+                  ? '惡意舉報'
+                  : 'Malicious Report'
+                : lang === 'zh'
+                  ? '駁回案件'
+                  : 'Dismiss';
+          const formatted =
+            lang === 'zh'
+              ? `【Gemini AI 初篩：${riskTag}】\n${data.summary}\n• AI 建議裁決：${actionLabel}（${data.suggestedReason || ''}）`
+              : `[Gemini AI Triage: ${riskTag}]\n${data.summary}\n• Suggested Action: ${actionLabel} (${data.suggestedReason || ''})`;
+          setAiDraftByReport((prev) => ({
+            ...prev,
+            [selectedReport.id]: formatted,
+          }));
+          return;
+        }
+      }
+      const fallbackSummary = generateAiRiskSummary(selectedReport, loadedMessages, lang);
+      setAiDraftByReport((prev) => ({
+        ...prev,
+        [selectedReport.id]: fallbackSummary,
+      }));
+    } catch {
+      const fallbackSummary = generateAiRiskSummary(selectedReport, loadedMessages, lang);
+      setAiDraftByReport((prev) => ({
+        ...prev,
+        [selectedReport.id]: fallbackSummary,
+      }));
+    } finally {
+      setIsRunningAiTriage(false);
+    }
   };
 
   const handleDecision = async (
@@ -311,6 +397,24 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
       if (status === 'resolved') {
         setSelectedFeedbackId(null);
       }
+    } finally {
+      setIsDeciding(false);
+    }
+  };
+
+  const handleApproveAppealClick = async () => {
+    if (!selectedFeedback || !onApproveAppeal || isDeciding) return;
+    setIsDeciding(true);
+    try {
+      const reply = (
+        feedbackReplyDraftById[selectedFeedback.id] ??
+        selectedFeedback.adminReply ??
+        (lang === 'zh'
+          ? '經管理員人工覆核，確認本次輸入無違規之虞，已核准上訴並恢復 5 分信任指數。'
+          : 'Approved by admin review. +5 Trust Score has been restored.')
+      ).trim();
+      await onApproveAppeal(selectedFeedback, reply);
+      setSelectedFeedbackId(null);
     } finally {
       setIsDeciding(false);
     }
@@ -374,6 +478,19 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
             />
             {!isResolvedFb && (
               <div className="flex flex-wrap items-center justify-end gap-2">
+                {selectedFeedback.category === 'appeal' &&
+                  !selectedFeedback.appealRestored &&
+                  onApproveAppeal && (
+                    <button
+                      type="button"
+                      disabled={isDeciding}
+                      onClick={() => void handleApproveAppealClick()}
+                      className="px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{lang === 'zh' ? '核准上訴（恢復 +5 分）' : 'Approve Appeal (+5)'}</span>
+                    </button>
+                  )}
                 <button
                   type="button"
                   disabled={isDeciding}
@@ -519,11 +636,24 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   {isSelectedPending && (
                     <button
                       type="button"
-                      onClick={handleRunAiSummary}
-                      className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer flex items-center gap-1 ${HIGH_CONTRAST_BUTTON}`}
+                      disabled={isRunningAiTriage}
+                      onClick={() => void handleRunAiSummary()}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer flex items-center gap-1 disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
                     >
-                      <Sparkles className="w-3 h-3" />
-                      <span>{lang === 'zh' ? 'AI 風險評估' : 'Assess'}</span>
+                      {isRunningAiTriage ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3 h-3" />
+                      )}
+                      <span>
+                        {isRunningAiTriage
+                          ? lang === 'zh'
+                            ? '分析中...'
+                            : 'Analyzing...'
+                          : lang === 'zh'
+                            ? 'AI 風險評估'
+                            : 'Assess'}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -902,7 +1032,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING_PHYSICS}
-        className={`relative rounded-3xl w-full max-w-2xl h-[88vh] flex flex-col overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+        className={`relative rounded-[28px] w-full max-w-2xl h-[88vh] flex flex-col overflow-hidden text-xs ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
         <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between shrink-0 ${CHARCOAL_MODAL_HEADER}`}>
           <div className="flex items-center gap-2">
@@ -914,9 +1044,9 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 flex items-center justify-center text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-white/15 cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
