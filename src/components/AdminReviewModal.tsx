@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import {
   BRIGHT_MODAL_CARD,
@@ -12,7 +12,7 @@ import {
   LIQUID_GLASS_CARD,
   SPRING_PHYSICS,
 } from '../utils/glass';
-import { collection, query, orderBy, getDocs } from 'firebase/firestore';
+import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import {
   ReportItem,
@@ -242,6 +242,9 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
     ? feedbacks.find((f) => f.id === selectedFeedbackId) || null
     : null;
 
+  const localOrderMessagesMapRef = useRef(localOrderMessagesMap);
+  localOrderMessagesMapRef.current = localOrderMessagesMap;
+
   useEffect(() => {
     if (!isOpen || !selectedReport?.orderId) {
       setLoadedMessages([]);
@@ -250,30 +253,34 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
 
     const orderId = selectedReport.orderId;
     if (!useFirestoreRealtime || !auth.currentUser || orderId.startsWith('order_')) {
-      setLoadedMessages(localOrderMessagesMap[orderId] || []);
+      setLoadedMessages(localOrderMessagesMapRef.current[orderId] || []);
       return;
     }
 
     let cancelled = false;
     setIsLoadingMsgs(true);
-    getDocs(query(collection(db, 'orders', orderId, 'messages'), orderBy('createdAt', 'asc')))
+    getDocs(
+      query(collection(db, 'orders', orderId, 'messages'), orderBy('createdAt', 'desc'), limit(50))
+    )
       .then((snap) => {
         if (cancelled) return;
-        const msgs: OrderMessage[] = snap.docs.map((dSnap) => {
-          const d = dSnap.data();
-          const ts = d.createdAt?.toDate ? (d.createdAt.toDate() as Date) : null;
-          return {
-            id: dSnap.id,
-            text: String(d.text || ''),
-            imageUrl: d.imageUrl ? String(d.imageUrl) : undefined,
-            senderUid: String(d.senderUid || ''),
-            senderName: String(d.senderName || '同學'),
-            createdAtMs: ts ? ts.getTime() : Date.now(),
-            timestampText: ts
-              ? ts.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
-              : '',
-          };
-        });
+        const msgs: OrderMessage[] = snap.docs
+          .map((dSnap) => {
+            const d = dSnap.data();
+            const ts = d.createdAt?.toDate ? (d.createdAt.toDate() as Date) : null;
+            return {
+              id: dSnap.id,
+              text: String(d.text || ''),
+              imageUrl: d.imageUrl ? String(d.imageUrl) : undefined,
+              senderUid: String(d.senderUid || ''),
+              senderName: String(d.senderName || '同學'),
+              createdAtMs: ts ? ts.getTime() : Date.now(),
+              timestampText: ts
+                ? ts.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
+                : '',
+            };
+          })
+          .sort((a, b) => a.createdAtMs - b.createdAtMs);
         setLoadedMessages(msgs);
       })
       .catch(() => {
@@ -286,7 +293,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, selectedReport?.id, selectedReport?.orderId, useFirestoreRealtime, localOrderMessagesMap]);
+  }, [isOpen, selectedReport?.id, selectedReport?.orderId, useFirestoreRealtime]);
 
   if (!isOpen && !asTabView) return null;
 

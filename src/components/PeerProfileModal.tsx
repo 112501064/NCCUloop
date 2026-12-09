@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import {
   BRIGHT_MODAL_CARD,
@@ -9,7 +9,7 @@ import {
   MISTY_ICE_BLUE_GLOW,
   SPRING_PHYSICS,
 } from '../utils/glass';
-import { collection, query, where, doc, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, limit, doc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import {
   OrderItem,
@@ -168,6 +168,13 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
       ? order.revealCreator === true
       : order.revealAccepter === true;
 
+  const localReviewsRef = useRef(localReviews);
+  localReviewsRef.current = localReviews;
+  const fallbackPeerNameRef = useRef<string>(
+    isCreator ? order.accepterName : order.creatorName
+  );
+  fallbackPeerNameRef.current = isCreator ? order.accepterName : order.creatorName;
+
   useEffect(() => {
     if (!isOpen || !bothRevealed || !peerUid || isBlockedByReview) {
       setPeerProfile(null);
@@ -197,7 +204,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
           }
         : {
             uid: peerUid,
-            nickname: isCreator ? order.accepterName : order.creatorName,
+            nickname: fallbackPeerNameRef.current,
             department: '政大學生',
             year: '在校生',
             trustScore: 90,
@@ -205,7 +212,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
           };
       setPeerProfile(fallbackProf);
       setPeerReviews(
-        localReviews
+        localReviewsRef.current
           .filter((r) => r.revieweeUid === peerUid)
           .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
       );
@@ -229,9 +236,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
           const d = profSnap.data();
           setPeerProfile({
             uid: String(d.uid || peerUid),
-            nickname: String(
-              d.nickname || (isCreator ? order.accepterName : order.creatorName)
-            ),
+            nickname: String(d.nickname || fallbackPeerNameRef.current),
             avatar: d.avatar ? String(d.avatar) : undefined,
             biologicalSex:
               d.biologicalSex === 'female' || d.biologicalSex === 'male'
@@ -256,7 +261,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
         } else {
           setPeerProfile({
             uid: peerUid,
-            nickname: isCreator ? order.accepterName : order.creatorName,
+            nickname: fallbackPeerNameRef.current,
             department: '政大驗證同學',
             year: '在校生',
             trustScore: 90,
@@ -269,7 +274,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
       () => {
         setPeerProfile({
           uid: peerUid,
-          nickname: isCreator ? order.accepterName : order.creatorName,
+          nickname: fallbackPeerNameRef.current,
           department: '政大驗證同學',
           year: '在校生',
           trustScore: 90,
@@ -282,7 +287,8 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
 
     const revQuery = query(
       collection(db, 'reviews'),
-      where('revieweeUid', '==', peerUid)
+      where('revieweeUid', '==', peerUid),
+      limit(50)
     );
     const unsubReviews = onSnapshot(
       revQuery,
@@ -329,9 +335,7 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
     peerUid,
     useFirestoreRealtime,
     isCreator,
-    order.accepterName,
-    order.creatorName,
-    localReviews,
+    isBlockedByReview,
   ]);
 
   const displayTaskTitle = useAutoTranslateText(order.taskTitle, lang, order.taskTitleEn);

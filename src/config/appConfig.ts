@@ -22,8 +22,8 @@ export interface AppConfig {
 
 export const APP_CONFIG: AppConfig = {
   // App 名稱與標語
-  appName: "NCCU Loop 政大圈圈",
-  appNameEn: "NCCU Loop",
+  appName: "LOOP NCCU 政大圈圈",
+  appNameEn: "LOOP NCCU",
   tagline: "政大人專屬的即時校園互助圈",
   taglineEn: "Real-time Campus Mutual Aid Network for NCCU",
 

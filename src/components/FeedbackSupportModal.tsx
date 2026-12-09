@@ -149,8 +149,8 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
       role: 'assistant',
       text:
         lang === 'zh'
-          ? `嗨 ${currentUser.nickname || currentUser.name}！我是 NCCU Loop 智慧客服小幫手。\n有關帳號安全、信任指數、糾紛處理或操作疑問，都可以點選下方快捷問題或直接輸入提問；若需真人協助，隨時可一鍵轉接管理員。`
-          : `Hi ${currentUser.nickname || currentUser.name}! I'm the NCCU Loop Support Assistant.\nPick a quick topic below or ask anything. You can also message a human admin anytime.`,
+          ? `嗨 ${currentUser.nickname || currentUser.name}！我是 LOOP NCCU 智慧客服小幫手。\n有關帳號安全、信任指數、糾紛處理或操作疑問，都可以點選下方快捷問題或直接輸入提問；若需真人協助，隨時可一鍵轉接管理員。`
+          : `Hi ${currentUser.nickname || currentUser.name}! I'm the LOOP NCCU Support Assistant.\nPick a quick topic below or ask anything. You can also message a human admin anytime.`,
     },
   ]);
   const [inputText, setInputText] = useState<string>('');
@@ -349,7 +349,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-bold truncate text-slate-900 dark:text-neutral-50">
-                {lang === 'zh' ? 'NCCU Loop 智慧客服中心' : 'NCCU Loop Support Center'}
+                {lang === 'zh' ? 'LOOP NCCU 智慧客服中心' : 'LOOP NCCU Support Center'}
               </h3>
             </div>
           </div>

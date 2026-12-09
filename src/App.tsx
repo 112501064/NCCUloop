@@ -804,10 +804,12 @@ export default function App() {
   // Firebase Auth state (Strictly @g.nccu.edu.tw ONLY)
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(() => auth.currentUser);
   const [userDocExists, setUserDocExists] = useState<boolean>(false);
+  const firebaseUid = firebaseUser?.uid || '';
+  const firebaseEmail = firebaseUser?.email || '';
   const isFirebaseVerified = Boolean(
     firebaseUser && isAllowedNccuEmail(firebaseUser.email)
   );
-  const isAdminUser = isAdminEmail(firebaseUser?.email || currentUser.nccuEmail);
+  const isAdminUser = isAdminEmail(firebaseEmail || currentUser.nccuEmail);
 
   // Local fallback & restored campus state
   const [localPosts, setLocalPosts] = useState<PostItem[]>(() =>
@@ -1344,6 +1346,13 @@ export default function App() {
   const knownAdminFeedbackIdsRef = useRef<Set<string>>(new Set());
   const adminFeedbacksPushInitRef = useRef<boolean>(false);
   const seedCheckedRef = useRef<boolean>(false);
+  const loadedPeerUidsRef = useRef<Set<string>>(new Set());
+  const langRef = useRef<Language>(lang);
+  langRef.current = lang;
+  const seedNicknameRef = useRef<string | undefined>(currentUser.nickname);
+  seedNicknameRef.current = currentUser.nickname;
+  const seedEmailRef = useRef<string>(currentUser.nccuEmail);
+  seedEmailRef.current = currentUser.nccuEmail;
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [firestorePublicProfiles, setFirestorePublicProfiles] = useState<
     Record<string, PublicProfileItem>
@@ -1519,37 +1528,23 @@ export default function App() {
         isVerifiedStudent: true,
       }));
 
-      // Immediate Firestore query to decide Onboarding vs Direct Lobby entry
-      try {
-        const initialSnap = await getDoc(doc(db, 'users', fbUser.uid));
-        if (!cancelled) {
-          if (initialSnap.exists()) {
-            setUserDocExists(true);
-            applyUserDocSnapshot(fbUser, email, initialSnap.data());
-          } else {
-            setUserDocExists(false);
-          }
-        }
-      } catch {
-        // Fallback to live snapshot below
-      } finally {
-        if (!cancelled) {
-          setAuthCheckLoading(false);
-        }
-      }
-
+      // Live Firestore users/{uid} listener (serves persistentLocalCache immediately, saves duplicate getDoc)
       unsubUserDoc = onSnapshot(
         doc(db, 'users', fbUser.uid),
         (userSnap) => {
+          if (cancelled) return;
           if (userSnap.exists()) {
             setUserDocExists(true);
             applyUserDocSnapshot(fbUser, email, userSnap.data());
           } else {
             setUserDocExists(false);
           }
+          setAuthCheckLoading(false);
         },
         () => {
-          setUserDocExists(false);
+          if (!cancelled) {
+            setAuthCheckLoading(false);
+          }
         }
       );
     });
@@ -1561,9 +1556,19 @@ export default function App() {
     };
   }, []);
 
-  // Real-time Firestore listener for `tasks`
+  const isQuotaOrOfflineError = (err: unknown): boolean => {
+    const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+    return (
+      msg.includes('quota') ||
+      msg.includes('resource-exhausted') ||
+      msg.includes('offline') ||
+      msg.includes('unavailable')
+    );
+  };
+
+  // Real-time Firestore listener for `tasks` (bounded by limit(50) & primitive deps)
   useEffect(() => {
-    if (!isFirebaseVerified || !firebaseUser) {
+    if (!isFirebaseVerified || !firebaseUid) {
       setFirestorePosts([]);
       setTasksReady(false);
       return;
@@ -1586,20 +1591,26 @@ export default function App() {
       }
     };
 
-    const qOpen = query(collection(db, 'tasks'), where('status', '==', 'open'));
-    const qMine = query(collection(db, 'tasks'), where('creatorUid', '==', firebaseUser.uid));
+    const qOpen = query(collection(db, 'tasks'), where('status', '==', 'open'), limit(50));
+    const qMine = query(collection(db, 'tasks'), where('creatorUid', '==', firebaseUid), limit(50));
 
     const unsubOpen = onSnapshot(
       qOpen,
       (snapshot) => {
         openMap.clear();
         snapshot.docs.forEach((docSnap) => {
-          openMap.set(docSnap.id, mapTaskDocToPostItem(docSnap, lang));
+          openMap.set(docSnap.id, mapTaskDocToPostItem(docSnap, langRef.current));
         });
         openSynced = true;
         mergeAndSetTasks();
       },
       (error) => {
+        if (isQuotaOrOfflineError(error)) {
+          openSynced = true;
+          setTasksReady(true);
+          console.warn('Firestore tasks open listener fallback to cache:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'tasks');
       }
     );
@@ -1609,11 +1620,15 @@ export default function App() {
       (snapshot) => {
         mineMap.clear();
         snapshot.docs.forEach((docSnap) => {
-          mineMap.set(docSnap.id, mapTaskDocToPostItem(docSnap, lang));
+          mineMap.set(docSnap.id, mapTaskDocToPostItem(docSnap, langRef.current));
         });
         mergeAndSetTasks();
       },
       (error) => {
+        if (isQuotaOrOfflineError(error)) {
+          console.warn('Firestore tasks mine listener fallback to cache:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'tasks');
       }
     );
@@ -1622,11 +1637,11 @@ export default function App() {
       unsubOpen();
       unsubMine();
     };
-  }, [isFirebaseVerified, firebaseUser, lang]);
+  }, [isFirebaseVerified, firebaseUid]);
 
   // Safe, idempotent one-time empty-DB starter task check (never overwrites existing real tasks)
   useEffect(() => {
-    if (!isFirebaseVerified || !firebaseUser || !tasksReady || seedCheckedRef.current) return;
+    if (!isFirebaseVerified || !firebaseUid || !tasksReady || seedCheckedRef.current) return;
     seedCheckedRef.current = true;
 
     try {
@@ -1662,9 +1677,9 @@ export default function App() {
         ).slice(0, 4);
 
         const creatorNick = (
-          currentUser.nickname?.trim() ||
-          firebaseUser.displayName?.trim() ||
-          (firebaseUser.email || '').split('@')[0] ||
+          seedNicknameRef.current?.trim() ||
+          auth.currentUser?.displayName?.trim() ||
+          (firebaseEmail || '').split('@')[0] ||
           '政大同學'
         ).slice(0, 64);
 
@@ -1712,9 +1727,9 @@ export default function App() {
             isFemaleDormOnly: false,
             sexRestriction: 'none',
             tags: (sample.tags || ['#政大互助']).slice(0, 10),
-            creatorUid: firebaseUser.uid,
+            creatorUid: firebaseUid,
             creatorName: creatorNick,
-            creatorEmail: firebaseUser.email || currentUser.nccuEmail,
+            creatorEmail: firebaseEmail || seedEmailRef.current,
             creatorTrustScore: 90,
             status: 'open',
             timeOption: String(sample.timeOption || '2h').slice(0, 32),
@@ -1739,11 +1754,11 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [isFirebaseVerified, firebaseUser, tasksReady, currentUser.nickname, currentUser.nccuEmail]);
+  }, [isFirebaseVerified, firebaseUid, firebaseEmail, tasksReady]);
 
-  // Real-time Firestore listener for `orders`
+  // Real-time Firestore listener for `orders` (bounded by limit(50) & primitive deps)
   useEffect(() => {
-    if (!isFirebaseVerified || !firebaseUser) {
+    if (!isFirebaseVerified || !firebaseUid) {
       setFirestoreOrders([]);
       setOrdersReady(false);
       return;
@@ -1767,10 +1782,15 @@ export default function App() {
       }
     };
 
-    const qAsCreator = query(collection(db, 'orders'), where('creatorUid', '==', firebaseUser.uid));
+    const qAsCreator = query(
+      collection(db, 'orders'),
+      where('creatorUid', '==', firebaseUid),
+      limit(50)
+    );
     const qAsAccepter = query(
       collection(db, 'orders'),
-      where('accepterUid', '==', firebaseUser.uid)
+      where('accepterUid', '==', firebaseUid),
+      limit(50)
     );
 
     const unsubCreator = onSnapshot(
@@ -1784,6 +1804,12 @@ export default function App() {
         mergeAndSetOrders();
       },
       (error) => {
+        if (isQuotaOrOfflineError(error)) {
+          creatorSynced = true;
+          if (accepterSynced) setOrdersReady(true);
+          console.warn('Firestore creator orders listener fallback to cache:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'orders');
       }
     );
@@ -1799,6 +1825,12 @@ export default function App() {
         mergeAndSetOrders();
       },
       (error) => {
+        if (isQuotaOrOfflineError(error)) {
+          accepterSynced = true;
+          if (creatorSynced) setOrdersReady(true);
+          console.warn('Firestore accepter orders listener fallback to cache:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'orders');
       }
     );
@@ -1807,11 +1839,11 @@ export default function App() {
       unsubCreator();
       unsubAccepter();
     };
-  }, [isFirebaseVerified, firebaseUser]);
+  }, [isFirebaseVerified, firebaseUid]);
 
-  // Real-time Firestore listeners for `reviews` and `reports`
+  // Real-time Firestore listeners for `reviews`, `reports`, `notifications`, `feedbacks`, `user_blocks` (all bounded with limit(50))
   useEffect(() => {
-    if (!isFirebaseVerified || !firebaseUser) {
+    if (!isFirebaseVerified || !firebaseUid) {
       setFirestoreReceivedReviews([]);
       setFirestoreGivenReviews([]);
       setFirestoreReportsAgainstMe([]);
@@ -1830,20 +1862,24 @@ export default function App() {
 
     const qReceived = query(
       collection(db, 'reviews'),
-      where('revieweeUid', '==', firebaseUser.uid)
+      where('revieweeUid', '==', firebaseUid),
+      limit(50)
     );
     const qGiven = query(
       collection(db, 'reviews'),
-      where('reviewerUid', '==', firebaseUser.uid)
+      where('reviewerUid', '==', firebaseUid),
+      limit(50)
     );
     const qReportsAgainstMe = query(
       collection(db, 'reports'),
-      where('reportedUid', '==', firebaseUser.uid),
-      where('status', '==', 'confirmed_violation')
+      where('reportedUid', '==', firebaseUid),
+      where('status', '==', 'confirmed_violation'),
+      limit(50)
     );
     const qMySubmittedReports = query(
       collection(db, 'reports'),
-      where('reporterUid', '==', firebaseUser.uid)
+      where('reporterUid', '==', firebaseUid),
+      limit(50)
     );
 
     const unsubReceived = onSnapshot(
@@ -1857,6 +1893,12 @@ export default function App() {
         if (recLoaded && givenLoaded) setReviewsReady(true);
       },
       (error) => {
+        if (isQuotaOrOfflineError(error)) {
+          recLoaded = true;
+          if (givenLoaded) setReviewsReady(true);
+          console.warn('Firestore received reviews fallback to cache:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'reviews');
       }
     );
@@ -1870,6 +1912,12 @@ export default function App() {
         if (recLoaded && givenLoaded) setReviewsReady(true);
       },
       (error) => {
+        if (isQuotaOrOfflineError(error)) {
+          givenLoaded = true;
+          if (recLoaded) setReviewsReady(true);
+          console.warn('Firestore given reviews fallback to cache:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'reviews');
       }
     );
@@ -1885,6 +1933,12 @@ export default function App() {
         if (againstMeLoaded && myMaliciousLoaded) setReportsReady(true);
       },
       (error) => {
+        if (isQuotaOrOfflineError(error)) {
+          againstMeLoaded = true;
+          if (myMaliciousLoaded) setReportsReady(true);
+          console.warn('Firestore reports against me fallback to cache:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'reports');
       }
     );
@@ -1901,14 +1955,20 @@ export default function App() {
         if (againstMeLoaded && myMaliciousLoaded) setReportsReady(true);
       },
       (error) => {
+        if (isQuotaOrOfflineError(error)) {
+          myMaliciousLoaded = true;
+          if (againstMeLoaded) setReportsReady(true);
+          console.warn('Firestore submitted reports fallback to cache:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'reports');
       }
     );
 
     let unsubAdminReports: (() => void) | null = null;
-    if (isAdminEmail(firebaseUser.email)) {
+    if (isAdminEmail(firebaseEmail)) {
       unsubAdminReports = onSnapshot(
-        collection(db, 'reports'),
+        query(collection(db, 'reports'), limit(50)),
         (snapshot) => {
           const list = snapshot.docs
             .map(mapReportDocToReportItem)
@@ -1917,6 +1977,11 @@ export default function App() {
           setAdminReportsSynced(true);
         },
         (error) => {
+          if (isQuotaOrOfflineError(error)) {
+            setAdminReportsSynced(true);
+            console.warn('Firestore admin reports fallback to cache:', error.message);
+            return;
+          }
           handleFirestoreError(error, OperationType.LIST, 'reports');
         }
       );
@@ -1940,7 +2005,8 @@ export default function App() {
 
     const qNotifications = query(
       collection(db, 'notifications'),
-      where('recipientUid', '==', firebaseUser.uid)
+      where('recipientUid', '==', firebaseUid),
+      limit(50)
     );
     const unsubNotifications = onSnapshot(
       qNotifications,
@@ -1952,15 +2018,21 @@ export default function App() {
         mergeAndSetNotifications();
       },
       (error) => {
+        if (isQuotaOrOfflineError(error)) {
+          setNotificationsReady(true);
+          console.warn('Firestore notifications fallback to cache:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'notifications');
       }
     );
 
     let unsubAdminInboxNotifications: (() => void) | null = null;
-    if (isAdminEmail(firebaseUser.email)) {
+    if (isAdminEmail(firebaseEmail)) {
       const qAdminNotifications = query(
         collection(db, 'notifications'),
-        where('recipientUid', '==', 'admin_inbox')
+        where('recipientUid', '==', 'admin_inbox'),
+        limit(50)
       );
       unsubAdminInboxNotifications = onSnapshot(
         qAdminNotifications,
@@ -1977,7 +2049,8 @@ export default function App() {
 
     const qMyFeedbacks = query(
       collection(db, 'feedbacks'),
-      where('uid', '==', firebaseUser.uid)
+      where('uid', '==', firebaseUid),
+      limit(50)
     );
     const unsubMyFeedbacks = onSnapshot(
       qMyFeedbacks,
@@ -1988,14 +2061,18 @@ export default function App() {
         setFirestoreMyFeedbacks(list);
       },
       (error) => {
+        if (isQuotaOrOfflineError(error)) {
+          console.warn('Firestore my feedbacks fallback to cache:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'feedbacks');
       }
     );
 
     let unsubAdminFeedbacks: (() => void) | null = null;
-    if (isAdminEmail(firebaseUser.email)) {
+    if (isAdminEmail(firebaseEmail)) {
       unsubAdminFeedbacks = onSnapshot(
-        collection(db, 'feedbacks'),
+        query(collection(db, 'feedbacks'), limit(50)),
         (snapshot) => {
           const list = snapshot.docs
             .map(mapFeedbackDocToItem)
@@ -2004,6 +2081,11 @@ export default function App() {
           setAdminFeedbacksSynced(true);
         },
         (error) => {
+          if (isQuotaOrOfflineError(error)) {
+            setAdminFeedbacksSynced(true);
+            console.warn('Firestore admin feedbacks fallback to cache:', error.message);
+            return;
+          }
           handleFirestoreError(error, OperationType.LIST, 'feedbacks');
         }
       );
@@ -2017,14 +2099,14 @@ export default function App() {
     let unsubLowScoreUsers: (() => void) | null = null;
 
     unsubMyBlocks = onSnapshot(
-      query(collection(db, 'user_blocks'), where('blockerUid', '==', firebaseUser.uid)),
+      query(collection(db, 'user_blocks'), where('blockerUid', '==', firebaseUid), limit(50)),
       (snapshot) => {
         const list: UserBlockItem[] = snapshot.docs.map((d) => {
           const data = d.data();
           const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
           return {
             id: d.id,
-            blockerUid: String(data.blockerUid || firebaseUser.uid),
+            blockerUid: String(data.blockerUid || firebaseUid),
             blockedUid: String(data.blockedUid || ''),
             blockedName: data.blockedName ? String(data.blockedName) : undefined,
             createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
@@ -2036,7 +2118,7 @@ export default function App() {
     );
 
     unsubBlockedByOthers = onSnapshot(
-      query(collection(db, 'user_blocks'), where('blockedUid', '==', firebaseUser.uid)),
+      query(collection(db, 'user_blocks'), where('blockedUid', '==', firebaseUid), limit(50)),
       (snapshot) => {
         const list: UserBlockItem[] = snapshot.docs.map((d) => {
           const data = d.data();
@@ -2044,7 +2126,7 @@ export default function App() {
           return {
             id: d.id,
             blockerUid: String(data.blockerUid || ''),
-            blockedUid: String(data.blockedUid || firebaseUser.uid),
+            blockedUid: String(data.blockedUid || firebaseUid),
             blockedName: data.blockedName ? String(data.blockedName) : undefined,
             createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
           };
@@ -2054,9 +2136,9 @@ export default function App() {
       () => undefined
     );
 
-    if (isAdminEmail(firebaseUser.email)) {
+    if (isAdminEmail(firebaseEmail)) {
       unsubLowScoreUsers = onSnapshot(
-        query(collection(db, 'users'), where('trustScore', '<', 60)),
+        query(collection(db, 'users'), where('trustScore', '<', 60), limit(50)),
         (snapshot) => {
           const list: LowScoreUserSummary[] = snapshot.docs.map((d) => {
             const u = d.data();
@@ -2092,9 +2174,9 @@ export default function App() {
       unsubBlockedByOthers?.();
       unsubLowScoreUsers?.();
     };
-  }, [isFirebaseVerified, firebaseUser]);
+  }, [isFirebaseVerified, firebaseUid, firebaseEmail]);
 
-  // Real-time listeners for visible creators' `public_profiles/{uid}` and `reviews` (Single Source of Truth)
+  // Deduplicated one-time fetch for unseen creators' `public_profiles/{uid}` and `reviews` (no per-UID onSnapshot fan-out)
   const visiblePeerUidsKey = useMemo(() => {
     const uidSet = new Set<string>();
     posts.forEach((p) => {
@@ -2114,68 +2196,93 @@ export default function App() {
   }, [posts, orders]);
 
   useEffect(() => {
-    if (!isFirebaseVerified || !firebaseUser || !visiblePeerUidsKey) {
+    if (!isFirebaseVerified || !firebaseUid) {
+      loadedPeerUidsRef.current.clear();
       setFirestorePublicProfiles({});
       setFirestorePeerReviewsByUid({});
       return;
     }
+    if (!visiblePeerUidsKey) return;
 
-    const uids = visiblePeerUidsKey.split(',').filter(Boolean);
-    const unsubs: Array<() => void> = [];
+    const unseenUids = visiblePeerUidsKey
+      .split(',')
+      .filter((uid) => uid && uid !== firebaseUid && !loadedPeerUidsRef.current.has(uid))
+      .slice(0, 50);
 
-    uids.forEach((uid) => {
-      const unsubProf = onSnapshot(
-        doc(db, 'public_profiles', uid),
-        (snap) => {
-          if (!snap.exists()) return;
-          const d = snap.data();
-          const item: PublicProfileItem = {
-            uid: String(d.uid || uid),
-            nickname: String(d.nickname || '政大同學'),
-            biologicalSex:
-              d.biologicalSex === 'female' || d.biologicalSex === 'male'
-                ? d.biologicalSex
-                : undefined,
-            department: String(d.department || ''),
-            year: String(d.year || ''),
-            majorGrade: d.majorGrade ? String(d.majorGrade) : undefined,
-            doubleMajors: Array.isArray(d.doubleMajors) ? d.doubleMajors.map(String) : undefined,
-            minors: Array.isArray(d.minors) ? d.minors.map(String) : undefined,
-            programs: Array.isArray(d.programs) ? d.programs.map(String) : undefined,
-            dormLocation: d.dormLocation ? String(d.dormLocation) : undefined,
-            zone: (d.zone as CampusZone) || undefined,
-            bio: d.bio ? String(d.bio) : undefined,
-            avatar: d.avatar ? String(d.avatar) : undefined,
-            canTutorSubjects: Array.isArray(d.canTutorSubjects)
-              ? d.canTutorSubjects.map(String)
-              : undefined,
-            subscribedTags: Array.isArray(d.subscribedTags)
-              ? d.subscribedTags.map(String)
-              : undefined,
-            trustScore: typeof d.trustScore === 'number' ? d.trustScore : 90,
-            helpCount: typeof d.helpCount === 'number' ? d.helpCount : 0,
-          };
-          setFirestorePublicProfiles((prev) => ({ ...prev, [uid]: item }));
-        },
-        () => undefined
+    if (unseenUids.length === 0) return;
+    unseenUids.forEach((uid) => loadedPeerUidsRef.current.add(uid));
+
+    let cancelled = false;
+
+    const fetchUnseenPeers = async () => {
+      const nextProfiles: Record<string, PublicProfileItem> = {};
+      const nextReviews: Record<string, ReviewItem[]> = {};
+
+      await Promise.allSettled(
+        unseenUids.map(async (uid) => {
+          try {
+            const profSnap = await getDoc(doc(db, 'public_profiles', uid));
+            if (!cancelled && profSnap.exists()) {
+              const d = profSnap.data();
+              nextProfiles[uid] = {
+                uid: String(d.uid || uid),
+                nickname: String(d.nickname || '政大同學'),
+                biologicalSex:
+                  d.biologicalSex === 'female' || d.biologicalSex === 'male'
+                    ? d.biologicalSex
+                    : undefined,
+                department: String(d.department || ''),
+                year: String(d.year || ''),
+                majorGrade: d.majorGrade ? String(d.majorGrade) : undefined,
+                doubleMajors: Array.isArray(d.doubleMajors) ? d.doubleMajors.map(String) : undefined,
+                minors: Array.isArray(d.minors) ? d.minors.map(String) : undefined,
+                programs: Array.isArray(d.programs) ? d.programs.map(String) : undefined,
+                dormLocation: d.dormLocation ? String(d.dormLocation) : undefined,
+                zone: (d.zone as CampusZone) || undefined,
+                bio: d.bio ? String(d.bio) : undefined,
+                avatar: d.avatar ? String(d.avatar) : undefined,
+                canTutorSubjects: Array.isArray(d.canTutorSubjects)
+                  ? d.canTutorSubjects.map(String)
+                  : undefined,
+                subscribedTags: Array.isArray(d.subscribedTags)
+                  ? d.subscribedTags.map(String)
+                  : undefined,
+                trustScore: typeof d.trustScore === 'number' ? d.trustScore : 90,
+                helpCount: typeof d.helpCount === 'number' ? d.helpCount : 0,
+              };
+            }
+          } catch {
+            // Serve from local fallback / cache
+          }
+
+          try {
+            const revSnap = await getDocs(
+              query(collection(db, 'reviews'), where('revieweeUid', '==', uid), limit(50))
+            );
+            if (!cancelled) {
+              nextReviews[uid] = revSnap.docs.map(mapReviewDocToReviewItem);
+            }
+          } catch {
+            // Serve from local fallback / cache
+          }
+        })
       );
-      unsubs.push(unsubProf);
 
-      const unsubRevs = onSnapshot(
-        query(collection(db, 'reviews'), where('revieweeUid', '==', uid)),
-        (snap) => {
-          const list = snap.docs.map(mapReviewDocToReviewItem);
-          setFirestorePeerReviewsByUid((prev) => ({ ...prev, [uid]: list }));
-        },
-        () => undefined
-      );
-      unsubs.push(unsubRevs);
-    });
+      if (cancelled) return;
+      if (Object.keys(nextProfiles).length > 0) {
+        setFirestorePublicProfiles((prev) => ({ ...prev, ...nextProfiles }));
+      }
+      if (Object.keys(nextReviews).length > 0) {
+        setFirestorePeerReviewsByUid((prev) => ({ ...prev, ...nextReviews }));
+      }
+    };
+
+    void fetchUnseenPeers();
 
     return () => {
-      unsubs.forEach((fn) => fn());
+      cancelled = true;
     };
-  }, [isFirebaseVerified, firebaseUser, visiblePeerUidsKey]);
+  }, [isFirebaseVerified, firebaseUid, visiblePeerUidsKey]);
 
   const publicProfilesByUid = useMemo<Record<string, PublicProfileItem>>(() => {
     const map: Record<string, PublicProfileItem> = readLocalProfileDirectory();
@@ -3307,7 +3414,7 @@ export default function App() {
 
     if (isFirebaseVerified && firebaseUser && hasValidPostId) {
       try {
-        const snap = await getDocs(query(collection(db, 'public_profiles'), limit(100)));
+        const snap = await getDocs(query(collection(db, 'public_profiles'), limit(50)));
         const tasks: Promise<unknown>[] = [];
         snap.docs.forEach((profDoc) => {
           const d = profDoc.data();
@@ -7348,7 +7455,7 @@ export default function App() {
           <div className="mesh-orb mesh-orb-3" aria-hidden="true" />
           <Loader2 className="relative z-10 w-7 h-7 animate-spin text-slate-700 dark:text-neutral-200" />
           <p className="relative z-10 text-xs font-semibold">
-            {lang === 'zh' ? '政大圈圈帳號驗證與同步中...' : 'Verifying NCCU Loop session...'}
+            {lang === 'zh' ? 'LOOP NCCU 政大圈圈帳號驗證與同步中...' : 'Verifying LOOP NCCU session...'}
           </p>
         </div>
       ) : !isOnboarded ? (
@@ -7397,8 +7504,8 @@ export default function App() {
             setIsOnboarded(true);
             showToast(
               lang === 'zh'
-                ? '歡迎回來！已直接載入您的政大圈圈帳號資料。'
-                : 'Welcome back! Loaded your NCCU Loop profile.'
+                ? '歡迎回來！已直接載入您的 LOOP NCCU 帳號資料。'
+                : 'Welcome back! Loaded your LOOP NCCU profile.'
             );
           }}
           onComplete={(profileData) => {
@@ -7435,8 +7542,8 @@ export default function App() {
             void syncUserToFirestore(nextUser, { markSetupComplete: true });
             showToast(
               lang === 'zh'
-                ? '政大 Google 帳號驗證完成！歡迎進入 NCCU Loop 政大圈圈。'
-                : 'NCCU Google account verified! Welcome to NCCU Loop.'
+                ? '政大 Google 帳號驗證完成！歡迎進入 LOOP NCCU 政大圈圈。'
+                : 'NCCU Google account verified! Welcome to LOOP NCCU.'
             );
           }}
           onQuickDemoLogin={

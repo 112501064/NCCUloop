@@ -26,7 +26,7 @@ export const TechSpecModal: React.FC<TechSpecModalProps> = ({ isOpen, onClose })
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                NCCU LOOP · v3 系統架構、LBS 演算法與 UI Wireframe 規格書
+                LOOP NCCU · v3 系統架構、LBS 演算法與 UI Wireframe 規格書
               </h2>
               <p className="text-xs text-slate-500">
                 減法設計 4-Tab · LBS 距離計算 (Haversine/PostGIS) · 剩食快閃 · 託管金流
@@ -95,7 +95,7 @@ export const TechSpecModal: React.FC<TechSpecModalProps> = ({ isOpen, onClose })
                 {/* ASCII & Structured Wireframe Grid */}
                 <div className="bg-slate-950 text-slate-200 p-5 rounded-2xl font-mono text-xs overflow-x-auto leading-relaxed border border-slate-800">
 {`+-----------------------------------------------------------------------------------+
-|                        NCCU LOOP 核心用戶旅程 (User Flow)                         |
+|                        LOOP NCCU 核心用戶旅程 (User Flow)                         |
 +-----------------------------------------------------------------------------------+
 
 [步驟 1: 三步開戶]

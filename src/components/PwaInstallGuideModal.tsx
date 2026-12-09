@@ -62,8 +62,8 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
         <div className="space-y-1.5">
           <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50 tracking-tight">
             {lang === 'zh'
-              ? '將 NCCU Loop 加到手機／iPad 主畫面'
-              : 'Add NCCU Loop to Home Screen'}
+              ? '將 LOOP NCCU 加到手機／iPad 主畫面'
+              : 'Add LOOP NCCU to Home Screen'}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             {lang === 'zh'
@@ -76,8 +76,8 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
           <div className="bg-white/65 dark:bg-white/[0.08] border border-white/60 dark:border-white/15 rounded-xl p-3.5 flex items-center gap-2.5 text-xs font-bold text-slate-900 dark:text-neutral-100">
             <CheckCircle2 className="w-4 h-4 shrink-0 text-slate-800 dark:text-neutral-100" />
             {lang === 'zh'
-              ? '太棒了！NCCU Loop 已成功安裝為獨立應用程式。'
-              : 'NCCU Loop is installed as a standalone app!'}
+              ? '太棒了！LOOP NCCU 已成功安裝為獨立應用程式。'
+              : 'LOOP NCCU is installed as a standalone app!'}
           </div>
         )}
 
@@ -185,8 +185,8 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
                   {lang === 'zh'
-                    ? '確認後桌面就會出現 NCCU Loop 專屬圖示，點開即為全螢幕 App。'
-                    : 'Confirm to place the NCCU Loop app icon directly on your home screen.'}
+                    ? '確認後桌面就會出現 LOOP NCCU 專屬圖示，點開即為全螢幕 App。'
+                    : 'Confirm to place the LOOP NCCU app icon directly on your home screen.'}
                 </p>
               </div>
             </div>
@@ -206,7 +206,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
                   {lang === 'zh'
-                    ? '在 Chrome 或 Edge 網址列右側可點擊「安裝 NCCU Loop」圖示，或用手機掃描開啟獲得最佳行動體驗。'
+                    ? '在 Chrome 或 Edge 網址列右側可點擊「安裝 LOOP NCCU」圖示，或用手機掃描開啟獲得最佳行動體驗。'
                     : 'Use Chrome or Edge address bar install icon, or open on your phone for mobile standalone mode.'}
                 </p>
               </div>

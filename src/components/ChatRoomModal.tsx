@@ -18,6 +18,7 @@ import {
   collection,
   query,
   orderBy,
+  limit,
   onSnapshot,
   addDoc,
   updateDoc,
@@ -393,26 +394,32 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     }
 
     const messagesPath = `orders/${order.id}/messages`;
-    const q = query(collection(db, 'orders', order.id, 'messages'), orderBy('createdAt', 'asc'));
+    const q = query(
+      collection(db, 'orders', order.id, 'messages'),
+      orderBy('createdAt', 'desc'),
+      limit(50)
+    );
 
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        const list: OrderMessage[] = snapshot.docs.map((docSnap) => {
-          const d = docSnap.data();
-          const createdTs = d.createdAt?.toDate ? (d.createdAt.toDate() as Date) : null;
-          return {
-            id: docSnap.id,
-            text: String(d.text || ''),
-            imageUrl: d.imageUrl ? String(d.imageUrl) : undefined,
-            senderUid: String(d.senderUid || ''),
-            senderName: String(d.senderName || '匿名同學'),
-            createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
-            timestampText: createdTs
-              ? createdTs.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
-              : '剛剛',
-          };
-        });
+        const list: OrderMessage[] = snapshot.docs
+          .map((docSnap) => {
+            const d = docSnap.data();
+            const createdTs = d.createdAt?.toDate ? (d.createdAt.toDate() as Date) : null;
+            return {
+              id: docSnap.id,
+              text: String(d.text || ''),
+              imageUrl: d.imageUrl ? String(d.imageUrl) : undefined,
+              senderUid: String(d.senderUid || ''),
+              senderName: String(d.senderName || '匿名同學'),
+              createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
+              timestampText: createdTs
+                ? createdTs.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
+                : '剛剛',
+            };
+          })
+          .sort((a, b) => a.createdAtMs - b.createdAtMs);
         setFirestoreMessages(list);
       },
       (error) => {

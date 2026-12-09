@@ -1,6 +1,6 @@
 export const I18N = {
   zh: {
-    appName: 'NCCU LOOP',
+    appName: 'LOOP NCCU',
     appSub: '政大校園互助循環平台',
     tagline: '極簡、高信任的政大學生生活圈',
     downhill: '山下校區',
@@ -84,7 +84,7 @@ export const I18N = {
     step3: '3. 收付款偏好 (選填)',
   },
   en: {
-    appName: 'NCCU LOOP',
+    appName: 'LOOP NCCU',
     appSub: 'Campus Mutual Aid Hub',
     tagline: 'Minimalist & Trusted Campus Network',
     downhill: 'Downhill',

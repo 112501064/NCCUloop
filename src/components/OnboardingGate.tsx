@@ -869,7 +869,7 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
                   className={`w-full py-3.5 px-5 rounded-full text-xs font-bold ${HIGH_CONTRAST_BUTTON} flex items-center justify-center gap-1.5 cursor-pointer`}
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>{lang === 'zh' ? '儲存偏好，進入大廳' : 'Save & Enter NCCU Loop'}</span>
+                  <span>{lang === 'zh' ? '儲存偏好，進入大廳' : 'Save & Enter LOOP NCCU'}</span>
                 </button>
 
                 <button

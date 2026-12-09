@@ -1,4 +1,4 @@
-/* Service Worker notification click handler for NCCU Loop PWA */
+/* Service Worker notification click handler for LOOP NCCU PWA */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const payload = (event.notification && event.notification.data) || {};

@@ -14,8 +14,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'NCCU Loop 政大圈圈',
-          short_name: 'NCCU Loop',
+          name: 'LOOP NCCU',
+          short_name: 'LOOP NCCU',
           description: '政大校園即時互助循環平台：剩食領取、緊急支援、共乘與二手交易。',
           theme_color: '#121316',
           background_color: '#F8FAFC',
