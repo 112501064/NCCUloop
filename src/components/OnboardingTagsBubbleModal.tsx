@@ -45,11 +45,10 @@ const PRESET_BUBBLE_TAGS: PresetBubbleTag[] = [
 ];
 
 export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps> = ({
-  initialSelectedTags = [],
   onComplete,
   lang,
 }) => {
-  const [selected, setSelected] = useState<string[]>(initialSelectedTags);
+  const [selected, setSelected] = useState<string[]>([]);
 
   const toggleTag = (tagId: string) => {
     setSelected((prev) =>
@@ -67,17 +66,13 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
         transition={SPRING_PHYSICS}
         className={`relative max-w-md w-full rounded-[28px] p-6 sm:p-7 space-y-5 overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
-        {/* Multi-color Translucent Category Ambient Glows */}
+        {/* Subtle Pearl-White Translucent Ambient Glow */}
         <div
-          className="absolute -top-16 -left-14 w-56 h-56 rounded-full pointer-events-none blur-[65px] bg-[#38BDF8]/22 dark:bg-[#38BDF8]/12"
+          className="absolute -top-16 -left-14 w-56 h-56 rounded-full pointer-events-none blur-[65px] bg-white/45 dark:bg-white/[0.06]"
           aria-hidden="true"
         />
         <div
-          className="absolute -top-12 -right-14 w-56 h-56 rounded-full pointer-events-none blur-[65px] bg-[#C084FC]/20 dark:bg-[#C084FC]/12"
-          aria-hidden="true"
-        />
-        <div
-          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none blur-[65px] bg-[#34D399]/18 dark:bg-[#F472B6]/10"
+          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none blur-[65px] bg-white/40 dark:bg-white/[0.05]"
           aria-hidden="true"
         />
 
@@ -91,12 +86,12 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
           </h2>
           <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
             {lang === 'zh'
-              ? '點選對應分類色系的玻璃氣泡，追蹤感興趣的任務動態（可隨時修改）'
-              : 'Tap category-colored glass bubbles to follow topics (editable anytime)'}
+              ? '點擊珍珠白玻璃氣泡即可亮起專屬分類色彩，追蹤感興趣的任務動態（可隨時修改）'
+              : 'Tap pearl-white glass bubbles to activate category colors and follow topics'}
           </p>
         </div>
 
-        {/* Organic Staggered True-Circle Category-Synced Glass Bubble Cluster */}
+        {/* Organic Staggered True-Circle Glass Bubble Cluster (Pearl-White Idle -> Category Color Selected) */}
         <motion.div
           layout
           className="relative z-10 flex flex-wrap items-center justify-center gap-3 py-2.5"
@@ -124,10 +119,10 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
                   },
                 }}
                 onClick={() => toggleTag(tag.id)}
-                className={`relative aspect-square rounded-full flex flex-col items-center justify-center gap-1 p-2 text-center cursor-pointer select-none backdrop-blur-xl transition-colors ${tag.sizeClass} ${tag.offsetClass} ${
+                className={`relative aspect-square rounded-full flex flex-col items-center justify-center gap-1 p-2 text-center cursor-pointer select-none backdrop-blur-xl transition-all duration-300 ${tag.sizeClass} ${tag.offsetClass} ${
                   isSelected
                     ? `${catMeta.bubbleSelectedClass} font-bold`
-                    : `${catMeta.bubbleIdleClass} font-semibold`
+                    : 'bg-white/75 dark:bg-white/[0.10] hover:bg-white/92 dark:hover:bg-white/[0.16] border border-white/90 dark:border-white/20 text-slate-800 dark:text-neutral-100 shadow-[0_8px_24px_rgba(15,23,42,0.06),inset_0_1px_1px_rgba(255,255,255,0.92)] font-semibold'
                 }`}
               >
                 {isSelected ? (
@@ -136,11 +131,7 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
                   </span>
                 ) : (
                   <span
-                    className="w-2 h-2 rounded-full shrink-0 opacity-90"
-                    style={{
-                      backgroundColor: catMeta.macaronDotColor,
-                      boxShadow: `0 0 8px ${catMeta.macaronGlowColor}`,
-                    }}
+                    className="w-2 h-2 rounded-full shrink-0 bg-white/95 dark:bg-white/35 border border-slate-200/70 dark:border-white/25"
                     aria-hidden="true"
                   />
                 )}

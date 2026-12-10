@@ -198,10 +198,10 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
       if (modRes.flagged) {
         const reason =
           lang === 'zh'
-            ? modRes.reasonZh || '舉報內容或圖片違反安全規範。'
+            ? modRes.reasonZh || '檢舉內容或圖片違反安全規範。'
             : modRes.reasonEn || 'Report text or image violates safety guidelines.';
         if (onModerationFlagged) {
-          onModerationFlagged(reason, lang === 'zh' ? '舉報內容審核' : 'Report Moderation');
+          onModerationFlagged(reason, lang === 'zh' ? '檢舉內容審核' : 'Report Moderation');
         } else {
           setSubmitError(reason);
         }
@@ -235,7 +235,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         categories: selectedCategories,
         description:
           description.trim() ||
-          (lang === 'zh' ? '校園安全舉報提交' : 'Campus safety report submitted'),
+          (lang === 'zh' ? '校園安全檢舉提交' : 'Campus safety report submitted'),
         evidenceUrl: uploadedUrls[0],
         evidenceUrls: uploadedUrls,
       });
@@ -243,7 +243,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
       if (result === false) {
         setSubmitError(
           lang === 'zh'
-            ? '送出舉報時發生錯誤，請檢查網路連線或稍後重試。'
+            ? '送出檢舉時發生錯誤，請檢查網路連線或稍後重試。'
             : 'Failed to submit report. Please try again.'
         );
         return;
@@ -253,23 +253,19 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
         onShowToast(
           order
             ? lang === 'zh'
-              ? '舉報已送出，聊天室已即時安全鎖定，管理員將儘速審查。'
-              : 'Report submitted. Chat is locked securely for admin review.'
+              ? '已收到您的檢舉，對話已暫時凍結，管理員將儘速審核'
+              : 'Report received. Chat is temporarily frozen pending admin review.'
             : lang === 'zh'
-              ? '檢舉已送出，管理員將儘速審核該則任務內容。'
-              : 'Report submitted. Admins will review this task shortly.'
+              ? '已收到您的檢舉，管理員將儘速審核該則任務內容。'
+              : 'Report received. Admins will review this task shortly.'
         );
       }
 
-      if (onBlockUser && targetUid && targetUid !== currentUser.id && !isTargetBlocked) {
-        setReportSubmittedSuccess(true);
-      } else {
-        onClose();
-      }
+      onClose();
     } catch {
       setSubmitError(
         lang === 'zh'
-          ? '送出舉報失敗，請稍後再試。'
+          ? '送出檢舉失敗，請稍後再試。'
           : 'Failed to submit report. Please retry.'
       );
     } finally {
@@ -314,7 +310,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
             <div className="space-y-1.5">
               <h4 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
                 {lang === 'zh'
-                  ? '已送出舉報，是否同時封鎖對方？'
+                  ? '已送出檢舉，是否同時封鎖對方？'
                   : 'Report Submitted — Block This User?'}
               </h4>
               <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
@@ -365,10 +361,10 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
           <p className="text-[11px] leading-relaxed">
             {order
               ? lang === 'zh'
-                ? '送出後對話將立即暫時凍結並保密進入管理員審核；經確認違規將扣除 10 分並終止訂單，舉報者身分將永久匿名保護。'
+                ? '送出後對話將立即暫時凍結並保密進入管理員審核；經確認違規將扣除 10 分並終止訂單，檢舉者身分將永久匿名保護。'
                 : 'Chat pauses privately for admin review. Penalties apply only if confirmed; reporter identity is permanently protected.'
               : lang === 'zh'
-                ? '送出後將保密進入管理員審核；經確認違規將下架該任務並依規處理，舉報者身分將永久匿名保護。'
+                ? '送出後將保密進入管理員審核；經確認違規將下架該任務並依規處理，檢舉者身分將永久匿名保護。'
                 : 'Submitted privately for admin review. Violating tasks will be removed; reporter identity is permanently protected.'}
           </p>
         </div>
@@ -510,7 +506,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({
               className="px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white font-bold rounded-full shadow-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
             >
               {isSubmitting ? (
-                <span>{lang === 'zh' ? '送出舉報中...' : 'Submitting...'}</span>
+                <span>{lang === 'zh' ? '送出檢舉中...' : 'Submitting...'}</span>
               ) : (
                 <>
                   <ShieldAlert className="w-3.5 h-3.5" />

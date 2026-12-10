@@ -347,7 +347,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                 : 'Confirm Violation (-10)'
               : data.suggestedAction === 'malicious_report'
                 ? lang === 'zh'
-                  ? '惡意舉報'
+                  ? '惡意檢舉'
                   : 'Malicious Report'
                 : lang === 'zh'
                   ? '駁回案件'
@@ -727,7 +727,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                     className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-full font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
                   >
                     <ShieldAlert className="w-3.5 h-3.5" />
-                    <span>{lang === 'zh' ? '惡意舉報' : 'Malicious'}</span>
+                    <span>{lang === 'zh' ? '惡意檢舉' : 'Malicious'}</span>
                   </button>
                 )}
 
@@ -778,7 +778,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
           <div className={`relative overflow-hidden rounded-2xl p-12 text-center text-slate-400 text-xs ${LIQUID_GLASS_CARD}`}>
             {activeTab === 'pending_reports'
               ? lang === 'zh'
-                ? '目前沒有待審核的舉報案件'
+                ? '目前沒有待審核的檢舉案件'
                 : 'No pending reports'
               : lang === 'zh'
                 ? '目前沒有性別變更申請'
@@ -973,7 +973,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
   const tabs: { id: AdminCategoryTab; label: string; dot: boolean }[] = [
     {
       id: 'pending_reports',
-      label: lang === 'zh' ? '待審舉報' : 'Reports',
+      label: lang === 'zh' ? '待審檢舉' : 'Reports',
       dot: pendingGeneralReports.length > 0,
     },
     {

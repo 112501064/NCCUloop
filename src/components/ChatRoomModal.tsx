@@ -1183,11 +1183,11 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         >
           {isReporter
             ? lang === 'zh'
-              ? '舉報憑證已送出，雙方對話已即時凍結，等待管理員核對'
+              ? '檢舉憑證已送出，雙方對話已即時凍結，等待管理員核對'
               : 'Report submitted. Chat is frozen for both sides pending admin check.'
             : lang === 'zh'
-              ? '對話暫時凍結中，目前無法傳送新訊息'
-              : 'Chat is temporarily frozen. New messages cannot be sent right now.'}
+              ? '系統連線維護中，請稍後再試'
+              : 'System maintenance in progress. Please try again later.'}
         </div>
       );
     }
@@ -1216,12 +1216,12 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           }`}
         >
           {isReporter
-            ? `${lang === 'zh' ? '此訂單已送出舉報並暫停進行' : 'Order flagged for review'}${
+            ? `${lang === 'zh' ? '此訂單已送出檢舉並暫停進行' : 'Order flagged for review'}${
                 displayedDisputeReason ? `：${displayedDisputeReason}` : ''
               }`
             : lang === 'zh'
-              ? '對話暫時凍結中，目前無法傳送新訊息'
-              : 'Chat is temporarily frozen. New messages cannot be sent right now.'}
+              ? '系統連線維護中，請稍後再試'
+              : 'System maintenance in progress. Please try again later.'}
         </div>
       );
     }
@@ -1646,8 +1646,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               isReportedTarget
                 ? isUnderReview
                   ? lang === 'zh'
-                    ? '系統連線調整中，對話暫時凍結'
-                    : 'System adjusting — chat temporarily frozen'
+                    ? '系統連線維護中，請稍後再試'
+                    : 'System maintenance in progress'
                   : lang === 'zh'
                     ? '匿名保護中，無法檢視對方資料'
                     : 'Anonymous protection active'
@@ -1709,11 +1709,11 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           >
             {isReporter
               ? lang === 'zh'
-                ? '舉報與證據已送交管理員核對，雙方傳訊、傳圖與操作選單已暫時凍結。'
+                ? '檢舉與證據已送交管理員核對，雙方傳訊、傳圖與操作選單已暫時凍結。'
                 : 'Your report & evidence are being checked by an admin (messaging & menus frozen).'
               : lang === 'zh'
-                ? '系統連線調整中，對話暫時凍結，目前無法傳送新訊息與操作功能，請稍候。'
-                : 'System connection is adjusting — chat and actions are temporarily frozen. Please wait.'}
+                ? '對話暫時凍結中，系統連線維護中，請稍後再試。'
+                : 'Chat temporarily frozen — system maintenance in progress. Please try again later.'}
           </div>
         )}
 
@@ -1724,8 +1724,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               {isReportedTarget
                 ? isUnderReview
                   ? lang === 'zh'
-                    ? '系統連線調整中，對話暫時凍結'
-                    : 'System adjusting — chat temporarily frozen'
+                    ? '系統連線維護中，請稍後再試'
+                    : 'System maintenance in progress'
                   : lang === 'zh'
                     ? '此訂單已結束，對話維持鎖定'
                     : 'Order closed — chat locked'
@@ -1933,11 +1933,11 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 : isUnderReview
                   ? isReporter
                     ? lang === 'zh'
-                      ? '舉報處理中，已暫時凍結傳訊、圖片上傳與功能操作'
+                      ? '檢舉處理中，已暫時凍結傳訊、圖片上傳與功能操作'
                       : 'Report pending — messaging, uploads & actions frozen'
                     : lang === 'zh'
-                      ? '對話暫時凍結中，目前無法傳送新訊息'
-                      : 'Chat temporarily frozen — messaging unavailable'
+                      ? '系統連線維護中，請稍後再試'
+                      : 'System maintenance in progress. Please try again later.'
                   : isTerminatedViolation
                     ? lang === 'zh'
                       ? '此訂單已裁決終止，對話維持永久鎖定'
@@ -2194,7 +2194,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                       className="w-full min-h-[48px] px-5 flex items-center gap-3 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                     >
                       <ShieldAlert className="w-4 h-4 shrink-0" />
-                      <span>{lang === 'zh' ? '舉報此案件' : 'Report This Order'}</span>
+                      <span>{lang === 'zh' ? '檢舉此案件' : 'Report This Order'}</span>
                     </button>
                   )}
 

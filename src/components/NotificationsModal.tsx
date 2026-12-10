@@ -54,7 +54,7 @@ function formatCompactTime(ms: number | undefined, lang: Language): string {
 function getConciseNotifCategory(notif: NotificationItem, lang: Language): string {
   const combined = `${notif.title} ${notif.message}`;
   if (notif.type === 'admin_report') {
-    return lang === 'zh' ? '管理員舉報案件' : 'Admin Report';
+    return lang === 'zh' ? '管理員檢舉案件' : 'Admin Report';
   }
   if (notif.type === 'keyword_match') {
     return lang === 'zh' ? '關鍵字通知' : 'Keyword Alert';

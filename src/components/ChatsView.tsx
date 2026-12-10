@@ -181,11 +181,11 @@ const InboxMessageRow: React.FC<{
   if (isUnderReview) {
     fallbackPreview = isReporter
       ? lang === 'zh'
-        ? '舉報憑證已送出，等待管理員核對'
+        ? '檢舉憑證已送出，等待管理員核對'
         : 'Report submitted, awaiting admin check'
       : lang === 'zh'
-        ? '對話暫時凍結中，目前無法傳送新訊息'
-        : 'Chat temporarily frozen — messaging unavailable';
+        ? '系統連線維護中，請稍後再試'
+        : 'System maintenance in progress. Please try again later.';
   } else if (latestTextRaw) {
     fallbackPreview = localizeChatMessageText(latestTextRaw, lang);
   } else if (order.status === 'pending_approval' || order.status === 'pending_confirm') {

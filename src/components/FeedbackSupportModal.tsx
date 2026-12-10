@@ -97,7 +97,7 @@ function getBuiltinFaqAnswer(
     return {
       text:
         lang === 'zh'
-          ? '• 初始分數：新帳號初始信任指數為 90 分（上限 100 分）；低於 60 分將暫停發佈與接單功能。\n• 全站 AI 審核與上訴：發佈任務、個人頭像／簡介、評價與舉報若觸犯安全紅線將即時扣除 5 分，可於警告視窗直接向管理員上訴恢復。\n• 加扣分規則：完成任務獲 4–5 星好評可加 1–2 分，1–2 星扣 3 分；經管理員查證屬實違規或惡意濫用檢舉皆扣 10 分。'
+          ? '• 初始分數：新帳號初始信任指數為 90 分（上限 100 分）；低於 60 分將暫停發佈與接單功能。\n• 全站 AI 審核與上訴：發佈任務、個人頭像／簡介、評價與檢舉若觸犯安全紅線將即時扣除 5 分，可於警告視窗直接向管理員上訴恢復。\n• 加扣分規則：完成任務獲 4–5 星好評可加 1–2 分，1–2 星扣 3 分；經管理員查證屬實違規或惡意濫用檢舉皆扣 10 分。'
           : '• Initial Trust Score: 90 (max 100); below 60 pauses posting and claiming.\n• AI Moderation & Appeal: Unsafe text or images are blocked with an immediate -5 deduction, with an appeal button to request Admin restoration.\n• Reviews & Reports: Good reviews add 1–2 pts; confirmed violations or malicious reports deduct 10 pts.',
     };
   }
@@ -107,7 +107,7 @@ function getBuiltinFaqAnswer(
       defaultCategory: 'appeal',
       text:
         lang === 'zh'
-          ? '若合作時遇到放鳥、騷擾或糾紛：\n1. 請點擊聊天室右上角「•••」選單中的「舉報」，並上傳截圖證據。\n2. 舉報送出後對話將即時凍結進入管理員審查，並詢問您是否同時封鎖對方。\n3. 經管理員查證屬實違規者扣 10 分；若需補充申訴或 AI 誤判上訴，歡迎點擊「轉接管理員」。'
+          ? '若合作時遇到放鳥、騷擾或糾紛：\n1. 請點擊聊天室右上角「•••」選單中的「檢舉」，並上傳截圖證據。\n2. 檢舉送出後對話將即時凍結進入管理員審查，並詢問您是否同時封鎖對方。\n3. 經管理員查證屬實違規者扣 10 分；若需補充申訴或 AI 誤判上訴，歡迎點擊「轉接管理員」。'
           : 'If a dispute occurs:\n1. Open the "•••" menu in chat, tap Report, and upload screenshots.\n2. The chat freezes for admin review and asks whether you want to block the peer.\n3. Tap "Contact Admin" for further assistance or appeals.',
     };
   }
@@ -282,6 +282,7 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
         replyText.includes('管理員') ||
         replyText.toLowerCase().includes('admin') ||
         trimmed.includes('申訴') ||
+        trimmed.includes('檢舉') ||
         trimmed.includes('舉報') ||
         trimmed.toLowerCase().includes('bug');
 

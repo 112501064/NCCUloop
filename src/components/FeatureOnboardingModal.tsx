@@ -30,7 +30,14 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
   onComplete,
 }) => {
   const [pageIndex, setPageIndex] = useState<number>(0);
+  const [selectedLandingTags, setSelectedLandingTags] = useState<string[]>([]);
   const touchStartXRef = useRef<number | null>(null);
+
+  const toggleLandingTag = (label: string) => {
+    setSelectedLandingTags((prev) =>
+      prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
+    );
+  };
 
   const page4Items = [
     {
@@ -187,35 +194,39 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
               <div className="w-full min-h-[220px] sm:min-h-[250px] rounded-[36px] bg-white/42 dark:bg-[#141519]/52 border border-white/60 dark:border-white/15 backdrop-blur-2xl backdrop-saturate-[150%] p-5 sm:p-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 shadow-[0_18px_50px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.4)]">
                 {tagCloudItems.map((item, idx) => {
                   const catMeta = getCategoryMeta(item.category);
+                  const isActive = selectedLandingTags.includes(item.label);
                   return (
-                    <motion.div
+                    <motion.button
                       key={item.label}
+                      type="button"
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => toggleLandingTag(item.label)}
                       initial={{ opacity: 0, scale: 0.9 }}
                       animate={{
                         opacity: 1,
-                        scale: 1,
+                        scale: isActive ? 1.06 : 1,
                         y: [0, idx % 2 === 0 ? -5 : 5, 0],
                         rotate: [item.rotate, item.rotate + (idx % 2 === 0 ? 1.2 : -1.2), item.rotate],
                       }}
                       transition={{
                         opacity: { duration: 0.35, delay: idx * 0.05 },
-                        scale: { duration: 0.35, delay: idx * 0.05 },
+                        scale: { duration: 0.25 },
                         y: { repeat: Infinity, duration: 3.4 + (idx % 4) * 0.4, ease: 'easeInOut', delay: item.delay },
                         rotate: { repeat: Infinity, duration: 4.2 + (idx % 4) * 0.4, ease: 'easeInOut', delay: item.delay },
                       }}
-                      className={`px-3.5 py-2 rounded-full backdrop-blur-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 ${catMeta.bubbleIdleClass}`}
+                      className={`px-3.5 py-2 rounded-full backdrop-blur-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 cursor-pointer select-none transition-all duration-300 ${
+                        isActive
+                          ? catMeta.bubbleSelectedClass
+                          : 'bg-white/75 dark:bg-white/[0.10] hover:bg-white/92 dark:hover:bg-white/[0.16] border border-white/90 dark:border-white/20 text-slate-800 dark:text-neutral-100 shadow-[0_6px_18px_rgba(15,23,42,0.06),inset_0_1px_1px_rgba(255,255,255,0.92)]'
+                      }`}
                     >
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{
-                          backgroundColor: catMeta.macaronDotColor,
-                          boxShadow: `0 0 8px ${catMeta.macaronGlowColor}`,
-                        }}
-                        aria-hidden="true"
+                      <Sparkles
+                        className={`w-3.5 h-3.5 shrink-0 transition-colors duration-300 ${
+                          isActive ? catMeta.iconColorClass : 'text-slate-500 dark:text-neutral-300'
+                        }`}
                       />
-                      <Sparkles className={`w-3.5 h-3.5 shrink-0 ${catMeta.iconColorClass}`} />
                       <span>{item.label}</span>
-                    </motion.div>
+                    </motion.button>
                   );
                 })}
               </div>

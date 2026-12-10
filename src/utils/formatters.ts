@@ -184,11 +184,11 @@ export function localizeChatMessageText(text: string, lang: Language): string {
       return lang === 'zh' ? pair.zh : pair.en;
     }
   }
-  if (lang === 'en' && trimmed.startsWith('⚠️ 已提交舉報申訴')) {
-    return trimmed.replace('⚠️ 已提交舉報申訴', '⚠️ Safety Report Submitted');
+  if (lang === 'en' && /^⚠️ 已提交(檢舉|舉報)申訴/.test(trimmed)) {
+    return trimmed.replace(/^⚠️ 已提交(檢舉|舉報)申訴/, '⚠️ Safety Report Submitted');
   }
   if (lang === 'zh' && trimmed.startsWith('⚠️ Safety Report Submitted')) {
-    return trimmed.replace('⚠️ Safety Report Submitted', '⚠️ 已提交舉報申訴');
+    return trimmed.replace('⚠️ Safety Report Submitted', '⚠️ 已提交檢舉申訴');
   }
   return text;
 }

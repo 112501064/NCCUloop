@@ -443,8 +443,8 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
               <h4 className="font-bold text-slate-900 dark:text-neutral-100 text-xs">
                 {isUnderReview
                   ? lang === 'zh'
-                    ? '系統連線調整中，對話暫時凍結'
-                    : 'System Adjusting — Temporarily Frozen'
+                    ? '系統連線維護中，請稍後再試'
+                    : 'System Maintenance in Progress'
                   : lang === 'zh'
                     ? '匿名保護中，無法檢視對方資料'
                     : 'Anonymous Protection Active'}
@@ -452,8 +452,8 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
               <p className="text-[11px] text-slate-600 dark:text-neutral-300 leading-relaxed">
                 {isUnderReview
                   ? lang === 'zh'
-                    ? '對話暫時凍結中，目前無法傳送新訊息或檢視檔案內容，請稍候。'
-                    : 'Messaging and profile details are temporarily unavailable while the connection adjusts.'
+                    ? '對話暫時凍結中，目前無法傳送新訊息或檢視檔案內容，請稍後再試。'
+                    : 'Messaging and profile details are temporarily unavailable during system maintenance.'
                   : lang === 'zh'
                     ? '為保障匿名隱私安全，對方的姓名、頭像、系級、雙主修、輔系及歷史評價已全面隱藏。'
                     : 'For privacy protection, name, avatar, academic department, and review history are hidden.'}

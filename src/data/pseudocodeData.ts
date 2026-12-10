@@ -217,7 +217,7 @@ FUNCTION GeneratePersonalizedCampusFeed(user: UserProfile, candidatePosts: List<
     RETURN SortDescendingBy(scoredList, key="rankScore")`,
     keyHighlights: [
       '政大校園垂直海拔高差 (Elevation Delta) 懲罰函數，符合政大依山傍水地理實情',
-      '動態辨識學生是否備有机車 (Scooter)，若有車則優化山上跨區任務分派',
+      '動態辨識學生是否備有机車 (Scooter)，若有車則最佳化山上跨區任務分派',
       '緊急求救類別（如女宿衛生棉、緊急列印）具時間指數衰減之最高優先級 Boost',
     ],
   },

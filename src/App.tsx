@@ -1180,7 +1180,7 @@ export default function App() {
             ? '已送出生理性別異動申請'
             : 'Sex Change Request Sent'
           : lang === 'zh'
-            ? `已送出舉報案件：${rep.taskTitle || '校園互助'}`
+            ? `已送出檢舉案件：${rep.taskTitle || '校園互助'}`
             : `Report Submitted: ${rep.taskTitle || 'Campus Order'}`,
         message: rep.description,
         orderId: rep.orderId,
@@ -3177,7 +3177,7 @@ export default function App() {
         const repEventId = `admin_rep_${rep.id}`;
         void dispatchPwaNotification(
           {
-            title: lang === 'zh' ? '管理員通知：收到新的舉報案件' : 'Admin: New Safety Report',
+            title: lang === 'zh' ? '管理員通知：收到新的檢舉案件' : 'Admin: New Safety Report',
             body: `${rep.taskTitle || (lang === 'zh' ? '校園互助' : 'Campus Order')} · ${rep.description}`,
             tag: repEventId,
             data: { openAdmin: true },
@@ -4890,7 +4890,7 @@ export default function App() {
     if (order.creatorPaidConfirmed || order.accepterPaidConfirmed) {
       showToast(
         lang === 'zh'
-          ? '已進入付款／履約階段，無法申請取消；若有爭議請使用舉報功能。'
+          ? '已進入付款／履約階段，無法申請取消；若有爭議請使用檢舉功能。'
           : 'Cancellation is locked after payment confirmation. Please use Report if needed.'
       );
       return;
@@ -4950,7 +4950,7 @@ export default function App() {
     if (order.creatorPaidConfirmed || order.accepterPaidConfirmed) {
       showToast(
         lang === 'zh'
-          ? '已確認付款，訂單無法再取消；若有爭議請使用舉報功能。'
+          ? '已確認付款，訂單無法再取消；若有爭議請使用檢舉功能。'
           : 'Order cannot be cancelled after payment confirmation.'
       );
       return;
@@ -5074,7 +5074,7 @@ export default function App() {
 
     const declineText = isRequester
       ? '已撤回協商取消申請，任務繼續進行。'
-      : '對方未同意協商取消，任務將繼續進行（若有糾紛可使用舉報機制）。';
+      : '對方未同意協商取消，任務將繼續進行（若有糾紛可使用檢舉機制）。';
 
     if (isFirestoreOrder(order) && firebaseUser) {
       try {
@@ -5337,7 +5337,7 @@ export default function App() {
       if (alreadyDismissed) {
         showToast(
           lang === 'zh'
-            ? '此訂單的檢舉案件先前已審核結案，無法再次提出凍結舉報。'
+            ? '此訂單的檢舉案件先前已審核結案，無法再次提出凍結檢舉。'
             : 'Your previous report on this order was already resolved; re-freezing is disabled.'
         );
         return;
@@ -5347,7 +5347,7 @@ export default function App() {
     if (currentUser.reportSuspendedUntil && currentUser.reportSuspendedUntil > Date.now()) {
       showToast(
         lang === 'zh'
-          ? '因多次提出惡意舉報，檢舉功能暫時停用 7 天'
+          ? '因多次提出惡意檢舉，檢舉功能暫時停用 7 天'
           : 'Reporting is temporarily suspended for 7 days due to repeated malicious reports.'
       );
       return;
@@ -5356,7 +5356,7 @@ export default function App() {
     setActiveDisputeTarget(target);
   };
 
-  // Structured Report Submission (order reports freeze chat; pre-claim task reports enter admin review directly)
+  // Structured Report Submission (core: write `reports` + freeze order; auxiliary notifications isolated)
   const handleSubmitReport = async ({
     order,
     post,
@@ -5373,7 +5373,7 @@ export default function App() {
     if (currentUser.reportSuspendedUntil && currentUser.reportSuspendedUntil > Date.now()) {
       showToast(
         lang === 'zh'
-          ? '因多次提出惡意舉報，檢舉功能暫時停用 7 天'
+          ? '因多次提出惡意檢舉，檢舉功能暫時停用 7 天'
           : 'Reporting is temporarily suspended for 7 days due to repeated malicious reports.'
       );
       return false;
@@ -5386,14 +5386,14 @@ export default function App() {
       if (alreadyDismissed) {
         showToast(
           lang === 'zh'
-            ? '此訂單的檢舉案件先前已審核結案，無法再次提出凍結舉報。'
+            ? '此訂單的檢舉案件先前已審核結案，無法再次提出凍結檢舉。'
             : 'Your previous report on this order was already resolved; re-freezing is disabled.'
         );
         return false;
       }
     }
 
-    const cleanDesc = description.trim().slice(0, 1000) || '校園安全舉報提交';
+    const cleanDesc = description.trim().slice(0, 1000) || '校園安全檢舉提交';
     const taskId = order?.taskId || post?.id || '';
     if (!taskId) return false;
 
@@ -5415,6 +5415,8 @@ export default function App() {
       (!order || !order.id.startsWith('order_'));
 
     if (useRemoteReport && firebaseUser) {
+      // Core Step 1: Write main report document into `reports`
+      let reportDocId = '';
       try {
         const reportPayload: Record<string, unknown> = {
           taskId,
@@ -5436,13 +5438,64 @@ export default function App() {
         }
 
         const reportDocRef = await addDoc(collection(db, 'reports'), reportPayload);
+        reportDocId = reportDocRef.id;
+      } catch (error) {
+        console.warn('Core report write failed:', error);
+        return false;
+      }
 
+      // Core Step 2: Freeze order / chat status if this report targets an active order
+      if (order && reportedUid && /^[a-zA-Z0-9_\-]+$/.test(reportedUid)) {
+        const preStatus =
+          order.status === 'pending_approval' ||
+          order.status === 'pending_confirm' ||
+          order.status === 'in_progress' ||
+          order.status === 'completed'
+            ? order.status
+            : 'in_progress';
+        const isAlreadyFrozenOrClosed =
+          order.status === 'reported' ||
+          order.status === 'under_review' ||
+          order.status === 'terminated_violation' ||
+          order.status === 'cancelled';
+
+        handleLocalUpdateOrder(order.id, {
+          status: 'reported',
+          preReportStatus: preStatus,
+          reportedByUid: firebaseUser.uid,
+          reportedTargetUid: reportedUid,
+          frozenAtMs,
+          disputeReason: `${category}: ${cleanDesc}`,
+          disputedByUid: firebaseUser.uid,
+        });
+
+        if (!isAlreadyFrozenOrClosed) {
+          try {
+            await updateDoc(doc(db, 'orders', order.id), {
+              status: 'reported',
+              preReportStatus: preStatus,
+              reportedByUid: firebaseUser.uid,
+              reportedTargetUid: reportedUid,
+              frozenAtMs,
+              disputeReason: `${category}: ${cleanDesc}`.slice(0, 1000),
+              disputedByUid: firebaseUser.uid,
+              updatedAt: serverTimestamp(),
+            });
+          } catch (orderFreezeError) {
+            // Report is already persisted; log non-fatal freeze warning without masking success
+            console.warn('Order freeze update warning (report already created):', orderFreezeError);
+          }
+        }
+      }
+
+      // Auxiliary Step 3: Isolated internal try-catch for admin inbox notification
+      try {
         const adminNotifTitle = (
           order
-            ? `新舉報案件：${taskTitle || '校園互助'}`
+            ? `新檢舉案件：${taskTitle || '校園互助'}`
             : `新任務檢舉：${taskTitle || '校園互助'}`
         ).slice(0, 120);
-        const adminNotifMsg = `${currentUser.nickname || currentUser.name} 舉報「${getDisputeCategoryLabel(category)}」：${cleanDesc}`.slice(
+        const adminNotifMsg = `${currentUser.nickname || currentUser.name} 檢舉「${getDisputeCategoryLabel(category)}」：${cleanDesc}`.slice(
           0,
           1000
         );
@@ -5451,8 +5504,8 @@ export default function App() {
           type: 'admin_report',
           title: adminNotifTitle,
           message: adminNotifMsg,
-          reportId: reportDocRef.id,
-          eventId: `admin_rep_${reportDocRef.id}`.slice(0, 128),
+          reportId: reportDocId,
+          eventId: `admin_rep_${reportDocId}`.slice(0, 128),
           read: false,
           createdAt: serverTimestamp(),
         };
@@ -5462,30 +5515,9 @@ export default function App() {
         if (taskId && /^[a-zA-Z0-9_\-]+$/.test(taskId)) {
           adminNotifPayload.taskId = taskId;
         }
-        await addDoc(collection(db, 'notifications'), adminNotifPayload).catch(() => undefined);
-
-        if (order && reportedUid && /^[a-zA-Z0-9_\-]+$/.test(reportedUid)) {
-          const preStatus =
-            order.status === 'pending_approval' ||
-            order.status === 'pending_confirm' ||
-            order.status === 'in_progress' ||
-            order.status === 'completed'
-              ? order.status
-              : 'in_progress';
-          await updateDoc(doc(db, 'orders', order.id), {
-            status: 'reported',
-            preReportStatus: preStatus,
-            reportedByUid: firebaseUser.uid,
-            reportedTargetUid: reportedUid,
-            frozenAtMs,
-            disputeReason: `${category}: ${cleanDesc}`.slice(0, 1000),
-            disputedByUid: firebaseUser.uid,
-            updatedAt: serverTimestamp(),
-          });
-        }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, 'reports');
-        return false;
+        await addDoc(collection(db, 'notifications'), adminNotifPayload);
+      } catch (notifError) {
+        console.warn('Secondary admin notification write warning (non-fatal):', notifError);
       }
     } else {
       const localRepId = `rep_${Date.now()}`;
@@ -5507,30 +5539,6 @@ export default function App() {
       };
       setLocalReports((prev) => [localRep, ...prev]);
 
-      const adminInboxNotif: NotificationItem = {
-        id: `notif_admin_${localRepId}`,
-        eventId: `admin_rep_${localRepId}`.slice(0, 128),
-        recipientUid: 'admin_inbox',
-        type: 'admin_report',
-        categoryTab: 'received',
-        subCategory: 'reports_feedback',
-        title: (
-          order
-            ? `新舉報案件：${taskTitle || '校園互助'}`
-            : `新任務檢舉：${taskTitle || '校園互助'}`
-        ).slice(0, 120),
-        message: `${currentUser.nickname || currentUser.name} 舉報「${getDisputeCategoryLabel(category)}」：${cleanDesc}`.slice(
-          0,
-          1000
-        ),
-        reportId: localRepId,
-        orderId: order?.id,
-        taskId,
-        read: false,
-        createdAtMs: Date.now(),
-      };
-      setLocalNotifications((prev) => [adminInboxNotif, ...prev]);
-
       if (order && reportedUid) {
         const preStatus =
           order.status === 'pending_approval' ||
@@ -5549,16 +5557,44 @@ export default function App() {
           disputedByUid: currentUser.id,
         });
       }
+
+      try {
+        const adminInboxNotif: NotificationItem = {
+          id: `notif_admin_${localRepId}`,
+          eventId: `admin_rep_${localRepId}`.slice(0, 128),
+          recipientUid: 'admin_inbox',
+          type: 'admin_report',
+          categoryTab: 'received',
+          subCategory: 'reports_feedback',
+          title: (
+            order
+              ? `新檢舉案件：${taskTitle || '校園互助'}`
+              : `新任務檢舉：${taskTitle || '校園互助'}`
+          ).slice(0, 120),
+          message: `${currentUser.nickname || currentUser.name} 檢舉「${getDisputeCategoryLabel(category)}」：${cleanDesc}`.slice(
+            0,
+            1000
+          ),
+          reportId: localRepId,
+          orderId: order?.id,
+          taskId,
+          read: false,
+          createdAtMs: Date.now(),
+        };
+        setLocalNotifications((prev) => [adminInboxNotif, ...prev]);
+      } catch (notifError) {
+        console.warn('Local admin notification warning (non-fatal):', notifError);
+      }
     }
 
     showToast(
       order
         ? lang === 'zh'
-          ? '舉報憑證已送出，對話已暫時凍結並保密交由管理員審核！'
-          : 'Report submitted privately. Chat is temporarily frozen pending admin review.'
+          ? '已收到您的檢舉，對話已暫時凍結，管理員將儘速審核'
+          : 'Report received. Chat is temporarily frozen pending admin review.'
         : lang === 'zh'
-          ? '檢舉已送出，管理員將儘速審核該則任務內容。'
-          : 'Report submitted. Admins will review this task shortly.'
+          ? '已收到您的檢舉，管理員將儘速審核該則任務內容。'
+          : 'Report received. Admins will review this task shortly.'
     );
     return true;
   };
@@ -5832,7 +5868,7 @@ export default function App() {
 
             if (report.reporterId && /^[a-zA-Z0-9_\-]+$/.test(report.reporterId)) {
               const reporterMsg = isOrderReport
-                ? `您針對「${report.taskTitle || '校園互助'}」提交的舉報經管理員審核後已確認違規，該訂單已正式終止並對違規方扣除 10 分信任指數。`
+                ? `您針對「${report.taskTitle || '校園互助'}」提交的檢舉經管理員審核後已確認違規，該訂單已正式終止並對違規方扣除 10 分信任指數。`
                 : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉經管理員審核後已確認違規，系統已下架該任務並對違規方扣除 10 分信任指數。`;
               const reporterNotifPayload: Record<string, unknown> = {
                 recipientUid: report.reporterId,
@@ -5960,20 +5996,20 @@ export default function App() {
                 }
 
                 const maliciousMsg = isOrderReport
-                  ? `您針對「${report.taskTitle || '校園互助'}」提交的舉報經管理員審核後判定為惡意／不實舉報，系統已恢復該訂單對話並扣除您 10 分信任指數。${
+                  ? `您針對「${report.taskTitle || '校園互助'}」提交的檢舉經管理員審核後判定為惡意／不實檢舉，系統已恢復該訂單對話並扣除您 10 分信任指數。${
                       nextMaliciousCount >= 2
-                        ? '\n因累計達 2 次以上惡意舉報，您的檢舉功能已暫停使用 7 天。'
+                        ? '\n因累計達 2 次以上惡意檢舉，您的檢舉功能已暫停使用 7 天。'
                         : ''
                     }${adminNote ? `\n管理員備註：${adminNote}` : ''}`
-                  : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉經管理員審核後判定為惡意／不實舉報，系統已扣除您 10 分信任指數。${
+                  : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉經管理員審核後判定為惡意／不實檢舉，系統已扣除您 10 分信任指數。${
                       nextMaliciousCount >= 2
-                        ? '\n因累計達 2 次以上惡意舉報，您的檢舉功能已暫停使用 7 天。'
+                        ? '\n因累計達 2 次以上惡意檢舉，您的檢舉功能已暫停使用 7 天。'
                         : ''
                     }${adminNote ? `\n管理員備註：${adminNote}` : ''}`;
                 const reporterWarnPayload: Record<string, unknown> = {
                   recipientUid: report.reporterId,
                   type: 'malicious_report_warning',
-                  title: '惡意舉報裁決與懲戒通知',
+                  title: '惡意檢舉裁決與懲戒通知',
                   message: maliciousMsg.slice(0, 1000),
                   eventId: `notif_${report.id}_malicious`.slice(0, 128),
                   read: false,
@@ -6122,7 +6158,7 @@ export default function App() {
               type: 'report_resolved',
               title: '檢舉案件已裁決成立',
               message: isOrderReport
-                ? `您針對「${report.taskTitle || '校園互助'}」提交的舉報已裁決違規，訂單已終止。`
+                ? `您針對「${report.taskTitle || '校園互助'}」提交的檢舉已裁決違規，訂單已終止。`
                 : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉已確認違規，系統已下架該則任務。`,
               orderId: report.orderId,
               taskId: report.taskId,
@@ -6204,12 +6240,12 @@ export default function App() {
                   eventId: `notif_${report.id}_malicious`,
                   recipientUid: report.reporterId,
                   type: 'malicious_report_warning',
-                  title: '惡意舉報裁決與懲戒通知',
+                  title: '惡意檢舉裁決與懲戒通知',
                   message: (isOrderReport
-                    ? `您針對「${report.taskTitle || '校園互助'}」提交的舉報經審核判定為惡意舉報，對話已恢復並扣除您 10 分信任指數。`
-                    : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉經審核判定為惡意／不實舉報，系統已扣除您 10 分信任指數。`) +
+                    ? `您針對「${report.taskTitle || '校園互助'}」提交的檢舉經審核判定為惡意檢舉，對話已恢復並扣除您 10 分信任指數。`
+                    : `您針對任務「${report.taskTitle || '校園互助'}」提交的檢舉經審核判定為惡意／不實檢舉，系統已扣除您 10 分信任指數。`) +
                     (nextMaliciousCount >= 2
-                      ? '\n因累計達 2 次以上惡意舉報，您的檢舉功能已暫停使用 7 天。'
+                      ? '\n因累計達 2 次以上惡意檢舉，您的檢舉功能已暫停使用 7 天。'
                       : ''),
                   orderId: report.orderId,
                   taskId: report.taskId,
@@ -6270,7 +6306,7 @@ export default function App() {
         : decision === 'malicious_report'
           ? hasOrder
             ? lang === 'zh'
-              ? '已判定為惡意舉報：恢復對話、扣除舉報者 10 分並累計違規次數。'
+              ? '已判定為惡意檢舉：恢復對話、扣除檢舉者 10 分並累計違規次數。'
               : 'Flagged as malicious report: chat resumed & -10 trust pts applied to reporter.'
             : lang === 'zh'
               ? '已判定為惡意檢舉：扣除檢舉者 10 分信任指數並累計違規次數。'
@@ -6565,7 +6601,7 @@ export default function App() {
     if (order.creatorPaidConfirmed || order.accepterPaidConfirmed) {
       showToast(
         lang === 'zh'
-          ? '已進入付款／履約階段，嚴禁使用無責取消；若有爭議請直接舉報！'
+          ? '已進入付款／履約階段，嚴禁使用無責取消；若有爭議請直接檢舉！'
           : 'No-fault cancellation is strictly disabled after payment confirmation.'
       );
       return;
@@ -7541,6 +7577,8 @@ export default function App() {
               completedTasks: 0,
               avatar: profileData.avatar || baseUser.avatar,
               isVerifiedStudent: true,
+              subscribedTags: profileData.subscribedTags ?? [],
+              canTutorSubjects: profileData.canTutorSubjects ?? [],
               seenTips: mergeSeenTips(DEFAULT_SEEN_TIPS, profileData.seenTips),
             };
             setCurrentUser(nextUser);
@@ -8292,7 +8330,7 @@ export default function App() {
       {/* Stage 4: Liquid Glass Bubble Topic Selector (Post-Onboarding Tags) */}
       {!showSplash && !showFeatureTour && !showPwaGuide && !showPermissionsOnboarding && showTagsBubbleOnboarding && (
         <OnboardingTagsBubbleModal
-          initialSelectedTags={currentUser.subscribedTags}
+          initialSelectedTags={[]}
           onComplete={handleCompleteTagsBubbleOnboarding}
           lang={lang}
         />

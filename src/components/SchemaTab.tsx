@@ -130,7 +130,7 @@ export const SchemaTab: React.FC = () => {
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
               <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5 mb-2">
                 <Key className="w-3.5 h-3.5 text-amber-600" />
-                索引優化與約束 (Indexes & Constraints)
+                索引最佳化與約束 (Indexes & Constraints)
               </h4>
               <ul className="space-y-1.5 text-xs font-mono text-slate-700">
                 {currentSchema.indexes.map((idx, i) => (
