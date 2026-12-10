@@ -27,6 +27,7 @@ import {
   BiologicalSex,
   ThemePreference,
   UserBlockItem,
+  ModerationPenaltyItem,
 } from '../types';
 import {
   formatRemainingMinutes,
@@ -79,6 +80,7 @@ import {
   FileEdit,
   Rocket,
   ZoomIn,
+  AlertTriangle,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -89,6 +91,20 @@ interface ProfileViewProps {
   receivedReviews: ReviewItem[];
   reportsAgainstMe?: ReportItem[];
   myFeedbacks?: FeedbackItem[];
+  moderationPenalties?: ModerationPenaltyItem[];
+  onSubmitReviewAppeal?: (params: {
+    review: ReviewItem;
+    explanation: string;
+    evidenceUrl?: string;
+  }) => Promise<boolean> | boolean;
+  onSubmitPenaltyAppeal?: (params: {
+    penaltyEventId?: string;
+    reportId?: string;
+    points: number;
+    title: string;
+    explanation: string;
+    evidenceUrl?: string;
+  }) => Promise<boolean> | boolean;
   isAdmin?: boolean;
   pendingReportsCount?: number;
   unreadNotificationsCount?: number;
@@ -161,11 +177,58 @@ function formatGatewayDisplay(gate: string, lang: Language): string {
   return gate;
 }
 
+function formatTimestampDateTime(ms?: number): string {
+  if (!ms) return '';
+  return new Date(ms).toLocaleString('zh-TW', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+async function compressAppealEvidenceImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('READ_ERROR'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('LOAD_ERROR'));
+      img.onload = () => {
+        const maxDim = 900;
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('CANVAS_ERROR'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        let quality = 0.78;
+        let out = canvas.toDataURL('image/jpeg', quality);
+        while (out.length > 235000 && quality > 0.35) {
+          quality -= 0.1;
+          out = canvas.toDataURL('image/jpeg', quality);
+        }
+        resolve(out);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 const ReceivedReviewCard: React.FC<{
   rev: ReviewItem;
+  appealFeedback?: FeedbackItem;
+  onOpenAppeal?: (rev: ReviewItem) => void;
   onPreviewPhoto?: (url: string) => void;
   lang: Language;
-}> = ({ rev, onPreviewPhoto, lang }) => {
+}> = ({ rev, appealFeedback, onOpenAppeal, onPreviewPhoto, lang }) => {
   const displayTaskTitle = useAutoTranslateText(rev.taskTitle, lang);
   const displayComment = useAutoTranslateText(rev.comment, lang);
   const displayTags = useAutoTranslateArray(
@@ -225,6 +288,53 @@ const ReceivedReviewCard: React.FC<{
           />
         </button>
       )}
+
+      {rev.rating <= 3 && (
+        <div className="pt-1 flex items-center justify-between gap-2 border-t border-black/5 dark:border-white/10">
+          <span className="text-[10px] font-mono text-rose-600 dark:text-rose-400">
+            {appealFeedback?.appealRestored
+              ? lang === 'zh'
+                ? '扣分已撤銷 (+1)'
+                : 'Deduction waived (+1)'
+              : lang === 'zh'
+                ? `低星評價扣分 (${rev.scoreDelta < 0 ? rev.scoreDelta : -1} 分)`
+                : `Low-rating deduction (${rev.scoreDelta < 0 ? rev.scoreDelta : -1} pt)`}
+          </span>
+          {appealFeedback ? (
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                appealFeedback.appealRestored
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : appealFeedback.status === 'resolved'
+                    ? 'bg-slate-500/15 text-slate-600 dark:text-neutral-300'
+                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+              }`}
+            >
+              {appealFeedback.appealRestored
+                ? lang === 'zh'
+                  ? '上訴核准已撤銷'
+                  : 'Appeal Approved'
+                : appealFeedback.status === 'resolved'
+                  ? lang === 'zh'
+                    ? '上訴已結案'
+                    : 'Appeal Closed'
+                  : lang === 'zh'
+                    ? '評價上訴審核中'
+                    : 'Appeal Pending'}
+            </span>
+          ) : (
+            onOpenAppeal && (
+              <button
+                type="button"
+                onClick={() => onOpenAppeal(rev)}
+                className="px-2.5 py-1 rounded-full bg-white/80 dark:bg-white/[0.1] border border-slate-300/80 dark:border-white/20 text-[10px] font-bold text-slate-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/20 cursor-pointer"
+              >
+                {lang === 'zh' ? '對此評價提出上訴' : 'Appeal Review'}
+              </button>
+            )
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -232,16 +342,21 @@ const ReceivedReviewCard: React.FC<{
 // Clean 5-Element Card for Order items (matches CleanTaskCard #12 & #33)
 const CleanOrderCard: React.FC<{
   order: OrderItem;
+  currentUserId?: string;
   nowMs: number;
   onSelect?: (order: OrderItem) => void;
   lang: Language;
-}> = ({ order, nowMs, onSelect, lang }) => {
+}> = ({ order, currentUserId, nowMs, onSelect, lang }) => {
   const displayTitle = useAutoTranslateText(order.taskTitle, lang, order.taskTitleEn);
   const localizedLoc = useAutoTranslateLocation(
     order.taskLocation,
     lang,
     order.taskLocationEn
   );
+  const isCreator = currentUserId ? order.creatorUid === currentUserId : false;
+  const stage1BothConfirmed = Boolean(order.creatorPaidConfirmed && order.accepterPaidConfirmed);
+  const myStage1Confirmed = isCreator ? order.creatorPaidConfirmed : order.accepterPaidConfirmed;
+  const peerStage1Confirmed = isCreator ? order.accepterPaidConfirmed : order.creatorPaidConfirmed;
 
   const isEmergency = order.taskCategory === 'emergency';
   const liveMins = getLiveRemainingMinutes({ expireAtMs: order.taskExpireAt }, nowMs);
@@ -302,6 +417,39 @@ const CleanOrderCard: React.FC<{
           <span>{timeText}</span>
         </span>
       </div>
+
+      {order.status === 'in_progress' && (
+        <div className="mt-2.5 pt-2 border-t border-black/5 dark:border-white/10 flex items-center justify-between gap-2 text-[11px]">
+          <span
+            className={`font-semibold ${
+              stage1BothConfirmed
+                ? 'text-emerald-700 dark:text-emerald-300'
+                : myStage1Confirmed
+                  ? 'text-slate-600 dark:text-neutral-300'
+                  : 'text-amber-700 dark:text-amber-300'
+            }`}
+          >
+            {stage1BothConfirmed
+              ? lang === 'zh'
+                ? '雙方已完成第一階段確認 · 可點擊「完成訂單」'
+                : 'Stage 1 complete — ready to finish order'
+              : myStage1Confirmed
+                ? lang === 'zh'
+                  ? '已確認（等待對方確認中）'
+                  : 'Confirmed (awaiting peer)'
+                : peerStage1Confirmed
+                  ? lang === 'zh'
+                    ? '對方已確認 · 請進聊天室完成第一階段確認'
+                    : 'Peer confirmed — open chat to confirm'
+                  : lang === 'zh'
+                    ? '進行中 · 請於聊天室先完成第一階段確認'
+                    : 'Stage 1 fulfillment pending in chat'}
+          </span>
+          <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 shrink-0">
+            {lang === 'zh' ? '進入聊天室 →' : 'Open Chat →'}
+          </span>
+        </div>
+      )}
     </button>
   );
 };
@@ -313,6 +461,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   receivedReviews,
   reportsAgainstMe = [],
   myFeedbacks = [],
+  moderationPenalties = [],
+  onSubmitReviewAppeal,
+  onSubmitPenaltyAppeal,
   unreadNotificationsCount = 0,
   underReviewTaskIds,
   themePreference = 'system',
@@ -360,6 +511,108 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [showReviewsModal, setShowReviewsModal] = useState<boolean>(false);
   const [previewReviewPhotoUrl, setPreviewReviewPhotoUrl] = useState<string | null>(null);
   const [publishingDraftId, setPublishingDraftId] = useState<string | null>(null);
+  const [appealTarget, setAppealTarget] = useState<
+    | {
+        mode: 'review';
+        review: ReviewItem;
+      }
+    | {
+        mode: 'penalty';
+        penaltyEventId?: string;
+        reportId?: string;
+        points: number;
+        title: string;
+      }
+    | null
+  >(null);
+  const [appealExplanation, setAppealExplanation] = useState<string>('');
+  const [appealEvidenceUrl, setAppealEvidenceUrl] = useState<string>('');
+  const [isProcessingAppealPhoto, setIsProcessingAppealPhoto] = useState<boolean>(false);
+  const [isSubmittingAppeal, setIsSubmittingAppeal] = useState<boolean>(false);
+  const appealFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const openReviewAppealModal = (review: ReviewItem) => {
+    setAppealTarget({ mode: 'review', review });
+    setAppealExplanation('');
+    setAppealEvidenceUrl('');
+  };
+
+  const openPenaltyAppealModal = (params: {
+    penaltyEventId?: string;
+    reportId?: string;
+    points: number;
+    title: string;
+  }) => {
+    setAppealTarget({ mode: 'penalty', ...params });
+    setAppealExplanation('');
+    setAppealEvidenceUrl('');
+  };
+
+  const handleAppealEvidenceFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || isProcessingAppealPhoto) return;
+    if (!file.type.startsWith('image/')) {
+      onShowToast?.(lang === 'zh' ? '請選擇圖片檔案' : 'Please select an image file');
+      return;
+    }
+    setIsProcessingAppealPhoto(true);
+    try {
+      const compressed = await compressAppealEvidenceImage(file);
+      if (compressed.length > 240000) {
+        onShowToast?.(
+          lang === 'zh' ? '圖片容量過大，請選擇較小的截圖' : 'Image too large, pick a smaller screenshot'
+        );
+        return;
+      }
+      setAppealEvidenceUrl(compressed);
+    } catch {
+      onShowToast?.(lang === 'zh' ? '圖片處理失敗，請再試一次' : 'Failed to process image');
+    } finally {
+      setIsProcessingAppealPhoto(false);
+    }
+  };
+
+  const handleSubmitAppealForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!appealTarget || isSubmittingAppeal || isProcessingAppealPhoto) return;
+    const cleanExp = appealExplanation.trim();
+    if (!cleanExp) {
+      onShowToast?.(lang === 'zh' ? '請簡述您的上訴理由' : 'Please provide an explanation');
+      return;
+    }
+    setIsSubmittingAppeal(true);
+    try {
+      let ok = false;
+      if (appealTarget.mode === 'review' && onSubmitReviewAppeal) {
+        ok = Boolean(
+          await onSubmitReviewAppeal({
+            review: appealTarget.review,
+            explanation: cleanExp,
+            evidenceUrl: appealEvidenceUrl || undefined,
+          })
+        );
+      } else if (appealTarget.mode === 'penalty' && onSubmitPenaltyAppeal) {
+        ok = Boolean(
+          await onSubmitPenaltyAppeal({
+            penaltyEventId: appealTarget.penaltyEventId,
+            reportId: appealTarget.reportId,
+            points: appealTarget.points,
+            title: appealTarget.title,
+            explanation: cleanExp,
+            evidenceUrl: appealEvidenceUrl || undefined,
+          })
+        );
+      }
+      if (ok) {
+        setAppealTarget(null);
+        setAppealExplanation('');
+        setAppealEvidenceUrl('');
+      }
+    } finally {
+      setIsSubmittingAppeal(false);
+    }
+  };
 
   const bookmarkedTasksList = useMemo(() => {
     const ids = new Set(currentUser.bookmarkedTaskIds || []);
@@ -983,6 +1236,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <CleanOrderCard
                   key={ord.id}
                   order={ord}
+                  currentUserId={currentUser.id}
                   nowMs={nowMs}
                   onSelect={onOpenOrder}
                   lang={lang}
@@ -1003,6 +1257,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <CleanOrderCard
                   key={ord.id}
                   order={ord}
+                  currentUserId={currentUser.id}
                   nowMs={nowMs}
                   onSelect={onOpenOrder}
                   lang={lang}
@@ -2396,15 +2651,47 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </h4>
 
                 {(() => {
-                  const restoredAppeals = myFeedbacks.filter(
-                    (f) => f.category === 'appeal' && Boolean(f.appealRestored)
+                  const reviewAppealByReviewId = new Map<string, FeedbackItem>();
+                  const reportAppealByReportId = new Map<string, FeedbackItem>();
+                  const penaltyAppealByEventId = new Map<string, FeedbackItem>();
+                  myFeedbacks.forEach((f) => {
+                    if (f.category === 'review_appeal' && f.reviewId && !reviewAppealByReviewId.has(f.reviewId)) {
+                      reviewAppealByReviewId.set(f.reviewId, f);
+                    }
+                    if (f.category === 'appeal' && f.reportId && !reportAppealByReportId.has(f.reportId)) {
+                      reportAppealByReportId.set(f.reportId, f);
+                    }
+                    if (
+                      f.category === 'appeal' &&
+                      f.penaltyEventId &&
+                      !penaltyAppealByEventId.has(f.penaltyEventId)
+                    ) {
+                      penaltyAppealByEventId.set(f.penaltyEventId, f);
+                    }
+                  });
+
+                  const legacyRestoredAppeals = myFeedbacks.filter(
+                    (f) =>
+                      f.category === 'appeal' &&
+                      Boolean(f.appealRestored) &&
+                      !f.penaltyEventId &&
+                      !f.reportId
                   );
                   const activeModPenalty = currentUser.moderationPenaltyPoints ?? 0;
+                  const trackedUnrestoredModSum = moderationPenalties
+                    .filter((p) => !p.restored)
+                    .reduce((acc, p) => acc + p.points, 0);
+                  const legacyModRemainder = Math.max(0, activeModPenalty - trackedUnrestoredModSum);
+                  const visibleReviews = receivedReviews.filter(
+                    (r) => r.scoreDelta !== 0 || r.rating <= 3
+                  );
+
                   const hasAnyEntries =
-                    receivedReviews.filter((r) => r.scoreDelta !== 0).length > 0 ||
+                    visibleReviews.length > 0 ||
                     reportsAgainstMe.length > 0 ||
-                    activeModPenalty > 0 ||
-                    restoredAppeals.length > 0;
+                    moderationPenalties.length > 0 ||
+                    legacyModRemainder > 0 ||
+                    legacyRestoredAppeals.length > 0;
 
                   if (!hasAnyEntries) {
                     return (
@@ -2418,7 +2705,127 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                   return (
                     <div className="divide-y divide-black/5 dark:divide-white/10 border border-white/60 dark:border-white/15 rounded-xl overflow-hidden">
-                      {restoredAppeals.map((fb) => {
+                      {moderationPenalties.map((pen) => {
+                        const linkedAppeal =
+                          penaltyAppealByEventId.get(pen.id) ||
+                          (pen.appealFeedbackId
+                            ? myFeedbacks.find((f) => f.id === pen.appealFeedbackId)
+                            : undefined);
+                        const isRestored = pen.restored || Boolean(linkedAppeal?.appealRestored);
+                        const tsText = formatTimestampDateTime(pen.createdAtMs);
+                        return (
+                          <div
+                            key={`modpen_${pen.id}`}
+                            className={`px-3.5 py-2.5 flex items-start justify-between gap-2 ${
+                              isRestored
+                                ? 'bg-emerald-50/55 dark:bg-emerald-950/30'
+                                : 'bg-rose-50/50 dark:bg-rose-950/30'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <p
+                                className={`font-semibold truncate ${
+                                  isRestored
+                                    ? 'text-emerald-800 dark:text-emerald-300'
+                                    : 'text-rose-700 dark:text-rose-300'
+                                }`}
+                              >
+                                {lang === 'zh'
+                                  ? `安全審查違規扣分｜${pen.contextLabel}`
+                                  : `Safety Violation｜${pen.contextLabel}`}
+                              </p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-2">
+                                {tsText ? `${tsText} · ` : ''}
+                                {pen.reason}
+                              </p>
+                              <div className="pt-0.5">
+                                {isRestored ? (
+                                  <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                                    {lang === 'zh' ? '上訴核准已撤銷' : 'Appeal Approved'}
+                                  </span>
+                                ) : pen.appealed || linkedAppeal ? (
+                                  <span className="inline-block px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+                                    {linkedAppeal?.status === 'resolved'
+                                      ? lang === 'zh'
+                                        ? '上訴已結案'
+                                        : 'Appeal Closed'
+                                      : lang === 'zh'
+                                        ? '上訴審核中'
+                                        : 'Appeal Pending'}
+                                  </span>
+                                ) : (
+                                  onSubmitPenaltyAppeal && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        openPenaltyAppealModal({
+                                          penaltyEventId: pen.id,
+                                          points: pen.points,
+                                          title:
+                                            lang === 'zh'
+                                              ? `安全審查違規扣分（${pen.contextLabel}｜${tsText}）`
+                                              : `Safety Violation (${pen.contextLabel})`,
+                                        })
+                                      }
+                                      className="px-2.5 py-0.5 rounded-full bg-white/85 dark:bg-white/[0.1] border border-rose-300/80 dark:border-rose-500/40 text-[10px] font-bold text-rose-700 dark:text-rose-200 hover:bg-white cursor-pointer"
+                                    >
+                                      {lang === 'zh' ? '提出上訴' : 'Submit Appeal'}
+                                    </button>
+                                  )
+                                )}
+                              </div>
+                            </div>
+                            <span
+                              className={`font-mono font-bold tabular-nums shrink-0 ${
+                                isRestored
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-rose-600 dark:text-rose-400'
+                              }`}
+                            >
+                              {isRestored ? `+${pen.points}` : `-${pen.points}`}
+                            </span>
+                          </div>
+                        );
+                      })}
+
+                      {legacyModRemainder > 0 && (
+                        <div className="px-3.5 py-2.5 flex items-start justify-between gap-2 bg-rose-50/50 dark:bg-rose-950/30">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="font-semibold text-rose-700 dark:text-rose-300 truncate">
+                              {lang === 'zh'
+                                ? '安全審查違規扣分（既有紀錄）'
+                                : 'Safety Moderation Penalty (Legacy)'}
+                            </p>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                              {lang === 'zh'
+                                ? '若為誤判可點擊下方提出上訴覆核'
+                                : 'Submit an appeal for admin review'}
+                            </p>
+                            {onSubmitPenaltyAppeal && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openPenaltyAppealModal({
+                                    points: legacyModRemainder,
+                                    title:
+                                      lang === 'zh'
+                                        ? '安全審查違規扣分（既有紀錄）'
+                                        : 'Safety Moderation Penalty',
+                                  })
+                                }
+                                className="px-2.5 py-0.5 rounded-full bg-white/85 dark:bg-white/[0.1] border border-rose-300/80 dark:border-rose-500/40 text-[10px] font-bold text-rose-700 dark:text-rose-200 hover:bg-white cursor-pointer"
+                              >
+                                {lang === 'zh' ? '提出上訴' : 'Submit Appeal'}
+                              </button>
+                            )}
+                          </div>
+                          <span className="font-mono font-bold text-rose-600 dark:text-rose-400 tabular-nums shrink-0">
+                            -{legacyModRemainder}
+                          </span>
+                        </div>
+                      )}
+
+                      {legacyRestoredAppeals.map((fb) => {
                         const pts = typeof fb.penaltyPoints === 'number' ? fb.penaltyPoints : 5;
                         return (
                           <div
@@ -2442,67 +2849,164 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         );
                       })}
 
-                      {activeModPenalty > 0 && (
-                        <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-rose-50/50 dark:bg-rose-950/30">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-rose-700 dark:text-rose-300 truncate">
-                              {lang === 'zh' ? 'AI 安全審核違規扣分' : 'AI Safety Moderation Penalty'}
-                            </p>
-                            <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                              {lang === 'zh' ? '若為誤判可透過客服提交上訴覆核' : 'Submit an appeal if false positive'}
-                            </p>
-                          </div>
-                          <span className="font-mono font-bold text-rose-600 dark:text-rose-400 tabular-nums shrink-0">
-                            -{activeModPenalty}
-                          </span>
-                        </div>
-                      )}
-
-                      {reportsAgainstMe.map((rep) => (
-                        <div
-                          key={rep.id}
-                          className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-rose-50/50 dark:bg-rose-950/30"
-                        >
-                          <div className="min-w-0">
-                            <p className="font-semibold text-rose-700 dark:text-rose-300 truncate">
-                              {rep.taskTitle || (lang === 'zh' ? '違規裁決扣分' : 'Violation Penalty')}
-                            </p>
-                            <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                              {rep.createdAt}
-                            </p>
-                          </div>
-                          <span className="font-mono font-bold text-rose-600 dark:text-rose-400 tabular-nums shrink-0">
-                            -10
-                          </span>
-                        </div>
-                      ))}
-
-                      {receivedReviews
-                        .filter((r) => r.scoreDelta !== 0)
-                        .map((rev) => (
+                      {reportsAgainstMe.map((rep) => {
+                        const repAppeal = reportAppealByReportId.get(rep.id);
+                        const isWaived = Boolean(repAppeal?.appealRestored);
+                        return (
                           <div
-                            key={rev.id}
-                            className="px-3.5 py-2.5 flex items-center justify-between gap-2"
+                            key={rep.id}
+                            className={`px-3.5 py-2.5 flex items-start justify-between gap-2 ${
+                              isWaived
+                                ? 'bg-emerald-50/55 dark:bg-emerald-950/30'
+                                : 'bg-rose-50/50 dark:bg-rose-950/30'
+                            }`}
                           >
-                            <div className="min-w-0">
-                              <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
-                                {rev.taskTitle || rev.reviewerName}
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <p
+                                className={`font-semibold truncate ${
+                                  isWaived
+                                    ? 'text-emerald-800 dark:text-emerald-300'
+                                    : 'text-rose-700 dark:text-rose-300'
+                                }`}
+                              >
+                                {lang === 'zh'
+                                  ? `違規裁決扣分｜${rep.taskTitle || '校園互助'}`
+                                  : `Violation Penalty｜${rep.taskTitle || 'Order'}`}
                               </p>
                               <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                                ★ {rev.rating} · {rev.reviewerName}
+                                {rep.createdAt}
                               </p>
+                              <div className="pt-0.5">
+                                {isWaived ? (
+                                  <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                                    {lang === 'zh' ? '上訴核准已撤銷' : 'Appeal Approved'}
+                                  </span>
+                                ) : repAppeal ? (
+                                  <span className="inline-block px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+                                    {repAppeal.status === 'resolved'
+                                      ? lang === 'zh'
+                                        ? '上訴已結案'
+                                        : 'Appeal Closed'
+                                      : lang === 'zh'
+                                        ? '上訴審核中'
+                                        : 'Appeal Pending'}
+                                  </span>
+                                ) : (
+                                  onSubmitPenaltyAppeal && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        openPenaltyAppealModal({
+                                          reportId: rep.id,
+                                          points: 10,
+                                          title:
+                                            lang === 'zh'
+                                              ? `違規裁決扣分（${rep.taskTitle || '校園互助'}｜${rep.createdAt}）`
+                                              : `Violation Penalty (${rep.taskTitle || 'Order'})`,
+                                        })
+                                      }
+                                      className="px-2.5 py-0.5 rounded-full bg-white/85 dark:bg-white/[0.1] border border-rose-300/80 dark:border-rose-500/40 text-[10px] font-bold text-rose-700 dark:text-rose-200 hover:bg-white cursor-pointer"
+                                    >
+                                      {lang === 'zh' ? '提出上訴' : 'Submit Appeal'}
+                                    </button>
+                                  )
+                                )}
+                              </div>
                             </div>
                             <span
                               className={`font-mono font-bold tabular-nums shrink-0 ${
-                                rev.scoreDelta > 0
-                                  ? 'text-slate-900 dark:text-neutral-100'
+                                isWaived
+                                  ? 'text-emerald-700 dark:text-emerald-400'
                                   : 'text-rose-600 dark:text-rose-400'
                               }`}
                             >
-                              {rev.scoreDelta > 0 ? `+${rev.scoreDelta}` : rev.scoreDelta}
+                              {isWaived ? '+10' : '-10'}
                             </span>
                           </div>
-                        ))}
+                        );
+                      })}
+
+                      {visibleReviews.map((rev) => {
+                        const isLowStar = rev.rating <= 3;
+                        const revAppeal = reviewAppealByReviewId.get(rev.id);
+                        const isWaived = Boolean(revAppeal?.appealRestored);
+                        const revTime = formatTimestampDateTime(rev.createdAtMs);
+                        const displayDelta =
+                          rev.scoreDelta > 0
+                            ? `+${rev.scoreDelta}`
+                            : rev.scoreDelta < 0
+                              ? `${rev.scoreDelta}`
+                              : isLowStar
+                                ? '-1'
+                                : '+1';
+
+                        return (
+                          <div
+                            key={rev.id}
+                            className={`px-3.5 py-2.5 flex items-start justify-between gap-2 ${
+                              isWaived ? 'bg-emerald-50/45 dark:bg-emerald-950/20' : ''
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                {isLowStar
+                                  ? lang === 'zh'
+                                    ? `收到低星評價（★1～★3）｜${rev.taskTitle || rev.reviewerName}`
+                                    : `Low Rating (★${rev.rating})｜${rev.taskTitle || rev.reviewerName}`
+                                  : lang === 'zh'
+                                    ? `獲得好評（★${rev.rating}）｜${rev.taskTitle || rev.reviewerName}`
+                                    : `Positive Review (★${rev.rating})｜${rev.taskTitle || rev.reviewerName}`}
+                              </p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                ★ {rev.rating} · {rev.reviewerName}
+                                {revTime ? ` · ${revTime}` : ''}
+                              </p>
+                              {isLowStar && (
+                                <div className="pt-0.5">
+                                  {isWaived ? (
+                                    <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                                      {lang === 'zh' ? '上訴核准已撤銷' : 'Appeal Approved'}
+                                    </span>
+                                  ) : revAppeal ? (
+                                    <span className="inline-block px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+                                      {revAppeal.status === 'resolved'
+                                        ? lang === 'zh'
+                                          ? '評價上訴已結案'
+                                          : 'Appeal Closed'
+                                        : lang === 'zh'
+                                          ? '評價上訴審核中'
+                                          : 'Appeal Pending'}
+                                    </span>
+                                  ) : (
+                                    onSubmitReviewAppeal && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openReviewAppealModal(rev)}
+                                        className="px-2.5 py-0.5 rounded-full bg-white/85 dark:bg-white/[0.1] border border-slate-300/80 dark:border-white/20 text-[10px] font-bold text-slate-800 dark:text-neutral-100 hover:bg-white cursor-pointer"
+                                      >
+                                        {lang === 'zh' ? '對此評價提出上訴' : 'Appeal Review'}
+                                      </button>
+                                    )
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                            <span
+                              className={`font-mono font-bold tabular-nums shrink-0 ${
+                                isWaived
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : isLowStar || rev.scoreDelta < 0
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : 'text-slate-900 dark:text-neutral-100'
+                              }`}
+                            >
+                              {isWaived
+                                ? `+${Math.max(1, Math.abs(rev.scoreDelta || 1))}`
+                                : displayDelta}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   );
                 })()}
@@ -2511,13 +3015,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="p-3 rounded-xl bg-white/40 dark:bg-white/[0.04] text-[11px] text-slate-500 dark:text-neutral-400 space-y-1 leading-relaxed">
                 <p>
                   {lang === 'zh'
-                    ? '• 4–5 星好評：一般任務 +1 分，緊急／剩食／免費互助 +2 分'
-                    : '• 4–5★ review: +1 pt (+2 pts for SOS/Leftovers/Free Aid)'}
+                    ? '• 4–5 星好評：+1 分｜1–3 星低分評價：-1 分（可附截圖提出上訴）'
+                    : '• 4–5★ review: +1 pt | 1–3★ review: -1 pt (appealable with screenshot)'}
                 </p>
                 <p>
                   {lang === 'zh'
-                    ? '• 1–2 星負評：-3 分 · AI 審核違規：-5 分（上訴核准可恢復）· 裁決違規：-10 分'
-                    : '• 1–2★ review: -3 pts · AI moderation: -5 pts (appealable) · Violation: -10 pts'}
+                    ? '• 安全審查違規：每次獨立紀錄 -5 分｜管理員裁決違規：-10 分（皆可逐筆上訴）'
+                    : '• Safety violation: -5 pts per event | Confirmed report: -10 pts (appealable)'}
                 </p>
               </div>
             </div>
@@ -2567,16 +3071,189 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     : 'No reviews yet. Complete campus orders to earn reviews!'}
                 </div>
               ) : (
-                receivedReviews.map((rev) => (
-                  <ReceivedReviewCard
-                    key={rev.id}
-                    rev={rev}
-                    onPreviewPhoto={(url) => setPreviewReviewPhotoUrl(url)}
-                    lang={lang}
-                  />
-                ))
+                receivedReviews.map((rev) => {
+                  const appealFb = myFeedbacks.find(
+                    (f) => f.category === 'review_appeal' && f.reviewId === rev.id
+                  );
+                  return (
+                    <ReceivedReviewCard
+                      key={rev.id}
+                      rev={rev}
+                      appealFeedback={appealFb}
+                      onOpenAppeal={onSubmitReviewAppeal ? openReviewAppealModal : undefined}
+                      onPreviewPhoto={(url) => setPreviewReviewPhotoUrl(url)}
+                      lang={lang}
+                    />
+                  );
+                })
               )}
             </div>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Individual Review / Penalty Appeal Modal (with Screenshot Evidence) */}
+      {appealTarget && (
+        <div
+          className={`fixed inset-0 z-[65] flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}
+          onClick={() => setAppealTarget(null)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={SPRING_PHYSICS}
+            className={`relative rounded-[28px] max-w-md w-full overflow-hidden text-xs flex flex-col max-h-[86vh] ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={`px-5 pt-[max(env(safe-area-inset-top),16px)] sm:pt-4 pb-4 flex items-center justify-between ${CHARCOAL_MODAL_HEADER}`}>
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50 truncate">
+                  {appealTarget.mode === 'review'
+                    ? lang === 'zh'
+                      ? '對此評價提出上訴'
+                      : 'Appeal Low-Star Review'
+                    : lang === 'zh'
+                      ? '提出信任扣分上訴'
+                      : 'Appeal Trust Deduction'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAppealTarget(null)}
+                className="w-8 h-8 rounded-full bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitAppealForm} className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div className="p-3.5 rounded-2xl bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 space-y-1.5">
+                {appealTarget.mode === 'review' ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900 dark:text-neutral-50 truncate">
+                        {appealTarget.review.taskTitle || appealTarget.review.reviewerName}
+                      </span>
+                      <span className="font-mono font-bold text-rose-600 dark:text-rose-400 shrink-0">
+                        ★ {appealTarget.review.rating} · {appealTarget.review.scoreDelta < 0 ? appealTarget.review.scoreDelta : -1}
+                      </span>
+                    </div>
+                    {appealTarget.review.comment && (
+                      <p className="text-[11px] text-slate-600 dark:text-neutral-300 leading-relaxed">
+                        {appealTarget.review.comment}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900 dark:text-neutral-50">
+                      {appealTarget.title}
+                    </span>
+                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400 shrink-0">
+                      -{appealTarget.points}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block font-bold text-slate-700 dark:text-neutral-200">
+                  {lang === 'zh' ? '上訴說明（必填）' : 'Appeal Explanation (Required)'}
+                </label>
+                <textarea
+                  rows={4}
+                  maxLength={500}
+                  required
+                  value={appealExplanation}
+                  onChange={(e) => setAppealExplanation(e.target.value)}
+                  placeholder={
+                    appealTarget.mode === 'review'
+                      ? lang === 'zh'
+                        ? '請說明實際履約過程、為何該評價與事實不符，管理員核實後將撤銷扣分並恢復信任分數...'
+                        : 'Explain what happened and why this review deduction should be waived...'
+                      : lang === 'zh'
+                        ? '請說明為何該筆扣分屬誤判或請求人工覆核的原因...'
+                        : 'Explain why this deduction should be reviewed by an admin...'
+                  }
+                  className="w-full rounded-2xl bg-white/65 dark:bg-white/[0.07] border border-white/80 dark:border-white/15 p-3 text-xs text-slate-900 dark:text-neutral-50 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="block font-bold text-slate-700 dark:text-neutral-200">
+                  {lang === 'zh' ? '佐證截圖（選填，建議附上對話或面交證明）' : 'Evidence Screenshot (Optional)'}
+                </label>
+                <input
+                  ref={appealFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => void handleAppealEvidenceFileChange(e)}
+                />
+                {appealEvidenceUrl ? (
+                  <div className="relative inline-block rounded-2xl overflow-hidden border border-white/80 dark:border-white/15 bg-white/50 dark:bg-white/[0.06] p-1.5">
+                    <img
+                      src={appealEvidenceUrl}
+                      alt="Appeal evidence"
+                      className="max-h-40 rounded-xl object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setAppealEvidenceUrl('')}
+                      aria-label={lang === 'zh' ? '移除截圖' : 'Remove screenshot'}
+                      className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-black/75 text-white flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isProcessingAppealPhoto}
+                    onClick={() => appealFileInputRef.current?.click()}
+                    className="w-full py-3 rounded-2xl border border-dashed border-slate-300/90 dark:border-white/20 bg-white/45 dark:bg-white/[0.04] hover:bg-white/75 dark:hover:bg-white/[0.08] text-slate-700 dark:text-neutral-200 font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {isProcessingAppealPhoto ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Camera className="w-4 h-4" />
+                    )}
+                    <span>
+                      {isProcessingAppealPhoto
+                        ? lang === 'zh'
+                          ? '圖片壓縮中...'
+                          : 'Processing...'
+                        : lang === 'zh'
+                          ? '上傳佐證截圖'
+                          : 'Upload Screenshot'}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setAppealTarget(null)}
+                  className="flex-1 py-2.5 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 font-semibold text-slate-700 dark:text-neutral-200 hover:bg-white cursor-pointer"
+                >
+                  {lang === 'zh' ? '取消' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingAppeal || isProcessingAppealPhoto}
+                  className={`flex-1 py-2.5 px-4 rounded-full font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
+                >
+                  {isSubmittingAppeal ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>{lang === 'zh' ? '送出上訴申請' : 'Submit Appeal'}</span>
+                </button>
+              </div>
+            </form>
           </motion.div>
         </div>
       )}

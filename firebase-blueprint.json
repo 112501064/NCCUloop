@@ -253,10 +253,15 @@
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "format": "email", "maxLength": 128, "pattern": "^[a-zA-Z0-9._%+\\-]+@g\\.nccu\\.edu\\.tw$" },
         "nickname": { "type": "string", "maxLength": 64 },
-        "category": { "type": "string", "enum": ["bug_report", "sex_change", "suggestion", "appeal"] },
+        "category": { "type": "string", "enum": ["bug_report", "sex_change", "suggestion", "appeal", "review_appeal"] },
         "content": { "type": "string", "maxLength": 2000 },
         "penaltyPoints": { "type": "number" },
         "appealRestored": { "type": "boolean" },
+        "reviewId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "penaltyEventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "evidenceUrl": { "type": "string", "maxLength": 240000 },
         "status": { "type": "string", "enum": ["pending", "in_progress", "resolved"] },
         "adminReply": { "type": "string", "maxLength": 1000 },
         "reviewedBy": { "type": "string", "maxLength": 128 },
@@ -265,6 +270,24 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "nickname", "category", "content", "status", "createdAt", "updatedAt"]
+    },
+    "ModerationPenaltyItem": {
+      "title": "ModerationPenaltyItem",
+      "description": "Per-event AI safety moderation deduction record stored under moderation_penalties/{penaltyId}",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "maxLength": 500 },
+        "contextLabel": { "type": "string", "maxLength": 100 },
+        "points": { "type": "number" },
+        "appealed": { "type": "boolean" },
+        "appealFeedbackId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "restored": { "type": "boolean" },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "reason", "contextLabel", "points", "appealed", "restored", "createdAt", "createdAtMs"]
     },
     "UserBlockItem": {
       "title": "UserBlockItem",
@@ -314,7 +337,11 @@
     },
     "/feedbacks/{feedbackId}": {
       "schema": { "$ref": "#/entities/FeedbackItem" },
-      "description": "User feedback & admin support tickets"
+      "description": "User feedback, appeals & admin support tickets"
+    },
+    "/moderation_penalties/{penaltyId}": {
+      "schema": { "$ref": "#/entities/ModerationPenaltyItem" },
+      "description": "Individual timestamped safety moderation deduction records"
     },
     "/user_blocks/{blockId}": {
       "schema": { "$ref": "#/entities/UserBlockItem" },

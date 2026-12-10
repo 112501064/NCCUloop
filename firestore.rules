@@ -295,7 +295,7 @@ service cloud.firestore {
         && (!('tags' in data) || (data.tags is list && data.tags.size() <= 6 && (data.tags.size() == 0 || data.tags[0] is string)))
         && (!('comment' in data) || (data.comment is string && data.comment.size() <= 500))
         && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 240000))
-        && data.scoreDelta in [-3, 0, 1, 2]
+        && data.scoreDelta in [-3, -1, 0, 1, 2]
         && data.createdAt is timestamp;
     }
 
@@ -349,22 +349,47 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'email', 'nickname', 'category', 'content',
           'penaltyPoints', 'appealRestored',
+          'reviewId', 'orderId', 'reportId', 'penaltyEventId', 'evidenceUrl',
           'status', 'adminReply', 'reviewedBy', 'reviewedAtMs',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.uid)
         && data.email is string && data.email.size() <= 128
         && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 64
-        && data.category in ['bug_report', 'sex_change', 'suggestion', 'appeal']
+        && data.category in ['bug_report', 'sex_change', 'suggestion', 'appeal', 'review_appeal']
         && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
         && (!('penaltyPoints' in data) || (data.penaltyPoints is number && data.penaltyPoints >= 0 && data.penaltyPoints <= 100))
         && (!('appealRestored' in data) || data.appealRestored is bool)
+        && (!('reviewId' in data) || isValidId(data.reviewId))
+        && (!('orderId' in data) || isValidId(data.orderId))
+        && (!('reportId' in data) || isValidId(data.reportId))
+        && (!('penaltyEventId' in data) || isValidId(data.penaltyEventId))
+        && (!('evidenceUrl' in data) || (data.evidenceUrl is string && data.evidenceUrl.size() <= 240000))
         && data.status in ['pending', 'in_progress', 'resolved']
         && (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 1000))
         && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
         && (!('reviewedAtMs' in data) || data.reviewedAtMs is number)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidModerationPenalty(data) {
+      return data.keys().hasAll(['uid', 'reason', 'contextLabel', 'points', 'appealed', 'restored', 'createdAt', 'createdAtMs'])
+        && data.keys().hasOnly([
+          'uid', 'reason', 'contextLabel', 'points',
+          'appealed', 'appealFeedbackId', 'restored',
+          'createdAt', 'createdAtMs', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 500
+        && data.contextLabel is string && data.contextLabel.size() >= 1 && data.contextLabel.size() <= 100
+        && data.points is number && data.points >= 1 && data.points <= 5
+        && data.appealed is bool
+        && (!('appealFeedbackId' in data) || isValidId(data.appealFeedbackId))
+        && data.restored is bool
+        && data.createdAt is timestamp
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidUserBlock(data) {
@@ -795,6 +820,47 @@ service cloud.firestore {
       allow delete: if isValidId(blockId)
         && isNccuStudent()
         && (existing().blockerUid == request.auth.uid || isAdmin());
+    }
+
+    // 9. Per-Event Safety Moderation Penalties (Timestamped individual penalty logs)
+    match /moderation_penalties/{penaltyId} {
+      allow get: if isValidId(penaltyId)
+        && isNccuStudent()
+        && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isNccuStudent()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(penaltyId)
+        && isNccuStudent()
+        && isValidModerationPenalty(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().appealed == false
+        && incoming().restored == false
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(penaltyId)
+        && isNccuStudent()
+        && isValidModerationPenalty(incoming())
+        && incoming().uid == existing().uid
+        && incoming().reason == existing().reason
+        && incoming().contextLabel == existing().contextLabel
+        && incoming().points == existing().points
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(existing().uid)
+            && existing().appealed == false
+            && incoming().appealed == true
+            && incoming().restored == existing().restored
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'appealed', 'appealFeedbackId', 'updatedAt'
+            ]))
+          ||
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'restored', 'appealed', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
     }
   }
 }

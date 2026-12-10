@@ -622,10 +622,16 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       ? order.accepterPaidConfirmed
       : order.creatorPaidConfirmed;
 
-  const isPaymentSettled = isFreeOrder || (payerConfirmed && payeeConfirmed);
+  const isStage1BothConfirmed = Boolean(
+    order.creatorPaidConfirmed && order.accepterPaidConfirmed
+  );
+  const isPaymentSettled = isStage1BothConfirmed;
   const myPaidConfirmed = isCreator
     ? order.creatorPaidConfirmed
     : order.accepterPaidConfirmed;
+  const peerStage1Confirmed = isCreator
+    ? order.accepterPaidConfirmed
+    : order.creatorPaidConfirmed;
   const myDoneConfirmed = isCreator
     ? order.creatorDoneConfirmed
     : order.accepterDoneConfirmed;
@@ -857,13 +863,22 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   };
 
   const handleTogglePaymentConfirm = async () => {
-    const notice = isPayer
-      ? lang === 'zh'
-        ? '［付款通知］我已付款完成，請對方確認收款。'
-        : '[Payment] I have completed the payment. Please confirm receipt.'
-      : lang === 'zh'
-        ? '［收款確認］確認已收到款項！'
-        : '[Payment] Confirmed payment received!';
+    if (myPaidConfirmed || order.status !== 'in_progress') return;
+    const notice = isFreeOrder
+      ? isCreator
+        ? lang === 'zh'
+          ? '［第一階段確認］我已確認領取 / 完成任務，請對方確認以解鎖「完成訂單」。'
+          : '[Stage 1] I have confirmed receipt / completion. Please confirm to unlock Complete Order.'
+        : lang === 'zh'
+          ? '［第一階段確認］我已確認歸還或交付 / 完成任務，請對方確認以解鎖「完成訂單」。'
+          : '[Stage 1] I have confirmed delivery / completion. Please confirm to unlock Complete Order.'
+      : isCreator
+        ? lang === 'zh'
+          ? '［第一階段確認］我已確認付款 / 確認領取，請對方確認以解鎖「完成訂單」。'
+          : '[Stage 1] I confirmed payment / receipt. Please confirm to unlock Complete Order.'
+        : lang === 'zh'
+          ? '［第一階段確認］我已確認收款 / 確認交付，請對方確認以解鎖「完成訂單」。'
+          : '[Stage 1] I confirmed payment received / delivery. Please confirm to unlock Complete Order.';
 
     if (!canSyncOrderFirestore) {
       onLocalUpdateOrder?.(order.id, {
@@ -900,13 +915,9 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
     await sendTextMessage(notice, true);
     onShowToast(
-      isPayer
-        ? lang === 'zh'
-          ? '已標記「我已付款」'
-          : 'Marked as paid'
-        : lang === 'zh'
-          ? '已標記「確認已收款」'
-          : 'Confirmed receipt'
+      lang === 'zh'
+        ? '已確認（等待對方確認中）'
+        : 'Confirmed (waiting for peer confirmation)'
     );
   };
 
@@ -948,8 +959,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     celebratedOrderIdRef.current = order.id;
     const isIncomeRecipient = !isFreeOrder && !isPayer;
     const earnedAmount = isIncomeRecipient ? Math.max(0, order.taskPrice || 0) : 0;
-    const rawDelta =
-      isEmergency || isFreeOrder || order.taskCategory === 'leftovers' ? 2 : 1;
+    const rawDelta = 1;
     const prevTrust = Math.min(100, Math.max(0, Math.round(currentUser.trustScore)));
     const nextTrust = Math.min(100, prevTrust + rawDelta);
     const trustDelta = Math.max(0, nextTrust - prevTrust);
@@ -1015,38 +1025,27 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   }, [settlementBanner?.earnedAmount, settlementBanner?.prevTrust, settlementBanner?.nextTrust]);
 
   const handleConfirmCompletion = async () => {
-    if (!isPaymentSettled || isPendingApproval || isCancelled || isPeerBlocked) return;
-    const peerDone = isCreator ? order.accepterDoneConfirmed : order.creatorDoneConfirmed;
-    const nextStatus = peerDone ? 'completed' : order.status;
-    const notice = peerDone
-      ? lang === 'zh'
-        ? '雙方皆已確認完成並結案！現在可於下方為對方留下星等評價。'
-        : 'Both parties confirmed completion! You can now leave a star review below.'
-      : lang === 'zh'
-        ? '［結案確認］我已確認任務完成，等待對方點擊確認完成。'
-        : '[Completion] I marked this order completed, awaiting peer confirmation.';
+    if (!isStage1BothConfirmed || isPendingApproval || isCancelled || isPeerBlocked) return;
+    const notice =
+      lang === 'zh'
+        ? '［結案確認］雙方已完成第一階段確認並點擊「完成訂單」，訂單正式結案！現在可於下方為對方留下星等評價。'
+        : '[Order Completed] Both sides finished Stage 1 and completed the order! Please leave a star review below.';
     const patch: Partial<OrderItem> = {
       ...(isCreator ? { creatorDoneConfirmed: true } : { accepterDoneConfirmed: true }),
-      status: nextStatus,
+      status: 'completed',
+      completedAtMs: Date.now(),
       lastMessageText: notice.slice(0, 200),
       lastMessageSenderUid: currentUser.id,
       lastMessageAtMs: Date.now(),
-      ...(peerDone ? { completedAtMs: Date.now() } : {}),
     };
 
     await updateOrderFields(patch);
     await sendTextMessage(notice, true);
-    if (peerDone) {
-      triggerCompletionCelebration();
-    }
+    triggerCompletionCelebration();
     onShowToast(
-      peerDone
-        ? lang === 'zh'
-          ? '雙方已確認完成並結案！請為本次互助留下評價。'
-          : 'Order completed! Please leave a review.'
-        : lang === 'zh'
-          ? '已送出完成確認，等待對方確認後結案。'
-          : 'Marked done, waiting for peer.'
+      lang === 'zh'
+        ? '訂單已完成並結案！請為本次互助留下星等評價。'
+        : 'Order completed! Please leave a star review.'
     );
   };
 
@@ -1316,17 +1315,60 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       );
     }
 
-    // Stage 2: Active & Payment Pending (collapses automatically once settled!)
-    if (order.status === 'in_progress' && !isFreeOrder && !isPaymentSettled) {
+    // Stage 2 (Bidirectional Stage 1 Fulfillment Lock): Applies to BOTH Paid and Free tasks until both sides confirm
+    if (order.status === 'in_progress' && !isStage1BothConfirmed) {
+      const stage1ButtonLabel = isFreeOrder
+        ? isCreator
+          ? lang === 'zh'
+            ? '確認領取 / 確認完成任務'
+            : 'Confirm Received / Done'
+          : lang === 'zh'
+            ? '確認歸還或交付 / 確認完成任務'
+            : 'Confirm Delivered / Done'
+        : isCreator
+          ? lang === 'zh'
+            ? '確認付款 / 確認領取'
+            : 'Confirm Paid / Received'
+          : lang === 'zh'
+            ? '確認收款 / 確認交付'
+            : 'Confirm Paid / Delivered';
+
       return (
-        <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
-          <div className="min-w-0">
-            <span className="text-xs font-semibold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
-              NT$ {order.taskPrice}
-            </span>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 ml-1.5">
-              · {paymentLabel}
-            </span>
+        <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {isFreeOrder ? (
+                <span className="text-xs font-semibold text-slate-900 dark:text-slate-50">
+                  {lang === 'zh' ? '免費互助 · 第一階段履約確認' : 'Free Task · Stage 1 Confirm'}
+                </span>
+              ) : (
+                <>
+                  <span className="text-xs font-semibold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
+                    NT$ {order.taskPrice}
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    · {paymentLabel}
+                  </span>
+                </>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
+              {canUseNoFaultCancel
+                ? lang === 'zh'
+                  ? '對話已恢復，可繼續完成確認或無責取消'
+                  : 'Chat resumed; confirm Stage 1 or no-fault cancel'
+                : myPaidConfirmed
+                  ? lang === 'zh'
+                    ? '對方確認後將解鎖「完成訂單」'
+                    : 'Waiting for peer to unlock Complete Order'
+                  : peerStage1Confirmed
+                    ? lang === 'zh'
+                      ? '對方已完成確認，請您確認以解鎖「完成訂單」'
+                      : 'Peer confirmed; tap to unlock Complete Order'
+                    : lang === 'zh'
+                      ? '雙方完成第一階段確認後，才可點擊「完成訂單」'
+                      : 'Both sides must confirm Stage 1 before completing'}
+            </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -1352,14 +1394,11 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             )}
 
             {myPaidConfirmed ? (
-              <span className="text-[11px] font-semibold text-slate-700 dark:text-neutral-200 px-2">
-                {isPayer
-                  ? lang === 'zh'
-                    ? '✓ 已付款，待對方確認'
-                    : '✓ Paid, awaiting peer'
-                  : lang === 'zh'
-                    ? '✓ 已收款，待對方確認'
-                    : '✓ Received, awaiting peer'}
+              <span className="min-h-[36px] px-3 py-1.5 rounded-full bg-amber-50/90 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/70 text-[11px] font-bold text-amber-800 dark:text-amber-200 inline-flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {lang === 'zh' ? '已確認（等待對方確認中）' : 'Confirmed (Waiting for peer)'}
+                </span>
               </span>
             ) : (
               <button
@@ -1367,13 +1406,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 onClick={() => void handleTogglePaymentConfirm()}
                 className={`min-h-[38px] px-4 rounded-full text-xs font-bold cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
               >
-                {isPayer
-                  ? lang === 'zh'
-                    ? '我已付款'
-                    : 'I Have Paid'
-                  : lang === 'zh'
-                    ? '確認已收款'
-                    : 'Confirm Received'}
+                {stage1ButtonLabel}
               </button>
             )}
           </div>
@@ -1381,60 +1414,25 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       );
     }
 
-    // Stage 3: Active & Payment Settled (or Free) -> Single Completion Button
+    // Stage 3: Both sides confirmed Stage 1 -> Unlock Highlighted 「完成訂單」 Button
     if (order.status === 'in_progress') {
       return (
         <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-            {canUseNoFaultCancel
-              ? lang === 'zh'
-                ? '對話已恢復，可繼續任務或無責取消'
-                : 'Chat resumed; continue or no-fault cancel'
-              : myDoneConfirmed
-                ? lang === 'zh'
-                  ? '✓ 您已確認完成，等待對方確認結案'
-                  : '✓ Marked complete, waiting for peer'
-                : isFreeOrder
-                  ? lang === 'zh'
-                    ? '完成互助後請點擊確認結案'
-                    : 'Confirm completion once done'
-                  : lang === 'zh'
-                    ? '✓ 款項已確認，完成後可結案'
-                    : '✓ Payment settled; confirm once done'}
+          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 truncate">
+            {lang === 'zh'
+              ? '✓ 雙方皆已完成第一階段確認，可點擊「完成訂單」結案'
+              : '✓ Stage 1 confirmed by both sides; tap Complete Order'}
           </span>
 
           <div className="flex items-center gap-2 shrink-0">
-            {canUseNoFaultCancel && onNoFaultCancelOrder && (
-              <>
-                {onContinueTask && (
-                  <button
-                    type="button"
-                    onClick={() => void onContinueTask(order)}
-                    className={`min-h-[38px] px-3 rounded-full text-[11px] font-bold cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
-                  >
-                    {lang === 'zh' ? '繼續任務' : 'Continue'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowNoFaultCancelConfirm(true)}
-                  className="min-h-[38px] px-2.5 rounded-full border border-white/70 dark:border-white/15 bg-white/60 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/85 dark:hover:bg-white/15 text-[11px] font-semibold cursor-pointer"
-                >
-                  {lang === 'zh' ? '無責取消' : 'Cancel'}
-                </button>
-              </>
-            )}
-
-            {!myDoneConfirmed && (
-              <button
-                type="button"
-                onClick={() => void handleConfirmCompletion()}
-                className={`min-h-[38px] px-4 text-xs flex items-center gap-1.5 ${SHIMMER_CAPSULE_BUTTON}`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>{lang === 'zh' ? '確認完成任務' : 'Complete Order'}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => void handleConfirmCompletion()}
+              className={`min-h-[38px] px-4 text-xs flex items-center gap-1.5 ${SHIMMER_CAPSULE_BUTTON}`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{lang === 'zh' ? '完成訂單' : 'Complete Order'}</span>
+            </button>
           </div>
         </div>
       );

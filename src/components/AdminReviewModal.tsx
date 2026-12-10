@@ -68,7 +68,13 @@ interface AdminReviewModalProps {
   lang: Language;
 }
 
-type AdminCategoryTab = 'pending_reports' | 'sex_change' | 'low_score' | 'feedbacks' | 'resolved';
+type AdminCategoryTab =
+  | 'pending_reports'
+  | 'review_appeals'
+  | 'sex_change'
+  | 'low_score'
+  | 'feedbacks'
+  | 'resolved';
 
 function getCategoryLabel(cat: DisputeCategory, lang: Language): string {
   switch (cat) {
@@ -189,6 +195,8 @@ function getFeedbackCategoryLabel(cat: FeedbackCategory, lang: Language): string
       return lang === 'zh' ? '心得建議' : 'Suggestion';
     case 'appeal':
       return lang === 'zh' ? '申訴協助' : 'Appeal';
+    case 'review_appeal':
+      return lang === 'zh' ? '評價扣分上訴' : 'Review Appeal';
   }
 }
 
@@ -218,6 +226,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
   const [adminNoteByReport, setAdminNoteByReport] = useState<Record<string, string>>({});
   const [isDeciding, setIsDeciding] = useState<boolean>(false);
   const [sendingWarningUid, setSendingWarningUid] = useState<string | null>(null);
+  const [previewEvidenceUrl, setPreviewEvidenceUrl] = useState<string | null>(null);
 
   const isPendingStatus = (r: ReportItem) =>
     r.status === 'pending' ||
@@ -231,7 +240,12 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
   const pendingSexRequests = reports.filter(
     (r) => isPendingStatus(r) && r.reasonCategory === 'sex_change_request'
   );
-  const activeFeedbacks = feedbacks.filter((f) => f.status !== 'resolved');
+  const pendingReviewAppeals = feedbacks.filter(
+    (f) => f.status !== 'resolved' && f.category === 'review_appeal'
+  );
+  const activeFeedbacks = feedbacks.filter(
+    (f) => f.status !== 'resolved' && f.category !== 'review_appeal'
+  );
   const resolvedReports = reports.filter((r) => !isPendingStatus(r));
   const resolvedFeedbacks = feedbacks.filter((f) => f.status === 'resolved');
 
@@ -420,12 +434,20 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
     if (!selectedFeedback || !onApproveAppeal || isDeciding) return;
     setIsDeciding(true);
     try {
+      const restorePts =
+        selectedFeedback.penaltyPoints ?? (selectedFeedback.category === 'review_appeal' ? 1 : 5);
+      const defaultReply =
+        selectedFeedback.category === 'review_appeal'
+          ? lang === 'zh'
+            ? `經管理員人工覆核上訴說明與截圖佐證，已撤銷該筆低星評價扣分並補回 ${restorePts} 分信任指數。`
+            : `Approved by admin review. Low-rating deduction (${restorePts} pt) has been waived.`
+          : lang === 'zh'
+            ? `經管理員人工覆核，已核准本次上訴並補回 ${restorePts} 分信任指數。`
+            : `Approved by admin review. +${restorePts} Trust Score has been restored.`;
       const reply = (
         feedbackReplyDraftById[selectedFeedback.id] ??
         selectedFeedback.adminReply ??
-        (lang === 'zh'
-          ? '經管理員人工覆核，確認本次輸入無違規之虞，已核准上訴並恢復 5 分信任指數。'
-          : 'Approved by admin review. +5 Trust Score has been restored.')
+        defaultReply
       ).trim();
       await onApproveAppeal(selectedFeedback, reply);
       setSelectedFeedbackId(null);
@@ -437,6 +459,11 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
   const renderDetailView = () => {
     if (selectedFeedback) {
       const isResolvedFb = selectedFeedback.status === 'resolved';
+      const isAppealTicket =
+        selectedFeedback.category === 'appeal' ||
+        selectedFeedback.category === 'review_appeal';
+      const defaultRestorePts =
+        selectedFeedback.penaltyPoints ?? (selectedFeedback.category === 'review_appeal' ? 1 : 5);
       return (
         <div className="space-y-4">
           <div className="flex items-center gap-2 pt-[max(env(safe-area-inset-top),4px)]">
@@ -453,7 +480,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
             </h4>
           </div>
 
-          <div className="p-4 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 backdrop-blur-xl rounded-2xl space-y-2 shadow-2xs">
+          <div className="p-4 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 backdrop-blur-xl rounded-2xl space-y-2.5 shadow-2xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold text-slate-600 dark:text-neutral-300">
                 {selectedFeedback.nickname} ({selectedFeedback.email})
@@ -465,6 +492,25 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
             <p className="text-xs text-slate-800 dark:text-neutral-100 whitespace-pre-line leading-relaxed">
               {selectedFeedback.content}
             </p>
+            {selectedFeedback.evidenceUrl && (
+              <div className="pt-2 border-t border-slate-200/60 dark:border-white/10 space-y-1.5">
+                <div className="text-[11px] font-bold text-slate-700 dark:text-neutral-200 flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'zh' ? '檢附佐證截圖（點擊放大）' : 'Evidence Screenshot'}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewEvidenceUrl(selectedFeedback.evidenceUrl || null)}
+                  className="w-full p-2 bg-white/70 dark:bg-white/[0.06] border border-white/80 dark:border-white/15 rounded-xl cursor-zoom-in block"
+                >
+                  <img
+                    src={selectedFeedback.evidenceUrl}
+                    alt="Appeal evidence"
+                    className="w-full max-h-64 object-contain rounded-lg bg-white/40 dark:bg-[#121316]"
+                  />
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="p-4 bg-white/55 dark:bg-white/[0.06] border border-white/75 dark:border-white/12 backdrop-blur-xl rounded-2xl space-y-3 shadow-2xs">
@@ -490,19 +536,23 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
               }
               className="w-full bg-white/65 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-3 text-xs text-slate-900 dark:text-neutral-50"
             />
-            {selectedFeedback.category === 'appeal' && selectedFeedback.appealRestored && (
+            {isAppealTicket && selectedFeedback.appealRestored && (
               <div className="px-3 py-2 rounded-xl bg-emerald-50/85 dark:bg-emerald-950/45 border border-emerald-200/80 dark:border-emerald-800/70 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span>
-                  {lang === 'zh'
-                    ? `已核准上訴並恢復 +${selectedFeedback.penaltyPoints ?? 5} 分信任指數`
-                    : `Appeal approved (+${selectedFeedback.penaltyPoints ?? 5} Trust Score restored)`}
+                  {selectedFeedback.category === 'review_appeal'
+                    ? lang === 'zh'
+                      ? `已撤銷該筆評價扣分並恢復 +${defaultRestorePts} 分信任指數`
+                      : `Review deduction waived (+${defaultRestorePts} Trust Score restored)`
+                    : lang === 'zh'
+                      ? `已核准上訴並恢復 +${defaultRestorePts} 分信任指數`
+                      : `Appeal approved (+${defaultRestorePts} Trust Score restored)`}
                 </span>
               </div>
             )}
             {!isResolvedFb && (
               <div className="flex flex-wrap items-center justify-end gap-2">
-                {selectedFeedback.category === 'appeal' &&
+                {isAppealTicket &&
                   !selectedFeedback.appealRestored &&
                   onApproveAppeal && (
                     <button
@@ -513,9 +563,13 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>
-                        {lang === 'zh'
-                          ? `核准上訴（恢復 +${selectedFeedback.penaltyPoints ?? 5} 分）`
-                          : `Approve Appeal (+${selectedFeedback.penaltyPoints ?? 5})`}
+                        {selectedFeedback.category === 'review_appeal'
+                          ? lang === 'zh'
+                            ? `核准撤銷扣分（+${defaultRestorePts} 分）`
+                            : `Waive Deduction (+${defaultRestorePts})`
+                          : lang === 'zh'
+                            ? `核准上訴（恢復 +${defaultRestorePts} 分）`
+                            : `Approve Appeal (+${defaultRestorePts})`}
                       </span>
                     </button>
                   )}
@@ -532,14 +586,14 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   disabled={isDeciding}
                   onClick={() => void handleFeedbackReply('resolved')}
                   className={
-                    selectedFeedback.category === 'appeal' && !selectedFeedback.appealRestored
+                    isAppealTicket && !selectedFeedback.appealRestored
                       ? 'px-3.5 py-2 rounded-full border border-rose-200/80 dark:border-rose-800/70 bg-rose-50/75 dark:bg-rose-950/40 text-rose-700 dark:text-rose-200 font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50'
                       : `px-4 py-2 rounded-full font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`
                   }
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>
-                    {selectedFeedback.category === 'appeal' && !selectedFeedback.appealRestored
+                    {isAppealTicket && !selectedFeedback.appealRestored
                       ? lang === 'zh'
                         ? '駁回上訴並結案'
                         : 'Reject Appeal'
@@ -903,6 +957,46 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
       );
     }
 
+    if (activeTab === 'review_appeals') {
+      if (pendingReviewAppeals.length === 0) {
+        return (
+          <div className={`relative overflow-hidden rounded-2xl p-12 text-center text-slate-400 text-xs ${LIQUID_GLASS_CARD}`}>
+            {lang === 'zh' ? '目前沒有待審核的評價上訴案件' : 'No pending review appeals'}
+          </div>
+        );
+      }
+      return (
+        <div className={`relative rounded-2xl divide-y divide-slate-200/50 dark:divide-white/10 overflow-hidden ${LIQUID_GLASS_CARD}`}>
+          {pendingReviewAppeals.map((fb) => (
+            <button
+              key={fb.id}
+              type="button"
+              onClick={() => setSelectedFeedbackId(fb.id)}
+              className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+            >
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-bold shrink-0">
+                    {getFeedbackCategoryLabel(fb.category, lang)}
+                  </span>
+                  {fb.evidenceUrl && (
+                    <span className="px-1.5 py-0.5 rounded bg-white/75 dark:bg-white/10 text-slate-600 dark:text-neutral-300 border border-white/60 dark:border-white/15 text-[10px] font-medium shrink-0">
+                      {lang === 'zh' ? '附截圖' : 'Screenshot'}
+                    </span>
+                  )}
+                  <span className="text-[10px] font-mono text-slate-400">{fb.createdAt || ''}</span>
+                </div>
+                <p className="text-xs font-semibold text-slate-900 dark:text-slate-50 truncate">
+                  {fb.nickname} · {fb.content.split('\n')[0] || fb.content}
+                </p>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+          ))}
+        </div>
+      );
+    }
+
     if (activeTab === 'feedbacks') {
       if (activeFeedbacks.length === 0) {
         return (
@@ -1003,6 +1097,11 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
       dot: pendingGeneralReports.length > 0,
     },
     {
+      id: 'review_appeals',
+      label: lang === 'zh' ? '評價上訴' : 'Rev Appeal',
+      dot: pendingReviewAppeals.length > 0,
+    },
+    {
       id: 'sex_change',
       label: lang === 'zh' ? '性別變更' : 'Sex Req',
       dot: pendingSexRequests.length > 0,
@@ -1057,6 +1156,29 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
       )}
 
       {isViewingDetail ? renderDetailView() : renderCompactList()}
+
+      {previewEvidenceUrl && (
+        <div
+          className={`fixed inset-0 z-[70] flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}
+          onClick={() => setPreviewEvidenceUrl(null)}
+        >
+          <div className="relative max-w-2xl w-full flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setPreviewEvidenceUrl(null)}
+              aria-label={lang === 'zh' ? '關閉預覽' : 'Close'}
+              className="self-end w-9 h-9 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow-md cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <img
+              src={previewEvidenceUrl}
+              alt="Evidence preview"
+              className="max-h-[80vh] w-auto rounded-2xl object-contain bg-black/40 border border-white/30"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 

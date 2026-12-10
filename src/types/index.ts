@@ -461,7 +461,8 @@ export type FeedbackCategory =
   | 'bug_report'
   | 'sex_change'
   | 'suggestion'
-  | 'appeal';
+  | 'appeal'
+  | 'review_appeal';
 
 export type FeedbackStatus = 'pending' | 'in_progress' | 'resolved';
 
@@ -474,6 +475,11 @@ export interface FeedbackItem {
   content: string;
   penaltyPoints?: number;
   appealRestored?: boolean;
+  reviewId?: string;
+  orderId?: string;
+  reportId?: string;
+  penaltyEventId?: string;
+  evidenceUrl?: string;
   status: FeedbackStatus;
   adminReply?: string;
   reviewedBy?: string;
@@ -482,4 +488,18 @@ export interface FeedbackItem {
   createdAtMs?: number;
   updatedAtMs?: number;
 }
+
+export interface ModerationPenaltyItem {
+  id: string;
+  uid: string;
+  reason: string;
+  contextLabel: string;
+  points: number;
+  appealed: boolean;
+  appealFeedbackId?: string;
+  restored: boolean;
+  createdAtMs: number;
+  updatedAtMs?: number;
+}
+
 

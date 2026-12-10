@@ -71,6 +71,7 @@ import {
   FeedbackStatus,
   UserBlockItem,
   LowScoreUserSummary,
+  ModerationPenaltyItem,
 } from './types';
 import { DEMO_USERS, INITIAL_POSTS } from './data/mockData';
 import { formatRemainingMinutes } from './utils/formatters';
@@ -131,6 +132,7 @@ const STORAGE_KEYS = {
   REPORTS: 'nccu_loop_reports_v1',
   NOTIFICATIONS: 'nccu_loop_notifications_v1',
   FEEDBACKS: 'nccu_loop_feedbacks_v1',
+  MOD_PENALTIES: 'nccu_loop_mod_penalties_v1',
   BLOCKS: 'nccu_loop_blocks_v1',
   LOCAL_PROFILES: 'nccu_loop_profiles_v1',
   CHAT_READ: 'nccu_loop_chat_read_v1',
@@ -682,7 +684,16 @@ function mapReportDocToReportItem(docSnap: QueryDocumentSnapshot<DocumentData>):
     adminNote: d.adminNote ? String(d.adminNote) : undefined,
     reviewedBy: d.reviewedBy ? String(d.reviewedBy) : undefined,
     reviewedAtMs: typeof d.reviewedAtMs === 'number' ? d.reviewedAtMs : undefined,
-    createdAt: createdTs ? createdTs.toLocaleDateString('zh-TW') : '剛剛',
+    createdAt: createdTs
+      ? createdTs.toLocaleString('zh-TW', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        })
+      : '剛剛',
     createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
   };
 }
@@ -723,20 +734,52 @@ function mapFeedbackDocToItem(
     content: String(d.content || ''),
     penaltyPoints: typeof d.penaltyPoints === 'number' ? d.penaltyPoints : undefined,
     appealRestored: Boolean(d.appealRestored),
+    reviewId: d.reviewId ? String(d.reviewId) : undefined,
+    orderId: d.orderId ? String(d.orderId) : undefined,
+    reportId: d.reportId ? String(d.reportId) : undefined,
+    penaltyEventId: d.penaltyEventId ? String(d.penaltyEventId) : undefined,
+    evidenceUrl: d.evidenceUrl ? String(d.evidenceUrl) : undefined,
     status: (d.status as FeedbackStatus) || 'pending',
     adminReply: d.adminReply ? String(d.adminReply) : undefined,
     reviewedBy: d.reviewedBy ? String(d.reviewedBy) : undefined,
     reviewedAtMs: typeof d.reviewedAtMs === 'number' ? d.reviewedAtMs : undefined,
     createdAt: createdTs
       ? createdTs.toLocaleString('zh-TW', {
-          month: 'numeric',
-          day: 'numeric',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
           hour: '2-digit',
           minute: '2-digit',
+          hour12: false,
         })
       : '剛剛',
     createdAtMs: createdTs ? createdTs.getTime() : Date.now(),
     updatedAtMs: updatedTs ? updatedTs.getTime() : Date.now(),
+  };
+}
+
+function mapModerationPenaltyDocToItem(
+  docSnap: QueryDocumentSnapshot<DocumentData>
+): ModerationPenaltyItem {
+  const d = docSnap.data();
+  const createdTs = d.createdAt?.toDate ? (d.createdAt.toDate() as Date) : null;
+  const updatedTs = d.updatedAt?.toDate ? (d.updatedAt.toDate() as Date) : null;
+  return {
+    id: docSnap.id,
+    uid: String(d.uid || ''),
+    reason: String(d.reason || ''),
+    contextLabel: String(d.contextLabel || '內容安全審核'),
+    points: typeof d.points === 'number' ? d.points : 5,
+    appealed: Boolean(d.appealed),
+    appealFeedbackId: d.appealFeedbackId ? String(d.appealFeedbackId) : undefined,
+    restored: Boolean(d.restored),
+    createdAtMs:
+      typeof d.createdAtMs === 'number'
+        ? d.createdAtMs
+        : createdTs
+          ? createdTs.getTime()
+          : Date.now(),
+    updatedAtMs: updatedTs ? updatedTs.getTime() : undefined,
   };
 }
 
@@ -761,22 +804,10 @@ function getDisputeCategoryLabel(cat: DisputeCategory): string {
 
 function calculateScoreDelta(
   rating: number,
-  category: PostCategory,
-  paymentDirection?: PaymentDirection
+  _category?: PostCategory,
+  _paymentDirection?: PaymentDirection
 ): number {
-  if (rating >= 4) {
-    if (
-      category === 'emergency' ||
-      category === 'leftovers' ||
-      category === 'lost_found' ||
-      paymentDirection === 'free'
-    ) {
-      return 2;
-    }
-    return 1;
-  }
-  if (rating === 3) return 0;
-  return -3;
+  return rating >= 4 ? 1 : -1;
 }
 
 export default function App() {
@@ -846,6 +877,9 @@ export default function App() {
   const [localFeedbacks, setLocalFeedbacks] = useState<FeedbackItem[]>(() =>
     readStorage<FeedbackItem[]>(STORAGE_KEYS.FEEDBACKS, [])
   );
+  const [localModerationPenalties, setLocalModerationPenalties] = useState<ModerationPenaltyItem[]>(
+    () => readStorage<ModerationPenaltyItem[]>(STORAGE_KEYS.MOD_PENALTIES, [])
+  );
   const [localBlocks, setLocalBlocks] = useState<UserBlockItem[]>(() =>
     readStorage<UserBlockItem[]>(STORAGE_KEYS.BLOCKS, [])
   );
@@ -870,6 +904,9 @@ export default function App() {
   const [firestoreAdminReports, setFirestoreAdminReports] = useState<ReportItem[]>([]);
   const [firestoreNotifications, setFirestoreNotifications] = useState<NotificationItem[]>([]);
   const [firestoreMyFeedbacks, setFirestoreMyFeedbacks] = useState<FeedbackItem[]>([]);
+  const [firestoreModerationPenalties, setFirestoreModerationPenalties] = useState<
+    ModerationPenaltyItem[]
+  >([]);
   const [firestoreAdminFeedbacks, setFirestoreAdminFeedbacks] = useState<FeedbackItem[]>([]);
   const [firestoreMyBlocks, setFirestoreMyBlocks] = useState<UserBlockItem[]>([]);
   const [firestoreBlockedByOthers, setFirestoreBlockedByOthers] = useState<UserBlockItem[]>([]);
@@ -877,6 +914,7 @@ export default function App() {
   const [ordersReady, setOrdersReady] = useState<boolean>(false);
   const [reviewsReady, setReviewsReady] = useState<boolean>(false);
   const [reportsReady, setReportsReady] = useState<boolean>(false);
+  const [myFeedbacksReady, setMyFeedbacksReady] = useState<boolean>(false);
 
   const firestoreTaskIdSet = useMemo(
     () => new Set(firestorePosts.map((p) => p.id)),
@@ -980,6 +1018,14 @@ export default function App() {
         : localFeedbacks.filter((f) => f.uid === currentUser.id)
       ).sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)),
     [isFirebaseVerified, firestoreMyFeedbacks, localFeedbacks, currentUser.id]
+  );
+  const myModerationPenalties = useMemo(
+    () =>
+      (isFirebaseVerified
+        ? firestoreModerationPenalties
+        : localModerationPenalties.filter((p) => p.uid === currentUser.id)
+      ).sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)),
+    [isFirebaseVerified, firestoreModerationPenalties, localModerationPenalties, currentUser.id]
   );
   const adminFeedbacks = useMemo(
     () =>
@@ -1134,6 +1180,39 @@ export default function App() {
           createdAtMs: ts,
         });
       }
+
+      if (o.status === 'in_progress') {
+        const myStage1Done =
+          o.creatorUid === currentUser.id ? o.creatorPaidConfirmed : o.accepterPaidConfirmed;
+        const peerStage1Done =
+          o.creatorUid === currentUser.id ? o.accepterPaidConfirmed : o.creatorPaidConfirmed;
+        if (!myStage1Done && peerStage1Done) {
+          const stage1NotifId = `drv_ord_stage1_${o.id}_${currentUser.id}`;
+          const isFree = o.taskPrice === 0 || o.paymentDirection === 'free';
+          items.push({
+            id: stage1NotifId,
+            recipientUid: currentUser.id,
+            type: 'system',
+            categoryTab: 'received',
+            subCategory: 'application_results',
+            title:
+              lang === 'zh'
+                ? `對方已完成第一階段履約確認：${o.taskTitle}`
+                : `Peer Confirmed Stage 1: ${o.taskTitle}`,
+            message: isFree
+              ? lang === 'zh'
+                ? '對方已確認任務領取／交付，請前往聊天室點擊確認以解鎖「完成訂單」。'
+                : 'Your peer confirmed fulfillment. Open chat to confirm and unlock Complete Order.'
+              : lang === 'zh'
+                ? '對方已確認付款／收款，請前往聊天室點擊確認以解鎖「完成訂單」。'
+                : 'Your peer confirmed payment/delivery. Open chat to confirm and unlock Complete Order.',
+            orderId: o.id,
+            taskId: o.taskId,
+            read: seenDerivedNotifIds.has(stage1NotifId),
+            createdAtMs: ts,
+          });
+        }
+      }
     });
 
     myFeedbacks.forEach((fb) => {
@@ -1144,14 +1223,21 @@ export default function App() {
         type: 'system',
         categoryTab: 'sent',
         subCategory: 'reports_feedback',
-        title: lang === 'zh' ? '已送出意見回饋' : 'Feedback Submitted',
+        title:
+          fb.category === 'review_appeal'
+            ? lang === 'zh'
+              ? '已送出評價扣分上訴'
+              : 'Review Appeal Submitted'
+            : lang === 'zh'
+              ? '已送出意見回饋'
+              : 'Feedback Submitted',
         message: fb.content,
         read: seenDerivedNotifIds.has(sentFbId) || fb.status === 'resolved',
         createdAtMs: fb.createdAtMs ?? fb.updatedAtMs ?? Date.now(),
       });
 
-      if (fb.category === 'appeal' && fb.appealRestored) {
-        const pts = typeof fb.penaltyPoints === 'number' ? fb.penaltyPoints : 5;
+      if ((fb.category === 'appeal' || fb.category === 'review_appeal') && fb.appealRestored) {
+        const pts = typeof fb.penaltyPoints === 'number' ? fb.penaltyPoints : fb.category === 'review_appeal' ? 1 : 5;
         const appealEventId = `appeal_restored_${fb.id}`.slice(0, 128);
         items.push({
           id: `drv_fb_appeal_${fb.id}`,
@@ -1161,14 +1247,22 @@ export default function App() {
           categoryTab: 'system',
           subCategory: 'credit_score',
           title:
-            lang === 'zh'
-              ? '管理員核准上訴，已恢復信任分數'
-              : 'Appeal Approved — Trust Score Restored',
+            fb.category === 'review_appeal'
+              ? lang === 'zh'
+                ? '管理員核准評價上訴，已恢復信任分數'
+                : 'Review Appeal Approved — Trust Score Restored'
+              : lang === 'zh'
+                ? '管理員核准上訴，已恢復信任分數'
+                : 'Appeal Approved — Trust Score Restored',
           message:
             fb.adminReply ||
-            (lang === 'zh'
-              ? `管理員已核准您的 AI 審核上訴，並恢復 +${pts} 分信任指數。`
-              : `Admin approved your appeal and restored +${pts} Trust Score.`),
+            (fb.category === 'review_appeal'
+              ? lang === 'zh'
+                ? `管理員已核准您的評價上訴，已撤銷該筆低星評價扣分（+${pts} 分）。`
+                : `Admin approved your review appeal and restored +${pts} Trust Score.`
+              : lang === 'zh'
+                ? `管理員已核准您的上訴，並恢復 +${pts} 分信任指數。`
+                : `Admin approved your appeal and restored +${pts} Trust Score.`),
           read: seenDerivedNotifIds.has(`drv_fb_appeal_${fb.id}`),
           createdAtMs: fb.reviewedAtMs ?? fb.updatedAtMs ?? fb.createdAtMs ?? Date.now(),
         });
@@ -1344,6 +1438,7 @@ export default function App() {
     reason: string;
     contextLabel: string;
     deductedPoints: number;
+    penaltyEventId?: string;
   }>({ isOpen: false, reason: '', contextLabel: '', deductedPoints: 5 });
   const firestoreUserPenaltyRef = useRef<number>(0);
   const [showSplash, setShowSplash] = useState<boolean>(() => {
@@ -1877,9 +1972,12 @@ export default function App() {
       setFirestoreReportsAgainstMe([]);
       setFirestoreMyMaliciousReports([]);
       setFirestoreAdminReports([]);
+      setFirestoreMyFeedbacks([]);
+      setFirestoreModerationPenalties([]);
       setReviewsReady(false);
       setReportsReady(false);
       setNotificationsReady(false);
+      setMyFeedbacksReady(false);
       return;
     }
 
@@ -2087,13 +2185,37 @@ export default function App() {
           .map(mapFeedbackDocToItem)
           .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
         setFirestoreMyFeedbacks(list);
+        setMyFeedbacksReady(true);
       },
       (error) => {
         if (isQuotaOrOfflineError(error)) {
+          setMyFeedbacksReady(true);
           console.warn('Firestore my feedbacks fallback to cache:', error.message);
           return;
         }
         handleFirestoreError(error, OperationType.LIST, 'feedbacks');
+      }
+    );
+
+    const qModPenalties = query(
+      collection(db, 'moderation_penalties'),
+      where('uid', '==', firebaseUid),
+      limit(50)
+    );
+    const unsubModPenalties = onSnapshot(
+      qModPenalties,
+      (snapshot) => {
+        const list = snapshot.docs
+          .map(mapModerationPenaltyDocToItem)
+          .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+        setFirestoreModerationPenalties(list);
+      },
+      (error) => {
+        if (isQuotaOrOfflineError(error)) {
+          console.warn('Firestore moderation penalties fallback to cache:', error.message);
+          return;
+        }
+        handleFirestoreError(error, OperationType.LIST, 'moderation_penalties');
       }
     );
 
@@ -2197,6 +2319,7 @@ export default function App() {
       unsubNotifications();
       unsubAdminInboxNotifications?.();
       unsubMyFeedbacks();
+      unsubModPenalties();
       unsubAdminFeedbacks?.();
       unsubMyBlocks?.();
       unsubBlockedByOthers?.();
@@ -2505,9 +2628,26 @@ export default function App() {
       }
     }
 
-    const reviewDelta = receivedReviews.reduce((acc, rev) => acc + (rev.scoreDelta || 0), 0);
+    const waivedReviewIds = new Set(
+      myFeedbacks
+        .filter((f) => f.category === 'review_appeal' && f.appealRestored && f.reviewId)
+        .map((f) => f.reviewId as string)
+    );
+    const waivedReportIds = new Set(
+      myFeedbacks
+        .filter((f) => f.category === 'appeal' && f.appealRestored && f.reportId)
+        .map((f) => f.reportId as string)
+    );
+
+    const reviewDelta = receivedReviews.reduce(
+      (acc, rev) => (waivedReviewIds.has(rev.id) ? acc : acc + (rev.scoreDelta || 0)),
+      0
+    );
     const confirmedViolations = reportsAgainstMe.filter(
-      (r) => r.status === 'confirmed_violation' && r.reasonCategory !== 'sex_change_request'
+      (r) =>
+        r.status === 'confirmed_violation' &&
+        r.reasonCategory !== 'sex_change_request' &&
+        !waivedReportIds.has(r.id)
     ).length;
     const maliciousCount = isFirebaseVerified
       ? Math.max(currentUser.maliciousReportCount ?? 0, firestoreMyMaliciousReports.length)
@@ -2528,6 +2668,7 @@ export default function App() {
     orders,
     receivedReviews,
     reportsAgainstMe,
+    myFeedbacks,
     isFirebaseVerified,
     currentUser.maliciousReportCount,
     currentUser.moderationPenaltyPoints,
@@ -2578,7 +2719,10 @@ export default function App() {
   // Sync computed trustScore & helpCount back to currentUser, `users/{uid}`, and `public_profiles/{uid}`
   useEffect(() => {
     if (!isOnboarded) return;
-    if (isFirebaseVerified && (!ordersReady || !reviewsReady || !reportsReady || !userDocExists)) {
+    if (
+      isFirebaseVerified &&
+      (!ordersReady || !reviewsReady || !reportsReady || !myFeedbacksReady || !userDocExists)
+    ) {
       return;
     }
 
@@ -2638,6 +2782,7 @@ export default function App() {
     ordersReady,
     reviewsReady,
     reportsReady,
+    myFeedbacksReady,
     computedTrustScore,
     computedHelpCount,
     currentUser,
@@ -2702,6 +2847,9 @@ export default function App() {
         } else if (e.key === STORAGE_KEYS.FEEDBACKS) {
           const parsed = JSON.parse(e.newValue);
           if (Array.isArray(parsed)) setLocalFeedbacks(parsed);
+        } else if (e.key === STORAGE_KEYS.MOD_PENALTIES) {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setLocalModerationPenalties(parsed);
         } else if (e.key === STORAGE_KEYS.BLOCKS) {
           const parsed = JSON.parse(e.newValue);
           if (Array.isArray(parsed)) setLocalBlocks(parsed);
@@ -2788,6 +2936,17 @@ export default function App() {
       // ignore
     }
   }, [localFeedbacks]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEYS.MOD_PENALTIES,
+        JSON.stringify(localModerationPenalties)
+      );
+    } catch {
+      // ignore
+    }
+  }, [localModerationPenalties]);
 
   useEffect(() => {
     try {
@@ -6472,18 +6631,57 @@ export default function App() {
     );
   };
 
-  // Site-wide AI Moderation Penalty (-5 Trust Score) + Warning Modal Trigger
+  // Site-wide AI Moderation Penalty (-5 Trust Score) + Per-Event Timestamped Record + Warning Modal
   const handleRecordAiModerationPenalty = async (reason: string, contextLabel: string) => {
     const prevTrust = currentUser.trustScore ?? 90;
     const actualDeducted = Math.min(5, Math.max(0, prevTrust));
     const nextPenalty = Math.min(1000, (currentUser.moderationPenaltyPoints ?? 0) + actualDeducted);
     const nextTrust = Math.max(0, prevTrust - actualDeducted);
+    const nowMs = Date.now();
+    const cleanReason = (reason || '內容違反校園安全規範').slice(0, 500);
+    const cleanContext = (contextLabel || '安全審查').slice(0, 100);
+    let createdPenaltyId: string | undefined;
 
     setCurrentUser((prev) => ({
       ...prev,
       moderationPenaltyPoints: nextPenalty,
       trustScore: nextTrust,
     }));
+
+    if (actualDeducted >= 1) {
+      if (isFirebaseVerified && firebaseUser) {
+        try {
+          const penRef = await addDoc(collection(db, 'moderation_penalties'), {
+            uid: firebaseUser.uid,
+            reason: cleanReason,
+            contextLabel: cleanContext,
+            points: actualDeducted,
+            appealed: false,
+            restored: false,
+            createdAtMs: nowMs,
+            createdAt: serverTimestamp(),
+          });
+          createdPenaltyId = penRef.id;
+        } catch {
+          // non-fatal; local record still tracks fallback if needed
+        }
+      } else {
+        createdPenaltyId = `modpen_${nowMs}_${Math.random().toString(36).slice(2, 6)}`;
+        setLocalModerationPenalties((prev) => [
+          {
+            id: createdPenaltyId!,
+            uid: currentUser.id,
+            reason: cleanReason,
+            contextLabel: cleanContext,
+            points: actualDeducted,
+            appealed: false,
+            restored: false,
+            createdAtMs: nowMs,
+          },
+          ...prev,
+        ]);
+      }
+    }
 
     if (isFirebaseVerified && firebaseUser && userDocExists) {
       try {
@@ -6504,9 +6702,10 @@ export default function App() {
 
     setAiModerationAlert({
       isOpen: true,
-      reason,
-      contextLabel,
+      reason: cleanReason,
+      contextLabel: cleanContext,
       deductedPoints: actualDeducted,
+      penaltyEventId: createdPenaltyId,
     });
   };
 
@@ -6517,11 +6716,15 @@ export default function App() {
       typeof aiModerationAlert.deductedPoints === 'number' && aiModerationAlert.deductedPoints >= 0
         ? aiModerationAlert.deductedPoints
         : 5;
-    const composedContent = `[AI 審核誤判上訴 - ${aiModerationAlert.contextLabel || '內容審核'}]\nAI 阻擋原因：${originalReason}\n上訴說明：${appealMessage}`.slice(0, 2000);
+    const penaltyEventId = aiModerationAlert.penaltyEventId;
+    const composedContent = `[安全審查違規上訴 - ${aiModerationAlert.contextLabel || '內容審核'}]\n違規原因：${originalReason}\n上訴說明：${appealMessage}`.slice(
+      0,
+      2000
+    );
 
     if (isFirebaseVerified && firebaseUser) {
       try {
-        await addDoc(collection(db, 'feedbacks'), {
+        const fbRef = await addDoc(collection(db, 'feedbacks'), {
           uid: firebaseUser.uid,
           email: (firebaseUser.email || currentUser.nccuEmail).slice(0, 128),
           nickname: myNick,
@@ -6529,17 +6732,26 @@ export default function App() {
           content: composedContent,
           penaltyPoints: penaltyPts,
           appealRestored: false,
+          ...(penaltyEventId ? { penaltyEventId } : {}),
           status: 'pending',
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        if (penaltyEventId) {
+          await updateDoc(doc(db, 'moderation_penalties', penaltyEventId), {
+            appealed: true,
+            appealFeedbackId: fbRef.id,
+            updatedAt: serverTimestamp(),
+          }).catch(() => undefined);
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, 'feedbacks');
         return;
       }
     } else {
+      const fbId = `appeal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const localItem: FeedbackItem = {
-        id: `appeal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: fbId,
         uid: currentUser.id,
         email: currentUser.nccuEmail,
         nickname: myNick,
@@ -6547,12 +6759,27 @@ export default function App() {
         content: composedContent,
         penaltyPoints: penaltyPts,
         appealRestored: false,
+        ...(penaltyEventId ? { penaltyEventId } : {}),
         status: 'pending',
-        createdAt: new Date().toLocaleDateString('zh-TW'),
+        createdAt: new Date().toLocaleString('zh-TW', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        }),
         createdAtMs: Date.now(),
         updatedAtMs: Date.now(),
       };
       setLocalFeedbacks((prev) => [localItem, ...prev]);
+      if (penaltyEventId) {
+        setLocalModerationPenalties((prev) =>
+          prev.map((p) =>
+            p.id === penaltyEventId ? { ...p, appealed: true, appealFeedbackId: fbId } : p
+          )
+        );
+      }
     }
 
     showToast(
@@ -6562,22 +6789,211 @@ export default function App() {
     );
   };
 
-  // Admin Approves AI Appeal & Restores Deducted Trust Score + Unlocks < 60 Restrictions
+  // Submit Individual Violation Penalty Appeal from Score History (-5 AI / -10 Violation)
+  const handleSubmitPenaltyAppeal = async ({
+    penaltyEventId,
+    reportId,
+    points,
+    title,
+    explanation,
+    evidenceUrl,
+  }: {
+    penaltyEventId?: string;
+    reportId?: string;
+    points: number;
+    title: string;
+    explanation: string;
+    evidenceUrl?: string;
+  }): Promise<boolean> => {
+    const cleanExp = explanation.trim();
+    if (!cleanExp) return false;
+    const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
+    const cleanEvidence =
+      evidenceUrl && evidenceUrl.length <= 240000 ? evidenceUrl : undefined;
+    const composedContent = `[信任分數扣分上訴 - ${title} (-${points} 分)]\n上訴說明：${cleanExp}`.slice(
+      0,
+      2000
+    );
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        const fbRef = await addDoc(collection(db, 'feedbacks'), {
+          uid: firebaseUser.uid,
+          email: (firebaseUser.email || currentUser.nccuEmail).slice(0, 128),
+          nickname: myNick,
+          category: 'appeal',
+          content: composedContent,
+          penaltyPoints: Math.max(1, Math.min(100, points)),
+          appealRestored: false,
+          ...(penaltyEventId ? { penaltyEventId } : {}),
+          ...(reportId ? { reportId } : {}),
+          ...(cleanEvidence ? { evidenceUrl: cleanEvidence } : {}),
+          status: 'pending',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        if (penaltyEventId) {
+          await updateDoc(doc(db, 'moderation_penalties', penaltyEventId), {
+            appealed: true,
+            appealFeedbackId: fbRef.id,
+            updatedAt: serverTimestamp(),
+          }).catch(() => undefined);
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, 'feedbacks');
+        return false;
+      }
+    } else {
+      const fbId = `appeal_pen_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const localItem: FeedbackItem = {
+        id: fbId,
+        uid: currentUser.id,
+        email: currentUser.nccuEmail,
+        nickname: myNick,
+        category: 'appeal',
+        content: composedContent,
+        penaltyPoints: Math.max(1, Math.min(100, points)),
+        appealRestored: false,
+        ...(penaltyEventId ? { penaltyEventId } : {}),
+        ...(reportId ? { reportId } : {}),
+        ...(cleanEvidence ? { evidenceUrl: cleanEvidence } : {}),
+        status: 'pending',
+        createdAt: new Date().toLocaleString('zh-TW', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        }),
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now(),
+      };
+      setLocalFeedbacks((prev) => [localItem, ...prev]);
+      if (penaltyEventId) {
+        setLocalModerationPenalties((prev) =>
+          prev.map((p) =>
+            p.id === penaltyEventId ? { ...p, appealed: true, appealFeedbackId: fbId } : p
+          )
+        );
+      }
+    }
+
+    showToast(
+      lang === 'zh'
+        ? '扣分上訴已送交管理員人工審核！'
+        : 'Penalty appeal submitted to Admins!'
+    );
+    return true;
+  };
+
+  // Submit 1–3★ Low-Rating Review Appeal (with optional screenshot evidence)
+  const handleSubmitReviewAppeal = async ({
+    review,
+    explanation,
+    evidenceUrl,
+  }: {
+    review: ReviewItem;
+    explanation: string;
+    evidenceUrl?: string;
+  }): Promise<boolean> => {
+    const cleanExp = explanation.trim();
+    if (!cleanExp) return false;
+    const myNick = (currentUser.nickname || currentUser.name).slice(0, 64);
+    const restorePts = Math.max(1, Math.abs(review.scoreDelta || 1));
+    const cleanEvidence =
+      evidenceUrl && evidenceUrl.length <= 240000 ? evidenceUrl : undefined;
+    const composedContent = `[低星評價上訴 - ★${review.rating} (${review.taskTitle || '校園互助'})]\n評價者：${review.reviewerName}\n原評價內容：${review.comment || '（無文字評論）'}\n扣分幅度：-${restorePts} 分\n上訴說明：${cleanExp}`.slice(
+      0,
+      2000
+    );
+
+    if (isFirebaseVerified && firebaseUser) {
+      try {
+        await addDoc(collection(db, 'feedbacks'), {
+          uid: firebaseUser.uid,
+          email: (firebaseUser.email || currentUser.nccuEmail).slice(0, 128),
+          nickname: myNick,
+          category: 'review_appeal',
+          content: composedContent,
+          penaltyPoints: restorePts,
+          appealRestored: false,
+          reviewId: review.id,
+          ...(review.orderId ? { orderId: review.orderId } : {}),
+          ...(cleanEvidence ? { evidenceUrl: cleanEvidence } : {}),
+          status: 'pending',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, 'feedbacks');
+        return false;
+      }
+    } else {
+      const localItem: FeedbackItem = {
+        id: `rev_appeal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        uid: currentUser.id,
+        email: currentUser.nccuEmail,
+        nickname: myNick,
+        category: 'review_appeal',
+        content: composedContent,
+        penaltyPoints: restorePts,
+        appealRestored: false,
+        reviewId: review.id,
+        orderId: review.orderId,
+        ...(cleanEvidence ? { evidenceUrl: cleanEvidence } : {}),
+        status: 'pending',
+        createdAt: new Date().toLocaleString('zh-TW', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        }),
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now(),
+      };
+      setLocalFeedbacks((prev) => [localItem, ...prev]);
+    }
+
+    showToast(
+      lang === 'zh'
+        ? '評價上訴已送交管理員審核！'
+        : 'Review appeal submitted to Admins!'
+    );
+    return true;
+  };
+
+  // Admin Approves AI / Violation / Review Appeal & Restores Deducted Trust Score + Unlocks < 60 Restrictions
   const handleAdminApproveAppeal = async (feedback: FeedbackItem, adminReply: string) => {
     if (!isAdminUser || feedback.appealRestored) return;
+    const isReviewAppeal = feedback.category === 'review_appeal';
+    const isReportAppeal = Boolean(feedback.reportId);
     const restorePoints =
       typeof feedback.penaltyPoints === 'number' && feedback.penaltyPoints >= 0
         ? feedback.penaltyPoints
-        : 5;
+        : isReviewAppeal
+          ? 1
+          : 5;
     const cleanReply = (
       adminReply.trim() ||
-      (lang === 'zh'
-        ? `管理員核准上訴，已恢復信任分數（+${restorePoints} 分）。`
-        : `Approved by Admin. Restored +${restorePoints} Trust Score.`)
+      (isReviewAppeal
+        ? lang === 'zh'
+          ? `管理員核准評價上訴，已撤銷該筆低星評價扣分並恢復 +${restorePoints} 分信任指數。`
+          : `Review appeal approved by Admin. Restored +${restorePoints} Trust Score.`
+        : lang === 'zh'
+          ? `管理員核准上訴，已恢復信任分數（+${restorePoints} 分）。`
+          : `Approved by Admin. Restored +${restorePoints} Trust Score.`)
     ).slice(0, 1000);
     const reviewerEmail = (firebaseUser?.email || currentUser.nccuEmail).slice(0, 128);
-    const notifTitle =
-      lang === 'zh' ? '管理員核准上訴，已恢復信任分數' : 'Appeal Approved — Trust Score Restored';
+    const notifTitle = isReviewAppeal
+      ? lang === 'zh'
+        ? '管理員核准評價上訴，已恢復信任分數'
+        : 'Review Appeal Approved — Trust Score Restored'
+      : lang === 'zh'
+        ? '管理員核准上訴，已恢復信任分數'
+        : 'Appeal Approved — Trust Score Restored';
 
     if (isFirebaseVerified && firebaseUser) {
       try {
@@ -6590,27 +7006,43 @@ export default function App() {
           updatedAt: serverTimestamp(),
         });
 
+        if (feedback.penaltyEventId) {
+          await updateDoc(doc(db, 'moderation_penalties', feedback.penaltyEventId), {
+            appealed: true,
+            restored: true,
+            updatedAt: serverTimestamp(),
+          }).catch(() => undefined);
+        }
+
         const targetUserRef = doc(db, 'users', feedback.uid);
         const targetSnap = await getDoc(targetUserRef);
         if (targetSnap.exists()) {
           const ud = targetSnap.data();
           const curPenalty =
             typeof ud.moderationPenaltyPoints === 'number' ? ud.moderationPenaltyPoints : 0;
-          const nextPenalty = Math.max(0, curPenalty - restorePoints);
+          const shouldReduceModPenalty = !isReviewAppeal && !isReportAppeal;
+          const nextPenalty = shouldReduceModPenalty
+            ? Math.max(0, curPenalty - restorePoints)
+            : curPenalty;
           const curTrust = typeof ud.trustScore === 'number' ? ud.trustScore : 90;
           const nextTrust = Math.min(100, curTrust + restorePoints);
 
-          await updateDoc(targetUserRef, {
-            moderationPenaltyPoints: nextPenalty,
+          const userUpdatePayload: Record<string, unknown> = {
             trustScore: nextTrust,
             updatedAt: serverTimestamp(),
-          });
+          };
+          if (shouldReduceModPenalty) {
+            userUpdatePayload.moderationPenaltyPoints = nextPenalty;
+          }
+          await updateDoc(targetUserRef, userUpdatePayload);
 
           if (feedback.uid === firebaseUser.uid || feedback.uid === currentUser.id) {
-            firestoreUserPenaltyRef.current = nextPenalty;
+            if (shouldReduceModPenalty) {
+              firestoreUserPenaltyRef.current = nextPenalty;
+            }
             setCurrentUser((prev) => ({
               ...prev,
-              moderationPenaltyPoints: nextPenalty,
+              ...(shouldReduceModPenalty ? { moderationPenaltyPoints: nextPenalty } : {}),
               trustScore: nextTrust,
             }));
           }
@@ -6658,13 +7090,27 @@ export default function App() {
             : f
         )
       );
+      if (feedback.penaltyEventId) {
+        setLocalModerationPenalties((prev) =>
+          prev.map((p) =>
+            p.id === feedback.penaltyEventId
+              ? { ...p, appealed: true, restored: true, updatedAtMs: Date.now() }
+              : p
+          )
+        );
+      }
       if (feedback.uid === currentUser.id) {
+        const shouldReduceModPenalty = !isReviewAppeal && !isReportAppeal;
         setCurrentUser((prev) => ({
           ...prev,
-          moderationPenaltyPoints: Math.max(
-            0,
-            (prev.moderationPenaltyPoints ?? 0) - restorePoints
-          ),
+          ...(shouldReduceModPenalty
+            ? {
+                moderationPenaltyPoints: Math.max(
+                  0,
+                  (prev.moderationPenaltyPoints ?? 0) - restorePoints
+                ),
+              }
+            : {}),
           trustScore: Math.min(100, prev.trustScore + restorePoints),
         }));
       }
@@ -7823,6 +8269,9 @@ export default function App() {
             receivedReviews={receivedReviews}
             reportsAgainstMe={reportsAgainstMe}
             myFeedbacks={myFeedbacks}
+            moderationPenalties={myModerationPenalties}
+            onSubmitReviewAppeal={handleSubmitReviewAppeal}
+            onSubmitPenaltyAppeal={handleSubmitPenaltyAppeal}
             isAdmin={isAdminUser}
             pendingReportsCount={pendingReportsCount}
             unreadNotificationsCount={unreadNotificationsCount}

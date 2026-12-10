@@ -97,8 +97,8 @@ function getBuiltinFaqAnswer(
     return {
       text:
         lang === 'zh'
-          ? '• 初始分數：新帳號初始信任指數為 90 分（上限 100 分）；低於 60 分將暫停發佈與接單功能。\n• 全站 AI 審核與上訴：發佈任務、個人頭像／簡介、評價與檢舉若觸犯安全紅線將即時扣除 5 分，可於警告視窗直接向管理員上訴恢復。\n• 加扣分規則：完成任務獲 4–5 星好評可加 1–2 分，1–2 星扣 3 分；經管理員查證屬實違規或惡意濫用檢舉皆扣 10 分。'
-          : '• Initial Trust Score: 90 (max 100); below 60 pauses posting and claiming.\n• AI Moderation & Appeal: Unsafe text or images are blocked with an immediate -5 deduction, with an appeal button to request Admin restoration.\n• Reviews & Reports: Good reviews add 1–2 pts; confirmed violations or malicious reports deduct 10 pts.',
+          ? '• 初始分數：新帳號初始信任指數為 90 分（上限 100 分）；低於 60 分將暫停發佈與接單功能。\n• 全站 AI 審核與上訴：發佈任務、個人頭像／簡介、評價與檢舉若觸犯安全紅線將即時扣除 5 分，可針對該筆違規紀錄提出上訴。\n• 加扣分規則：不分任務類型，完成任務獲 4–5 星好評固定 +1 分，收到 1–3 星低星評價固定 -1 分（可附說明與截圖對此評價提出上訴）；經管理員查證屬實違規或惡意檢舉扣 10 分。'
+          : '• Initial Trust Score: 90 (max 100); below 60 pauses posting and claiming.\n• AI Moderation & Appeal: Unsafe text or images are blocked with an immediate -5 deduction, each logged separately with an appeal button.\n• Reviews & Reports: 4–5★ reviews add +1 pt and 1–3★ reviews deduct -1 pt regardless of task type (1–3★ reviews can be appealed with evidence); confirmed violations or malicious reports deduct 10 pts.',
     };
   }
   if (faqId === 'dispute') {
@@ -131,6 +131,8 @@ function getCategoryLabel(cat: FeedbackCategory, lang: Language): string {
       return lang === 'zh' ? '使用心得建議' : 'Suggestion';
     case 'appeal':
       return lang === 'zh' ? '申訴協助' : 'Appeal & Support';
+    case 'review_appeal':
+      return lang === 'zh' ? '評價扣分上訴' : 'Review Appeal';
   }
 }
 
