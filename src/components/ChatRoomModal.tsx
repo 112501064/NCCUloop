@@ -334,6 +334,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const [showBlockConfirm, setShowBlockConfirm] = useState<boolean>(false);
   const [isBlockingPeer, setIsBlockingPeer] = useState<boolean>(false);
   const [showTaskInfoModal, setShowTaskInfoModal] = useState<boolean>(false);
+  const [showFrozenChatNoticeModal, setShowFrozenChatNoticeModal] = useState<boolean>(false);
   const [showAdjustDealModal, setShowAdjustDealModal] = useState<boolean>(false);
   const [adjustPriceInput, setAdjustPriceInput] = useState<string>(String(order.taskPrice ?? 0));
   const [adjustExtendMinutes, setAdjustExtendMinutes] = useState<number>(0);
@@ -450,6 +451,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       setShowMoreSheet(false);
       setShowCalendarOptions(false);
       setShowTaskInfoModal(false);
+      setShowFrozenChatNoticeModal(false);
       setShowCancelOrderConfirm(false);
       setShowMutualCancelConfirm(false);
       setShowNoFaultCancelConfirm(false);
@@ -465,6 +467,11 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     prevOrderStatusRef.current = order.status;
     setAdjustPriceInput(String(order.taskPrice ?? 0));
     setAdjustExtendMinutes(0);
+    setShowFrozenChatNoticeModal(
+      order.status === 'under_review' ||
+        order.status === 'reported' ||
+        order.status === 'disputed'
+    );
 
     if (linkedTask || !canSyncOrderFirestore || !order.taskId || order.taskId.startsWith('post_')) {
       return;
@@ -1685,7 +1692,17 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </button>
 
           <div className="flex items-center justify-end">
-            {!isUnderReview && !isReportedTarget && (
+            {isUnderReview || isReportedTarget ? (
+              <button
+                type="button"
+                onClick={() => setShowTaskInfoModal(true)}
+                className="w-10 h-10 inline-flex items-center justify-center rounded-full bg-white/75 dark:bg-white/[0.1] border border-white/85 dark:border-white/15 text-slate-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/[0.18] shadow-xs transition-colors cursor-pointer"
+                title={lang === 'zh' ? '查看任務內容' : 'View Task Details'}
+                aria-label={lang === 'zh' ? '查看任務內容' : 'View Task Details'}
+              >
+                <ClipboardList className="w-4 h-4" />
+              </button>
+            ) : (
               <button
                 type="button"
                 onClick={() => setShowMoreSheet(true)}
@@ -1697,25 +1714,6 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             )}
           </div>
         </header>
-
-        {/* Prominent Top Freeze Banner When Frozen / Under Review */}
-        {isUnderReview && (
-          <div
-            className={`px-4 py-2.5 border-b text-[11px] font-semibold leading-relaxed shrink-0 ${
-              isReporter
-                ? 'bg-amber-50/95 dark:bg-amber-950/75 border-amber-200 dark:border-amber-800/80 text-amber-950 dark:text-amber-100'
-                : 'bg-white/70 dark:bg-white/[0.06] border-white/75 dark:border-white/12 text-slate-700 dark:text-neutral-200'
-            }`}
-          >
-            {isReporter
-              ? lang === 'zh'
-                ? '檢舉與證據已送交管理員核對，雙方傳訊、傳圖與操作選單已暫時凍結。'
-                : 'Your report & evidence are being checked by an admin (messaging & menus frozen).'
-              : lang === 'zh'
-                ? '對話暫時凍結中，系統連線維護中，請稍後再試。'
-                : 'Chat temporarily frozen — system maintenance in progress. Please try again later.'}
-          </div>
-        )}
 
         {/* iOS 26 Neutral Mesh Message Thread Body */}
         <div className="flex-1 overflow-y-auto px-4 py-4 chat-mesh-bg">
@@ -1919,32 +1917,58 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </div>
         )}
 
-        {/* Message Input Bar + Real Image Upload (Hidden/Locked for BOTH Sides when Frozen/Locked/Blocked) */}
+        {/* Message Input Bar + Real Image Upload (Disabled Composer for Frozen / Locked / Blocked States) */}
         {isMessagingDisabled ? (
-          <div className="px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)] bg-white/45 dark:bg-white/[0.04] backdrop-blur-xl border-t border-white/50 dark:border-white/10 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
-            {isPeerBlocked
-              ? lang === 'zh'
-                ? '已封鎖或遭對方封鎖，無法發送訊息'
-                : 'Blocked — messaging disabled'
-              : isLowTrustPendingLocked
-                ? lang === 'zh'
-                  ? '信任指數低於 60 分，暫停於待審核訂單發送訊息'
-                  : 'Trust < 60: messaging locked on pending orders'
-                : isUnderReview
-                  ? isReporter
+          <div
+            aria-disabled="true"
+            className="px-3 pt-2.5 pb-[max(env(safe-area-inset-bottom),10px)] bg-white/55 dark:bg-white/[0.06] backdrop-blur-xl border-t border-white/60 dark:border-white/10 flex items-center gap-2 shrink-0"
+          >
+            <button
+              type="button"
+              disabled
+              aria-label={lang === 'zh' ? '上傳圖片（已停用）' : 'Upload image disabled'}
+              className="w-10 h-10 flex items-center justify-center rounded-full bg-white/50 dark:bg-white/[0.06] border border-white/70 dark:border-white/10 text-slate-400 dark:text-neutral-500 opacity-50 cursor-not-allowed shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+
+            <input
+              type="text"
+              disabled
+              value=""
+              readOnly
+              placeholder={
+                isPeerBlocked
+                  ? lang === 'zh'
+                    ? '已封鎖或遭對方封鎖，無法發送訊息'
+                    : 'Blocked — messaging disabled'
+                  : isLowTrustPendingLocked
                     ? lang === 'zh'
-                      ? '檢舉處理中，已暫時凍結傳訊、圖片上傳與功能操作'
-                      : 'Report pending — messaging, uploads & actions frozen'
-                    : lang === 'zh'
-                      ? '系統連線維護中，請稍後再試'
-                      : 'System maintenance in progress. Please try again later.'
-                  : isTerminatedViolation
-                    ? lang === 'zh'
-                      ? '此訂單已裁決終止，對話維持永久鎖定'
-                      : 'Order terminated; chat permanently locked'
-                    : lang === 'zh'
-                      ? '此訂單已結束，無法再發送訊息'
-                      : 'Order closed — messaging disabled'}
+                      ? '信任指數低於 60 分，暫停傳送訊息'
+                      : 'Trust < 60: messaging locked'
+                    : isUnderReview || isDisputed
+                      ? lang === 'zh'
+                        ? '對話暫時凍結中，目前無法傳送訊息'
+                        : 'Chat temporarily frozen — cannot send messages'
+                      : isTerminatedViolation
+                        ? lang === 'zh'
+                          ? '此訂單已終止，對話維持鎖定'
+                          : 'Order terminated — chat locked'
+                        : lang === 'zh'
+                          ? '此訂單已結束，無法再發送訊息'
+                          : 'Order closed — messaging disabled'
+              }
+              className="flex-1 min-h-[40px] bg-white/45 dark:bg-white/[0.04] border border-white/65 dark:border-white/10 rounded-full px-4 py-2 text-xs text-slate-500 dark:text-neutral-400 placeholder:text-slate-500 dark:placeholder:text-neutral-400 cursor-not-allowed opacity-75"
+            />
+
+            <button
+              type="button"
+              disabled
+              aria-label={lang === 'zh' ? '發送（已停用）' : 'Send disabled'}
+              className="w-10 h-10 rounded-full bg-slate-300 dark:bg-white/10 text-slate-500 dark:text-neutral-500 opacity-50 cursor-not-allowed flex items-center justify-center shrink-0"
+            >
+              <Send className="w-4 h-4" />
+            </button>
           </div>
         ) : (
           <form
@@ -2692,6 +2716,67 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                     : lang === 'zh'
                       ? '確認封鎖'
                       : 'Confirm Block'}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+      {/* Dismissible Frozen Chat Notice Modal */}
+      {showFrozenChatNoticeModal && (isUnderReview || isDisputed) && (
+        <div
+          className={`fixed inset-0 z-[65] flex items-center justify-center p-4 ${GLASS_MODAL_BACKDROP}`}
+          onClick={() => setShowFrozenChatNoticeModal(false)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={SPRING_PHYSICS}
+            onClick={(e) => e.stopPropagation()}
+            className={`relative rounded-[28px] max-w-sm w-full p-5 space-y-4 text-xs overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-full bg-amber-500/15 dark:bg-amber-500/20 border border-amber-300/60 dark:border-amber-500/35 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-neutral-50">
+                  {lang === 'zh' ? '對話暫時凍結' : 'Chat Temporarily Frozen'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFrozenChatNoticeModal(false)}
+                aria-label={lang === 'zh' ? '關閉' : 'Close'}
+                className="w-8 h-8 rounded-full bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/15 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-neutral-300 dark:hover:text-white cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5 text-slate-700 dark:text-neutral-200 leading-relaxed">
+              <p className="font-semibold text-slate-900 dark:text-neutral-50">
+                {lang === 'zh'
+                  ? '對話暫時凍結中，目前無法傳送新訊息'
+                  : 'Chat is temporarily frozen; sending new messages is disabled.'}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                {isReporter
+                  ? lang === 'zh'
+                    ? '您的檢舉與佐證已送交管理員核對，關閉此視窗後仍可瀏覽歷史訊息與查看任務詳情。'
+                    : 'Your report is being reviewed. You can dismiss this notice to read history and view task details.'
+                  : lang === 'zh'
+                    ? '系統連線維護中，請稍後再試；關閉此視窗後仍可瀏覽歷史訊息與查看任務詳情。'
+                    : 'System maintenance in progress. You can still view history and task details after closing this notice.'}
+              </p>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setShowFrozenChatNoticeModal(false)}
+                className={`w-full py-2.5 rounded-full font-bold cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
+              >
+                {lang === 'zh' ? '我知道了' : 'Got It'}
               </button>
             </div>
           </motion.div>

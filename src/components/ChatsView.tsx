@@ -362,10 +362,26 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
     (o) => o.creatorUid === currentUser.id || o.accepterUid === currentUser.id
   );
 
-  const isTerminalStatus = (status: OrderItem['status']) =>
-    status === 'completed' ||
-    status === 'cancelled' ||
-    status === 'terminated_violation';
+  const isOrderCompletedOrTerminal = (o: OrderItem) => {
+    if (
+      o.status === 'completed' ||
+      o.status === 'cancelled' ||
+      o.status === 'terminated_violation'
+    ) {
+      return true;
+    }
+    if (
+      (o.status === 'reported' ||
+        o.status === 'under_review' ||
+        o.status === 'disputed') &&
+      (o.preReportStatus === 'completed' ||
+        Boolean(o.completedAtMs) ||
+        (o.creatorDoneConfirmed && o.accepterDoneConfirmed))
+    ) {
+      return true;
+    }
+    return false;
+  };
 
   const sortByRecent = (a: OrderItem, b: OrderItem) =>
     getOrderLatestTimestamp(b, localOrderMessagesMap?.[b.id]) -
@@ -381,15 +397,15 @@ export const ChatsView: React.FC<ChatsViewProps> = ({
     .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
 
   const claimedActiveOrders = userOrders
-    .filter((o) => o.accepterUid === currentUser.id && !isTerminalStatus(o.status))
+    .filter((o) => o.accepterUid === currentUser.id && !isOrderCompletedOrTerminal(o))
     .sort(sortByRecent);
 
   const postedActiveOrders = userOrders
-    .filter((o) => o.creatorUid === currentUser.id && !isTerminalStatus(o.status))
+    .filter((o) => o.creatorUid === currentUser.id && !isOrderCompletedOrTerminal(o))
     .sort(sortByRecent);
 
   const completedOrders = userOrders
-    .filter((o) => isTerminalStatus(o.status))
+    .filter((o) => isOrderCompletedOrTerminal(o))
     .sort(sortByRecent);
 
   // Unread indicator dots for tabs

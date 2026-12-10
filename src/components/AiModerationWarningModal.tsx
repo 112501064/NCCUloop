@@ -14,6 +14,7 @@ interface AiModerationWarningModalProps {
   isOpen: boolean;
   reason: string;
   contextLabel?: string;
+  deductedPoints?: number;
   onClose: () => void;
   onSubmitAppeal: (appealMessage: string, originalReason: string) => Promise<void> | void;
   lang: Language;
@@ -23,6 +24,7 @@ export const AiModerationWarningModal: React.FC<AiModerationWarningModalProps> =
   isOpen,
   reason,
   contextLabel,
+  deductedPoints = 5,
   onClose,
   onSubmitAppeal,
   lang,
@@ -98,7 +100,13 @@ export const AiModerationWarningModal: React.FC<AiModerationWarningModalProps> =
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-600 text-white font-bold text-[11px]">
             <AlertTriangle className="w-3.5 h-3.5" />
             <span>
-              {lang === 'zh' ? '已即時扣除 5 分信任指數' : '-5 Trust Score Deducted'}
+              {deductedPoints > 0
+                ? lang === 'zh'
+                  ? `已即時扣除 ${deductedPoints} 分信任指數`
+                  : `-${deductedPoints} Trust Score Deducted`
+                : lang === 'zh'
+                  ? '已記錄安全審核警示'
+                  : 'Safety Warning Recorded'}
             </span>
           </div>
           <p className="text-rose-900 dark:text-rose-100 leading-relaxed font-medium">
@@ -117,8 +125,8 @@ export const AiModerationWarningModal: React.FC<AiModerationWarningModalProps> =
             </p>
             <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
               {lang === 'zh'
-                ? '管理員人工覆核核准後，系統將自動為您恢復 5 分信任指數。'
-                : 'Once approved by an Admin, +5 Trust Score will be restored automatically.'}
+                ? `管理員人工覆核核准後，系統將自動為您恢復 ${deductedPoints} 分信任指數。`
+                : `Once approved by an Admin, +${deductedPoints} Trust Score will be restored automatically.`}
             </p>
             <button
               type="button"

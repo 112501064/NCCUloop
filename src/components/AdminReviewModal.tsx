@@ -490,6 +490,16 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
               }
               className="w-full bg-white/65 dark:bg-white/[0.07] border border-white/75 dark:border-white/15 rounded-xl p-3 text-xs text-slate-900 dark:text-neutral-50"
             />
+            {selectedFeedback.category === 'appeal' && selectedFeedback.appealRestored && (
+              <div className="px-3 py-2 rounded-xl bg-emerald-50/85 dark:bg-emerald-950/45 border border-emerald-200/80 dark:border-emerald-800/70 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {lang === 'zh'
+                    ? `已核准上訴並恢復 +${selectedFeedback.penaltyPoints ?? 5} 分信任指數`
+                    : `Appeal approved (+${selectedFeedback.penaltyPoints ?? 5} Trust Score restored)`}
+                </span>
+              </div>
+            )}
             {!isResolvedFb && (
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {selectedFeedback.category === 'appeal' &&
@@ -499,10 +509,14 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                       type="button"
                       disabled={isDeciding}
                       onClick={() => void handleApproveAppealClick()}
-                      className="px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      className={`px-4 py-2 rounded-full font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{lang === 'zh' ? '核准上訴（恢復 +5 分）' : 'Approve Appeal (+5)'}</span>
+                      <span>
+                        {lang === 'zh'
+                          ? `核准上訴（恢復 +${selectedFeedback.penaltyPoints ?? 5} 分）`
+                          : `Approve Appeal (+${selectedFeedback.penaltyPoints ?? 5})`}
+                      </span>
                     </button>
                   )}
                 <button
@@ -517,10 +531,22 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   type="button"
                   disabled={isDeciding}
                   onClick={() => void handleFeedbackReply('resolved')}
-                  className={`px-4 py-2 rounded-full font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`}
+                  className={
+                    selectedFeedback.category === 'appeal' && !selectedFeedback.appealRestored
+                      ? 'px-3.5 py-2 rounded-full border border-rose-200/80 dark:border-rose-800/70 bg-rose-50/75 dark:bg-rose-950/40 text-rose-700 dark:text-rose-200 font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50'
+                      : `px-4 py-2 rounded-full font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${HIGH_CONTRAST_BUTTON}`
+                  }
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{lang === 'zh' ? '送出並結案' : 'Resolve'}</span>
+                  <span>
+                    {selectedFeedback.category === 'appeal' && !selectedFeedback.appealRestored
+                      ? lang === 'zh'
+                        ? '駁回上訴並結案'
+                        : 'Reject Appeal'
+                      : lang === 'zh'
+                        ? '送出並結案'
+                        : 'Resolve'}
+                  </span>
                 </button>
               </div>
             )}

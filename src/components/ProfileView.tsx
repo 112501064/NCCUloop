@@ -23,6 +23,7 @@ import {
   CampusZone,
   ReviewItem,
   ReportItem,
+  FeedbackItem,
   BiologicalSex,
   ThemePreference,
   UserBlockItem,
@@ -87,6 +88,7 @@ interface ProfileViewProps {
   orders?: OrderItem[];
   receivedReviews: ReviewItem[];
   reportsAgainstMe?: ReportItem[];
+  myFeedbacks?: FeedbackItem[];
   isAdmin?: boolean;
   pendingReportsCount?: number;
   unreadNotificationsCount?: number;
@@ -310,6 +312,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   orders = [],
   receivedReviews,
   reportsAgainstMe = [],
+  myFeedbacks = [],
   unreadNotificationsCount = 0,
   underReviewTaskIds,
   themePreference = 'system',
@@ -704,31 +707,45 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       (o.status === 'pending_approval' || o.status === 'pending_confirm')
   );
 
+  const isCompletedOrTerminalOrder = (o: OrderItem) => {
+    if (
+      o.status === 'completed' ||
+      o.status === 'cancelled' ||
+      o.status === 'terminated_violation'
+    ) {
+      return true;
+    }
+    if (
+      (o.status === 'reported' ||
+        o.status === 'under_review' ||
+        o.status === 'disputed') &&
+      (o.preReportStatus === 'completed' ||
+        Boolean(o.completedAtMs) ||
+        (o.creatorDoneConfirmed && o.accepterDoneConfirmed))
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   const acceptedInProgressOrders = orders.filter(
     (o) =>
       o.accepterUid === currentUser.id &&
       (o.status === 'in_progress' ||
         o.status === 'under_review' ||
-        o.status === 'reported')
+        o.status === 'reported') &&
+      !isCompletedOrTerminalOrder(o)
   );
 
   const completedClaimedOrders = orders
     .filter(
-      (o) =>
-        o.accepterUid === currentUser.id &&
-        (o.status === 'completed' ||
-          o.status === 'cancelled' ||
-          o.status === 'terminated_violation')
+      (o) => o.accepterUid === currentUser.id && isCompletedOrTerminalOrder(o)
     )
     .sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
 
   const completedPostedOrders = orders
     .filter(
-      (o) =>
-        o.creatorUid === currentUser.id &&
-        (o.status === 'completed' ||
-          o.status === 'cancelled' ||
-          o.status === 'terminated_violation')
+      (o) => o.creatorUid === currentUser.id && isCompletedOrTerminalOrder(o)
     )
     .sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
 
@@ -2378,62 +2395,117 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {lang === 'zh' ? '分數變動紀錄' : 'Score History'}
                 </h4>
 
-                {receivedReviews.filter((r) => r.scoreDelta !== 0).length === 0 &&
-                reportsAgainstMe.length === 0 ? (
-                  <p className="text-[11px] text-slate-400 dark:text-neutral-500 py-4 text-center bg-white/40 dark:bg-white/[0.04] rounded-xl">
-                    {lang === 'zh'
-                      ? '目前維持初始 90 分，尚無加減分紀錄。'
-                      : 'Currently at baseline 90 with no score changes yet.'}
-                  </p>
-                ) : (
-                  <div className="divide-y divide-black/5 dark:divide-white/10 border border-white/60 dark:border-white/15 rounded-xl overflow-hidden">
-                    {reportsAgainstMe.map((rep) => (
-                      <div
-                        key={rep.id}
-                        className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-rose-50/50 dark:bg-rose-950/30"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-semibold text-rose-700 dark:text-rose-300 truncate">
-                            {rep.taskTitle || (lang === 'zh' ? '違規裁決扣分' : 'Violation Penalty')}
-                          </p>
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                            {rep.createdAt}
-                          </p>
-                        </div>
-                        <span className="font-mono font-bold text-rose-600 dark:text-rose-400 tabular-nums shrink-0">
-                          -10
-                        </span>
-                      </div>
-                    ))}
+                {(() => {
+                  const restoredAppeals = myFeedbacks.filter(
+                    (f) => f.category === 'appeal' && Boolean(f.appealRestored)
+                  );
+                  const activeModPenalty = currentUser.moderationPenaltyPoints ?? 0;
+                  const hasAnyEntries =
+                    receivedReviews.filter((r) => r.scoreDelta !== 0).length > 0 ||
+                    reportsAgainstMe.length > 0 ||
+                    activeModPenalty > 0 ||
+                    restoredAppeals.length > 0;
 
-                    {receivedReviews
-                      .filter((r) => r.scoreDelta !== 0)
-                      .map((rev) => (
-                        <div
-                          key={rev.id}
-                          className="px-3.5 py-2.5 flex items-center justify-between gap-2"
-                        >
+                  if (!hasAnyEntries) {
+                    return (
+                      <p className="text-[11px] text-slate-400 dark:text-neutral-500 py-4 text-center bg-white/40 dark:bg-white/[0.04] rounded-xl">
+                        {lang === 'zh'
+                          ? '目前維持初始 90 分，尚無加減分紀錄。'
+                          : 'Currently at baseline 90 with no score changes yet.'}
+                      </p>
+                    );
+                  }
+
+                  return (
+                    <div className="divide-y divide-black/5 dark:divide-white/10 border border-white/60 dark:border-white/15 rounded-xl overflow-hidden">
+                      {restoredAppeals.map((fb) => {
+                        const pts = typeof fb.penaltyPoints === 'number' ? fb.penaltyPoints : 5;
+                        return (
+                          <div
+                            key={`appeal_restored_${fb.id}`}
+                            className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-emerald-50/55 dark:bg-emerald-950/30"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-emerald-800 dark:text-emerald-300 truncate">
+                                {lang === 'zh'
+                                  ? '管理員核准上訴，已恢復信任分數'
+                                  : 'Appeal Approved — Trust Score Restored'}
+                              </p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                {fb.createdAt}
+                              </p>
+                            </div>
+                            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0">
+                              +{pts}
+                            </span>
+                          </div>
+                        );
+                      })}
+
+                      {activeModPenalty > 0 && (
+                        <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-rose-50/50 dark:bg-rose-950/30">
                           <div className="min-w-0">
-                            <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
-                              {rev.taskTitle || rev.reviewerName}
+                            <p className="font-semibold text-rose-700 dark:text-rose-300 truncate">
+                              {lang === 'zh' ? 'AI 安全審核違規扣分' : 'AI Safety Moderation Penalty'}
                             </p>
                             <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                              ★ {rev.rating} · {rev.reviewerName}
+                              {lang === 'zh' ? '若為誤判可透過客服提交上訴覆核' : 'Submit an appeal if false positive'}
                             </p>
                           </div>
-                          <span
-                            className={`font-mono font-bold tabular-nums shrink-0 ${
-                              rev.scoreDelta > 0
-                                ? 'text-slate-900 dark:text-neutral-100'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {rev.scoreDelta > 0 ? `+${rev.scoreDelta}` : rev.scoreDelta}
+                          <span className="font-mono font-bold text-rose-600 dark:text-rose-400 tabular-nums shrink-0">
+                            -{activeModPenalty}
+                          </span>
+                        </div>
+                      )}
+
+                      {reportsAgainstMe.map((rep) => (
+                        <div
+                          key={rep.id}
+                          className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-rose-50/50 dark:bg-rose-950/30"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-rose-700 dark:text-rose-300 truncate">
+                              {rep.taskTitle || (lang === 'zh' ? '違規裁決扣分' : 'Violation Penalty')}
+                            </p>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                              {rep.createdAt}
+                            </p>
+                          </div>
+                          <span className="font-mono font-bold text-rose-600 dark:text-rose-400 tabular-nums shrink-0">
+                            -10
                           </span>
                         </div>
                       ))}
-                  </div>
-                )}
+
+                      {receivedReviews
+                        .filter((r) => r.scoreDelta !== 0)
+                        .map((rev) => (
+                          <div
+                            key={rev.id}
+                            className="px-3.5 py-2.5 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                {rev.taskTitle || rev.reviewerName}
+                              </p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                ★ {rev.rating} · {rev.reviewerName}
+                              </p>
+                            </div>
+                            <span
+                              className={`font-mono font-bold tabular-nums shrink-0 ${
+                                rev.scoreDelta > 0
+                                  ? 'text-slate-900 dark:text-neutral-100'
+                                  : 'text-rose-600 dark:text-rose-400'
+                              }`}
+                            >
+                              {rev.scoreDelta > 0 ? `+${rev.scoreDelta}` : rev.scoreDelta}
+                            </span>
+                          </div>
+                        ))}
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="p-3 rounded-xl bg-white/40 dark:bg-white/[0.04] text-[11px] text-slate-500 dark:text-neutral-400 space-y-1 leading-relaxed">
@@ -2444,8 +2516,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </p>
                 <p>
                   {lang === 'zh'
-                    ? '• 1–2 星負評：-3 分 · 違規裁決成立：-10 分（最高上限 100 分）'
-                    : '• 1–2★ review: -3 pts · Confirmed violation: -10 pts (cap 100)'}
+                    ? '• 1–2 星負評：-3 分 · AI 審核違規：-5 分（上訴核准可恢復）· 裁決違規：-10 分'
+                    : '• 1–2★ review: -3 pts · AI moderation: -5 pts (appealable) · Violation: -10 pts'}
                 </p>
               </div>
             </div>

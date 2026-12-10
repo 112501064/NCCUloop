@@ -676,6 +676,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
   };
 
   const submitTaskPayload = async (asDraft: boolean) => {
+    if (!asDraft && currentStep < 3) {
+      setSlideDir(1);
+      setCurrentStep((s) => Math.min(3, s + 1));
+      return;
+    }
     if (!asDraft && isCreateLocked) {
       onShowToast?.(
         lang === 'zh'
@@ -901,6 +906,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (currentStep < 3) {
+      setSlideDir(1);
+      setCurrentStep((s) => Math.min(3, s + 1));
+      return;
+    }
     await submitTaskPayload(false);
   };
 
@@ -1808,10 +1818,11 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
 
             {currentStep < 3 ? (
               <button
+                key="step-next-btn"
                 type="button"
                 onClick={() => {
                   setSlideDir(1);
-                  setCurrentStep((s) => s + 1);
+                  setCurrentStep((s) => Math.min(3, s + 1));
                 }}
                 className={`flex-1 py-3 text-sm font-bold rounded-full cursor-pointer ${HIGH_CONTRAST_BUTTON}`}
               >
@@ -1819,8 +1830,10 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
               </button>
             ) : (
               <button
-                type="submit"
+                key="step-publish-btn"
+                type="button"
                 disabled={isSubmitting || isModerating || isCreateLocked}
+                onClick={() => void submitTaskPayload(false)}
                 className={`flex-1 py-3 text-sm ${SHIMMER_CAPSULE_BUTTON} disabled:opacity-50 flex items-center justify-center gap-2`}
               >
                 {isModerating ? (
@@ -1831,7 +1844,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                 ) : isSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin text-slate-900 dark:text-neutral-900" />
-                    <span>{lang === 'zh' ? '發布中...' : 'Publishing...'}</span>
+                    <span>{lang === 'zh' ? '發佈中...' : 'Publishing...'}</span>
                   </>
                 ) : (
                   <>
@@ -1842,7 +1855,7 @@ export const PostCreateModal: React.FC<PostCreateModalProps> = ({
                           ? '儲存任務變更'
                           : 'Save Changes'
                         : lang === 'zh'
-                          ? '確認發布任務'
+                          ? '確認發佈任務'
                           : 'Publish Task'}
                     </span>
                   </>
