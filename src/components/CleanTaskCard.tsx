@@ -13,7 +13,7 @@ import {
   resolveLandmarkCoordinates,
 } from '../utils/lbs';
 import { formatRemainingMinutes, getLiveRemainingMinutes, isPostExpired } from '../utils/formatters';
-import { getCategoryLabel } from '../utils/categories';
+import { getCategoryLabel, getCategoryMeta } from '../utils/categories';
 import {
   useAutoTranslateText,
   useAutoTranslateLocation,
@@ -82,12 +82,13 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
   const liveMins = getLiveRemainingMinutes(post, nowMs);
   const displayTime = isPausedByReview
     ? lang === 'zh'
-      ? '安全審查中'
+      ? '暫停開放'
       : 'Paused'
     : liveMins !== undefined
       ? formatRemainingMinutes(liveMins, lang)
       : post.timeRemainingText || post.expiresAt;
   const remainingSpots = post.remainingQuota ?? post.totalQuota ?? 1;
+  const categoryMeta = getCategoryMeta(post.category);
 
   return (
     <div
@@ -103,13 +104,14 @@ export const CleanTaskCard: React.FC<CleanTaskCardProps> = ({
         <div className="flex items-center gap-1.5 flex-wrap text-[11px] min-w-0">
           {showCategoryBadge && (
             <span
-              className={`px-2 py-0.5 rounded-lg font-bold font-mono ${
-                isEmergency
-                  ? 'bg-rose-50 text-rose-800 border border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-200 dark:border-rose-800/80'
-                  : 'bg-white/60 text-slate-700 border border-white/75 dark:bg-white/[0.08] dark:text-neutral-100 dark:border-white/12'
-              }`}
+              className={`px-2 py-0.5 rounded-lg font-bold font-mono inline-flex items-center gap-1.5 ${categoryMeta.badgeClass}`}
             >
-              {getCategoryLabel(post.category, lang)}
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: categoryMeta.macaronDotColor }}
+                aria-hidden="true"
+              />
+              <span>{getCategoryLabel(post.category, lang)}</span>
             </span>
           )}
           {isExpired && !isCompleted && (

@@ -31,7 +31,7 @@ import {
   isPostExpired,
   localizeTimeString,
 } from '../utils/formatters';
-import { getCategoryLabel } from '../utils/categories';
+import { getCategoryLabel, getCategoryMeta } from '../utils/categories';
 import {
   useAutoTranslateText,
   useAutoTranslateLocation,
@@ -155,13 +155,19 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const liveMins = getLiveRemainingMinutes(post, nowMs);
   const displayTime = isPausedByReview
     ? lang === 'zh'
-      ? '安全審查中'
+      ? '暫停開放'
       : 'Paused'
     : liveMins !== undefined
       ? formatRemainingMinutes(liveMins, lang)
       : post.timeRemainingText || post.expiresAt;
-  const resolvedCreatorName = creatorProfile?.nickname || post.creatorName;
+  const isCreatorAnonMasked = post.isCreatorAnonymous === true && !isSexRestricted;
+  const resolvedCreatorName = isCreatorAnonMasked
+    ? lang === 'zh'
+      ? '政大匿名同學'
+      : 'Anonymous NCCU Peer'
+    : creatorProfile?.nickname || post.creatorName;
   const resolvedTrustScore = creatorProfile?.trustScore ?? post.creatorTrustScore;
+  const categoryMeta = getCategoryMeta(post.category);
 
   const paymentLabel = formatPaymentMethodLabel(post.paymentMethod, lang);
   const directionLabel =
@@ -212,13 +218,17 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         >
           <div className="flex items-center gap-2 flex-wrap">
             <span
-              className={`font-mono text-[10px] px-2 py-0.5 rounded font-bold uppercase flex items-center gap-1 ${
-                isEmergency
-                  ? 'bg-rose-500/15 dark:bg-rose-500/30 text-rose-700 dark:text-rose-100 border border-rose-300/70 dark:border-rose-400/50'
-                  : 'bg-white/65 dark:bg-white/[0.08] text-slate-800 dark:text-neutral-100 border border-white/75 dark:border-white/15'
-              }`}
+              className={`font-mono text-[10px] px-2 py-0.5 rounded-lg font-bold flex items-center gap-1.5 ${categoryMeta.badgeClass}`}
             >
-              {isEmergency && <Siren className="w-3 h-3" />}
+              {isEmergency ? (
+                <Siren className="w-3 h-3 shrink-0" />
+              ) : (
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: categoryMeta.macaronDotColor }}
+                  aria-hidden="true"
+                />
+              )}
               <span>{categoryBadgeLabel}</span>
             </span>
             {isSexRestricted && (
@@ -308,13 +318,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   ? post.creatorRealName
                     ? `${resolvedCreatorName}（${post.creatorRealName}）`
                     : resolvedCreatorName
-                  : post.isCreatorAnonymous === true
-                    ? lang === 'zh'
-                      ? '匿名同學'
-                      : 'Anonymous Member'
-                    : resolvedCreatorName}
+                  : resolvedCreatorName}
               </span>
-              {!post.isCreatorAnonymous && creatorProfile?.majorGrade && (
+              {!isCreatorAnonMasked && creatorProfile?.majorGrade && (
                 <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/60 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 font-medium border border-white/75 dark:border-white/12">
                   {creatorProfile.majorGrade}
                 </span>

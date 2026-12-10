@@ -150,12 +150,14 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
   const isDormRestricted = effSex === 'female' || effSex === 'male';
   const isNonAnonymousTask = !order.creatorAnonymous;
   const isUnderReview = order.status === 'under_review' || order.status === 'reported';
-  const isBlockedByReview = Boolean(
-    isUnderReview &&
+  const isTerminatedViolation = order.status === 'terminated_violation';
+  const isReportedTarget = Boolean(
+    (isUnderReview || isTerminatedViolation) &&
       (order.reportedTargetUid
         ? order.reportedTargetUid === currentUser.id
         : Boolean(order.reportedByUid && order.reportedByUid !== currentUser.id))
   );
+  const isBlockedByReview = isReportedTarget;
   const bothRevealed = Boolean(
     !isBlockedByReview &&
       (isDormRestricted ||
@@ -361,15 +363,15 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
 
   const peerDisplayName = isBlockedByReview
     ? lang === 'zh'
-      ? '匿名安全審查中'
-      : 'Anonymous Safety Review'
+      ? '政大匿名同學'
+      : 'Anonymous NCCU Peer'
     : bothRevealed
       ? peerRealName
         ? `${peerNickname}（${peerRealName}）`
         : peerNickname
       : lang === 'zh'
-        ? '匿名同學'
-        : 'Anonymous Peer';
+        ? '政大匿名同學'
+        : 'Anonymous NCCU Peer';
 
   const handleApproveClick = async () => {
     if (!onApproveOrder || isApproving) return;
@@ -436,17 +438,25 @@ export const PeerProfileModal: React.FC<PeerProfileModalProps> = ({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {isBlockedByReview ? (
-            <div className="p-5 bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 rounded-2xl text-center space-y-2.5">
-              <Lock className="w-7 h-7 text-amber-700 dark:text-amber-400 mx-auto" />
-              <h4 className="font-bold text-amber-950 dark:text-amber-200 text-xs">
-                {lang === 'zh'
-                  ? '案件審查中，暫時無法檢視對方資料'
-                  : 'Under Review — Peer Profile Locked'}
+            <div className="p-5 bg-white/60 dark:bg-white/[0.06] border border-white/75 dark:border-white/15 rounded-2xl text-center space-y-2.5">
+              <Lock className="w-7 h-7 text-slate-600 dark:text-neutral-300 mx-auto" />
+              <h4 className="font-bold text-slate-900 dark:text-neutral-100 text-xs">
+                {isUnderReview
+                  ? lang === 'zh'
+                    ? '系統連線調整中，對話暫時凍結'
+                    : 'System Adjusting — Temporarily Frozen'
+                  : lang === 'zh'
+                    ? '匿名保護中，無法檢視對方資料'
+                    : 'Anonymous Protection Active'}
               </h4>
-              <p className="text-[11px] text-amber-900 dark:text-amber-300 leading-relaxed">
-                {lang === 'zh'
-                  ? '為保障雙方交易與檢舉隱私安全，案件審核期間已全面鎖定對方檔案、系級與歷史評價瀏覽權限。'
-                  : 'For safety and privacy during admin review, peer profile details and review history are temporarily locked.'}
+              <p className="text-[11px] text-slate-600 dark:text-neutral-300 leading-relaxed">
+                {isUnderReview
+                  ? lang === 'zh'
+                    ? '對話暫時凍結中，目前無法傳送新訊息或檢視檔案內容，請稍候。'
+                    : 'Messaging and profile details are temporarily unavailable while the connection adjusts.'
+                  : lang === 'zh'
+                    ? '為保障匿名隱私安全，對方的姓名、頭像、系級、雙主修、輔系及歷史評價已全面隱藏。'
+                    : 'For privacy protection, name, avatar, academic department, and review history are hidden.'}
               </p>
             </div>
           ) : !bothRevealed ? (

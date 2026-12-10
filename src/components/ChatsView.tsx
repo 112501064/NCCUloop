@@ -115,14 +115,15 @@ function resolveOrderPeerAvatar(
   const peerUid = isCreator ? order.accepterUid : order.creatorUid;
   const peerName = (isCreator ? order.accepterName : order.creatorName) || '同學';
   const isUnderReview = order.status === 'under_review' || order.status === 'reported';
+  const isTerminatedViolation = order.status === 'terminated_violation';
   const isBlockedByReview = Boolean(
-    isUnderReview &&
+    (isUnderReview || isTerminatedViolation) &&
       (order.reportedTargetUid
         ? order.reportedTargetUid === currentUserId
         : Boolean(order.reportedByUid && order.reportedByUid !== currentUserId))
   );
   if (isBlockedByReview) {
-    return { initial: '?' };
+    return { initial: '匿' };
   }
   const effSex =
     order.sexRestriction ??
@@ -180,11 +181,11 @@ const InboxMessageRow: React.FC<{
   if (isUnderReview) {
     fallbackPreview = isReporter
       ? lang === 'zh'
-        ? '舉報憑證已送出，等待管理員審核'
-        : 'Report submitted, awaiting admin review'
+        ? '舉報憑證已送出，等待管理員核對'
+        : 'Report submitted, awaiting admin check'
       : lang === 'zh'
-        ? '匿名安全審查中 · 對話已鎖定'
-        : 'Anonymous Safety Review · Chat locked';
+        ? '對話暫時凍結中，目前無法傳送新訊息'
+        : 'Chat temporarily frozen — messaging unavailable';
   } else if (latestTextRaw) {
     fallbackPreview = localizeChatMessageText(latestTextRaw, lang);
   } else if (order.status === 'pending_approval' || order.status === 'pending_confirm') {

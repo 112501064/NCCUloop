@@ -3,6 +3,7 @@ import { Language } from '../types';
 import {
   PrimaryTaskCategory,
   EIGHT_TASK_CATEGORIES,
+  getCategoryMeta,
 } from '../utils/categories';
 import {
   Car,
@@ -25,14 +26,10 @@ interface CategoryWheelPickerProps {
 }
 
 function getWheelIcon(cat: PrimaryTaskCategory, active: boolean): React.ReactNode {
-  const cls =
-    cat === 'emergency'
-      ? active
-        ? 'w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0'
-        : 'w-3.5 h-3.5 text-rose-400 dark:text-rose-500 shrink-0'
-      : active
-        ? 'w-4 h-4 text-slate-900 dark:text-slate-50 shrink-0'
-        : 'w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0';
+  const colorCls = getCategoryMeta(cat).iconColorClass;
+  const cls = active
+    ? `w-4 h-4 ${colorCls} shrink-0`
+    : `w-3.5 h-3.5 ${colorCls} opacity-75 shrink-0`;
 
   switch (cat) {
     case 'leftovers':

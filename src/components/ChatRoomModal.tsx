@@ -569,7 +569,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const peerUid = isCreator ? order.accepterUid : order.creatorUid;
   const isReporter = currentUser.id === (order.reportedByUid || order.disputedByUid);
   const isReportedTarget = Boolean(
-    isUnderReview &&
+    (isUnderReview || isTerminatedViolation) &&
       (order.reportedTargetUid
         ? order.reportedTargetUid === currentUser.id
         : Boolean(order.reportedByUid && order.reportedByUid !== currentUser.id))
@@ -583,15 +583,15 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
   const otherPartyDisplayName = isReportedTarget
     ? lang === 'zh'
-      ? '匿名安全審查中'
-      : 'Anonymous Safety Review'
+      ? '政大匿名同學'
+      : 'Anonymous NCCU Peer'
     : bothRevealed
       ? peerRealName
         ? `${peerNickname}（${peerRealName}）`
         : peerNickname
       : lang === 'zh'
-        ? '匿名同學'
-        : 'Anonymous Peer';
+        ? '政大匿名同學'
+        : 'Anonymous NCCU Peer';
 
   // CLEAR PAYMENT DIRECTION: creator_pays | accepter_pays | free
   const effectiveDirection: PaymentDirection =
@@ -1174,14 +1174,20 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const renderSingleStateBar = () => {
     if (isUnderReview) {
       return (
-        <div className="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/50 border-t border-amber-200 dark:border-amber-800/80 text-[11px] text-amber-950 dark:text-amber-200 font-medium shrink-0">
+        <div
+          className={`px-4 py-2.5 border-t text-[11px] font-medium shrink-0 ${
+            isReporter
+              ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/80 text-amber-950 dark:text-amber-200'
+              : 'bg-white/65 dark:bg-white/[0.06] border-white/75 dark:border-white/12 text-slate-700 dark:text-neutral-200'
+          }`}
+        >
           {isReporter
             ? lang === 'zh'
-              ? '舉報憑證已送出，雙方對話已即時凍結，等待管理員審核'
-              : 'Report submitted. Chat is frozen for both sides pending admin review.'
+              ? '舉報憑證已送出，雙方對話已即時凍結，等待管理員核對'
+              : 'Report submitted. Chat is frozen for both sides pending admin check.'
             : lang === 'zh'
-              ? '案件已進入管理員安全審查，對話、傳圖與操作選單已凍結'
-              : 'Case is under admin safety review; chat, uploads & menus are frozen.'}
+              ? '對話暫時凍結中，目前無法傳送新訊息'
+              : 'Chat is temporarily frozen. New messages cannot be sent right now.'}
         </div>
       );
     }
@@ -1202,14 +1208,20 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
     if (isDisputed) {
       return (
-        <div className="px-4 py-2.5 bg-amber-50 dark:bg-amber-950/50 border-t border-amber-200 dark:border-amber-800 text-[11px] text-amber-950 dark:text-amber-200 font-medium shrink-0">
+        <div
+          className={`px-4 py-2.5 border-t text-[11px] font-medium shrink-0 ${
+            isReporter
+              ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200'
+              : 'bg-white/65 dark:bg-white/[0.06] border-white/75 dark:border-white/12 text-slate-700 dark:text-neutral-200'
+          }`}
+        >
           {isReporter
             ? `${lang === 'zh' ? '此訂單已送出舉報並暫停進行' : 'Order flagged for review'}${
                 displayedDisputeReason ? `：${displayedDisputeReason}` : ''
               }`
             : lang === 'zh'
-              ? '系統正在進行交易安全確認，對話暫時鎖定，請稍候'
-              : 'System is performing a transaction safety check. Chat is temporarily locked; please wait.'}
+              ? '對話暫時凍結中，目前無法傳送新訊息'
+              : 'Chat is temporarily frozen. New messages cannot be sent right now.'}
         </div>
       );
     }
@@ -1632,9 +1644,13 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
             }`}
             title={
               isReportedTarget
-                ? lang === 'zh'
-                  ? '案件審查中，對方資料已鎖定'
-                  : 'Peer details locked under review'
+                ? isUnderReview
+                  ? lang === 'zh'
+                    ? '系統連線調整中，對話暫時凍結'
+                    : 'System adjusting — chat temporarily frozen'
+                  : lang === 'zh'
+                    ? '匿名保護中，無法檢視對方資料'
+                    : 'Anonymous protection active'
                 : lang === 'zh'
                   ? '點擊查看對方檔案與評價'
                   : 'Tap to view peer profile'
@@ -1649,7 +1665,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 />
               ) : (
                 <span className="w-6 h-6 rounded-full bg-[#18191D]/85 dark:bg-white/20 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                  {otherPartyDisplayName.slice(0, 1)}
+                  {isReportedTarget || !bothRevealed ? '匿' : otherPartyDisplayName.slice(0, 1)}
                 </span>
               )}
               {isEmergency && !isReportedTarget && (
@@ -1682,16 +1698,22 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </div>
         </header>
 
-        {/* Prominent Top Freeze Banner When Reported / Under Review */}
+        {/* Prominent Top Freeze Banner When Frozen / Under Review */}
         {isUnderReview && (
-          <div className="px-4 py-2.5 bg-amber-50/95 dark:bg-amber-950/75 border-b border-amber-200 dark:border-amber-800/80 text-[11px] font-semibold text-amber-950 dark:text-amber-100 leading-relaxed shrink-0">
+          <div
+            className={`px-4 py-2.5 border-b text-[11px] font-semibold leading-relaxed shrink-0 ${
+              isReporter
+                ? 'bg-amber-50/95 dark:bg-amber-950/75 border-amber-200 dark:border-amber-800/80 text-amber-950 dark:text-amber-100'
+                : 'bg-white/70 dark:bg-white/[0.06] border-white/75 dark:border-white/12 text-slate-700 dark:text-neutral-200'
+            }`}
+          >
             {isReporter
               ? lang === 'zh'
-                ? '案件已進入安全審查鎖定中，您的舉報與證據已送交管理員核對（雙方傳訊、傳圖與操作選單已凍結）。'
-                : 'Case locked under safety review. Your report & evidence are under admin review (messaging & menus frozen).'
+                ? '舉報與證據已送交管理員核對，雙方傳訊、傳圖與操作選單已暫時凍結。'
+                : 'Your report & evidence are being checked by an admin (messaging & menus frozen).'
               : lang === 'zh'
-                ? '案件已進入安全審查鎖定中，為保障雙方權益，目前已暫時凍結傳訊、傳圖與功能操作，請靜候管理員核對。'
-                : 'Case locked under safety review. Messaging, uploads, and actions are frozen pending admin review.'}
+                ? '系統連線調整中，對話暫時凍結，目前無法傳送新訊息與操作功能，請稍候。'
+                : 'System connection is adjusting — chat and actions are temporarily frozen. Please wait.'}
           </div>
         )}
 
@@ -1700,9 +1722,13 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           <div className="text-center pb-2">
             <span className="inline-block px-3 py-1 rounded-full bg-white/55 dark:bg-white/[0.06] border border-white/70 dark:border-white/10 text-[10px] text-slate-500 dark:text-neutral-400">
               {isReportedTarget
-                ? lang === 'zh'
-                  ? '案件已進入安全審查，對話與對方資料已鎖定'
-                  : 'Under safety review — chat & peer profile locked'
+                ? isUnderReview
+                  ? lang === 'zh'
+                    ? '系統連線調整中，對話暫時凍結'
+                    : 'System adjusting — chat temporarily frozen'
+                  : lang === 'zh'
+                    ? '此訂單已結束，對話維持鎖定'
+                    : 'Order closed — chat locked'
                 : isDormRestricted
                   ? lang === 'zh'
                     ? '宿區實名專屬聊天室 · 點擊右上 ••• 查看任務與工具'
@@ -1905,9 +1931,13 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                   ? '信任指數低於 60 分，暫停於待審核訂單發送訊息'
                   : 'Trust < 60: messaging locked on pending orders'
                 : isUnderReview
-                  ? lang === 'zh'
-                    ? '案件審查鎖定中，已全面停止發送訊息、圖片上傳與功能操作'
-                    : 'Locked during safety review — messaging, uploads & actions disabled'
+                  ? isReporter
+                    ? lang === 'zh'
+                      ? '舉報處理中，已暫時凍結傳訊、圖片上傳與功能操作'
+                      : 'Report pending — messaging, uploads & actions frozen'
+                    : lang === 'zh'
+                      ? '對話暫時凍結中，目前無法傳送新訊息'
+                      : 'Chat temporarily frozen — messaging unavailable'
                   : isTerminatedViolation
                     ? lang === 'zh'
                       ? '此訂單已裁決終止，對話維持永久鎖定'

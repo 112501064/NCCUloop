@@ -2975,21 +2975,28 @@ export default function App() {
         o.lastMessageSenderUid !== 'system'
       ) {
         const isCreator = o.creatorUid === currentUser.id;
-        const isReviewLocked = o.status === 'under_review' || o.status === 'reported';
-        const isTarget = isReviewLocked && o.reportedTargetUid === currentUser.id;
+        const isProtectedOrder =
+          o.status === 'under_review' ||
+          o.status === 'reported' ||
+          o.status === 'terminated_violation';
+        const isTarget =
+          isProtectedOrder &&
+          (o.reportedTargetUid
+            ? o.reportedTargetUid === currentUser.id
+            : Boolean(o.reportedByUid && o.reportedByUid !== currentUser.id));
         const peerRevealed =
           !o.creatorAnonymous || (o.revealCreator && o.revealAccepter);
         const peerName = isTarget
           ? lang === 'zh'
-            ? '匿名審查案件'
-            : 'Safety Review'
+            ? '政大匿名同學'
+            : 'Anonymous NCCU Peer'
           : peerRevealed
             ? isCreator
               ? o.accepterName
               : o.creatorName
             : lang === 'zh'
-              ? '匿名同學'
-              : 'Anonymous Peer';
+              ? '政大匿名同學'
+              : 'Anonymous NCCU Peer';
         const msgEventId = `msg_${o.id}_${o.lastMessageAtMs}`;
         void dispatchPwaNotification(
           {
@@ -7893,8 +7900,8 @@ export default function App() {
                       <h4 className="text-base font-bold text-slate-900 dark:text-neutral-50 truncate">
                         {isAnonMasked
                           ? lang === 'zh'
-                            ? '匿名政大同學'
-                            : 'Anonymous Member'
+                            ? '政大匿名同學'
+                            : 'Anonymous NCCU Peer'
                           : profile?.nickname || viewingCreatorPost.creatorName}
                       </h4>
                     </div>

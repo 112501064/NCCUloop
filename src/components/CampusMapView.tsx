@@ -14,6 +14,7 @@ import {
 import {
   EIGHT_TASK_CATEGORIES,
   getCategoryLabel,
+  getCategoryMeta,
   normalizeToPrimaryCategory,
   PrimaryTaskCategory,
 } from '../utils/categories';
@@ -121,26 +122,30 @@ function matchesMapZone(post: PostItem, zoneFilter: MapZoneFilter): boolean {
 
 function createTaskMarkerIcon(
   price: number,
-  isEmergency: boolean,
+  category: PostItem['category'],
   isFocused: boolean
 ): L.DivIcon {
-  const bg = isEmergency
-    ? '#E11D48'
-    : isFocused
-      ? '#18191D'
-      : 'rgba(255,255,255,0.96)';
-  const fg = isEmergency || isFocused ? '#FFFFFF' : '#18191D';
-  const border = isFocused ? '2.5px solid #FFFFFF' : '1.5px solid rgba(24,25,29,0.22)';
+  const meta = getCategoryMeta(category);
+  const isEmergency = category === 'emergency';
+  const useSolid = isEmergency || isFocused;
+  const bg = useSolid ? meta.pinBg : 'rgba(255,255,255,0.96)';
+  const fg = useSolid ? meta.pinText : '#18191D';
+  const border = isFocused
+    ? '2.5px solid #FFFFFF'
+    : `1.5px solid ${meta.macaronDotColor}`;
   const scale = isFocused ? 'transform:scale(1.12);' : '';
   const text = price === 0 ? 'FREE' : `$${price}`;
+  const dotHtml = useSolid
+    ? ''
+    : `<span style="width:6px;height:6px;border-radius:9999px;background:${meta.macaronDotColor};display:inline-block;margin-right:4px;"></span>`;
   return L.divIcon({
     className: 'nccu-leaflet-div-icon',
-    iconSize: [58, 28],
-    iconAnchor: [29, 26],
+    iconSize: [64, 28],
+    iconAnchor: [32, 26],
     html: `
       <div style="display:flex;flex-direction:column;align-items:center;cursor:pointer;${scale}">
-        <span style="padding:2px 7px;border-radius:9999px;background:${bg};color:${fg};border:${border};font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 4px 12px rgba(15,23,42,0.25);">
-          ${text}
+        <span style="display:inline-flex;align-items:center;padding:2px 7px;border-radius:9999px;background:${bg};color:${fg};border:${border};font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 4px 12px rgba(15,23,42,0.22);">
+          ${dotHtml}${text}
         </span>
         <span style="width:6px;height:6px;background:${bg};transform:rotate(45deg);margin-top:-3px;"></span>
       </div>
@@ -181,6 +186,7 @@ const MapPreviewCard: React.FC<{
   );
   const isEmergency = post.category === 'emergency';
   const isOnlineTask = post.category === 'online_survey' || Boolean(post.isOnline);
+  const categoryMeta = getCategoryMeta(post.category);
 
   return (
     <motion.div
@@ -194,11 +200,14 @@ const MapPreviewCard: React.FC<{
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 flex-wrap">
             <span
-              className={`font-semibold ${
-                isEmergency ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-neutral-100'
-              }`}
+              className={`px-2 py-0.5 rounded-lg font-bold font-mono inline-flex items-center gap-1.5 ${categoryMeta.badgeClass}`}
             >
-              {getCategoryLabel(post.category, lang)}
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: categoryMeta.macaronDotColor }}
+                aria-hidden="true"
+              />
+              <span>{getCategoryLabel(post.category, lang)}</span>
             </span>
             <span aria-hidden="true">·</span>
             {isOnlineTask ? (
@@ -290,10 +299,11 @@ const DistanceSortedTaskCard: React.FC<{
   );
   const isEmergency = post.category === 'emergency';
   const isOnlineTask = post.category === 'online_survey' || Boolean(post.isOnline);
+  const categoryMeta = getCategoryMeta(post.category);
   const liveMins = getLiveRemainingMinutes(post, nowMs);
   const displayTime = isPausedByReview
     ? lang === 'zh'
-      ? '安全審查中'
+      ? '暫停開放'
       : 'Paused'
     : liveMins !== undefined
       ? formatRemainingMinutes(liveMins, lang)
@@ -323,13 +333,14 @@ const DistanceSortedTaskCard: React.FC<{
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
             <span
-              className={`px-2 py-0.5 rounded-lg font-bold font-mono ${
-                isEmergency
-                  ? 'bg-rose-50 text-rose-800 border border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-200 dark:border-rose-800/80'
-                  : 'bg-white/60 text-slate-700 border border-white/75 dark:bg-white/[0.08] dark:text-neutral-100 dark:border-white/12'
-              }`}
+              className={`px-2 py-0.5 rounded-lg font-bold font-mono inline-flex items-center gap-1.5 ${categoryMeta.badgeClass}`}
             >
-              {getCategoryLabel(post.category, lang)}
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: categoryMeta.macaronDotColor }}
+                aria-hidden="true"
+              />
+              <span>{getCategoryLabel(post.category, lang)}</span>
             </span>
 
             {isOnlineTask ? (
@@ -690,7 +701,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
       const isEmergency = post.category === 'emergency';
       const isFocused = post.id === focusedPostId;
       const marker = L.marker([coords.lat, coords.lng], {
-        icon: createTaskMarkerIcon(post.rewardAmount, isEmergency, isFocused),
+        icon: createTaskMarkerIcon(post.rewardAmount, post.category, isFocused),
         zIndexOffset: isFocused ? 500 : isEmergency ? 300 : 100,
       });
 

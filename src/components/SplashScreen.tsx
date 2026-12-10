@@ -59,6 +59,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
           className="fixed inset-0 w-screen h-[100dvh] z-[99999] ambient-mesh-bg flex flex-col items-center justify-center select-none pointer-events-auto overflow-hidden"
           aria-label="LOOP NCCU"
         >
+          {/* Multi-Color Category Ambient Entry Orbs */}
+          <div className="mesh-orb mesh-orb-1 !bg-[#38BDF8]/20 dark:!bg-[#38BDF8]/10" aria-hidden="true" />
+          <div className="mesh-orb mesh-orb-2 !bg-[#C084FC]/18 dark:!bg-[#C084FC]/10" aria-hidden="true" />
+          <div className="mesh-orb mesh-orb-3 !bg-[#34D399]/18 dark:!bg-[#F472B6]/10" aria-hidden="true" />
+
           {/* Central Geometric Precision LOOP + Interlocked Glass Rings */}
           <div className="relative w-72 h-36 flex flex-col items-center justify-center">
             {/* Soft Ambient Center Glow */}

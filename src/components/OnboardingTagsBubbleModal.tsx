@@ -9,6 +9,7 @@ import {
   SPRING_PHYSICS,
   TACTILE_SPRING,
 } from '../utils/glass';
+import { getCategoryMeta, PrimaryTaskCategory } from '../utils/categories';
 import { Language } from '../types';
 import { Sparkles, Check } from 'lucide-react';
 
@@ -22,31 +23,26 @@ interface PresetBubbleTag {
   id: string;
   zh: string;
   en: string;
+  category: PrimaryTaskCategory;
   sizeClass: string;
   offsetClass: string;
+  floatDelay: number;
 }
 
 const PRESET_BUBBLE_TAGS: PresetBubbleTag[] = [
-  { id: '#教材二手', zh: '教材二手', en: 'Textbooks', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: 'translate-y-0' },
-  { id: '#共乘下山', zh: '共乘下山', en: 'Carpool', sizeClass: 'w-24 h-24 text-xs', offsetClass: '-translate-y-1.5' },
-  { id: '#麥側取餐', zh: '麥側取餐', en: 'FoodPickup', sizeClass: 'w-[86px] h-[86px] text-[11px]', offsetClass: 'translate-y-1.5' },
-  { id: '#英文家教', zh: '英文家教', en: 'Tutoring', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: '-translate-y-1' },
-  { id: '#揪團運動', zh: '揪團運動', en: 'Sports', sizeClass: 'w-[88px] h-[88px] text-[11px]', offsetClass: 'translate-y-1' },
-  { id: '#失物協尋', zh: '失物協尋', en: 'LostFound', sizeClass: 'w-24 h-24 text-xs', offsetClass: '-translate-y-0.5' },
-  { id: '#宿舍代收', zh: '宿舍代收', en: 'DormParcel', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: '-translate-y-1.5' },
-  { id: '#筆記共筆', zh: '筆記共筆', en: 'StudyNotes', sizeClass: 'w-[86px] h-[86px] text-[11px]', offsetClass: 'translate-y-1' },
-  { id: '#宵夜剩食', zh: '宵夜剩食', en: 'Leftovers', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: 'translate-y-0' },
-  { id: '#問卷互助', zh: '問卷互助', en: 'Surveys', sizeClass: 'w-[88px] h-[88px] text-[11px]', offsetClass: '-translate-y-1' },
-  { id: '#借用工具', zh: '借用工具', en: 'ToolShare', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: 'translate-y-1' },
-  { id: '#考前伴讀', zh: '考前伴讀', en: 'ExamStudy', sizeClass: 'w-24 h-24 text-xs', offsetClass: 'translate-y-0' },
+  { id: '#教材二手', zh: '教材二手', en: 'Textbooks', category: 'marketplace', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: 'translate-y-0', floatDelay: 0 },
+  { id: '#共乘下山', zh: '共乘下山', en: 'Carpool', category: 'traffic', sizeClass: 'w-24 h-24 text-xs', offsetClass: '-translate-y-1.5', floatDelay: 0.25 },
+  { id: '#麥側取餐', zh: '麥側取餐', en: 'FoodPickup', category: 'group_buy', sizeClass: 'w-[86px] h-[86px] text-[11px]', offsetClass: 'translate-y-1.5', floatDelay: 0.5 },
+  { id: '#英文家教', zh: '英文家教', en: 'Tutoring', category: 'tutor', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: '-translate-y-1', floatDelay: 0.75 },
+  { id: '#揪團運動', zh: '揪團運動', en: 'Sports', category: 'group_buy', sizeClass: 'w-[88px] h-[88px] text-[11px]', offsetClass: 'translate-y-1', floatDelay: 0.35 },
+  { id: '#失物協尋', zh: '失物協尋', en: 'LostFound', category: 'lost_found', sizeClass: 'w-24 h-24 text-xs', offsetClass: '-translate-y-0.5', floatDelay: 0.6 },
+  { id: '#宿舍代收', zh: '宿舍代收', en: 'DormParcel', category: 'other', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: '-translate-y-1.5', floatDelay: 0.9 },
+  { id: '#筆記共筆', zh: '筆記共筆', en: 'StudyNotes', category: 'tutor', sizeClass: 'w-[86px] h-[86px] text-[11px]', offsetClass: 'translate-y-1', floatDelay: 0.15 },
+  { id: '#宵夜剩食', zh: '宵夜剩食', en: 'Leftovers', category: 'leftovers', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: 'translate-y-0', floatDelay: 0.45 },
+  { id: '#問卷互助', zh: '問卷互助', en: 'Surveys', category: 'online_survey', sizeClass: 'w-[88px] h-[88px] text-[11px]', offsetClass: '-translate-y-1', floatDelay: 0.7 },
+  { id: '#借用工具', zh: '借用工具', en: 'ToolShare', category: 'emergency', sizeClass: 'w-20 h-20 text-[11px]', offsetClass: 'translate-y-1', floatDelay: 0.95 },
+  { id: '#考前伴讀', zh: '考前伴讀', en: 'ExamStudy', category: 'tutor', sizeClass: 'w-24 h-24 text-xs', offsetClass: 'translate-y-0', floatDelay: 0.4 },
 ];
-
-const SELECTED_BUBBLE_TONES = [
-  'bg-[#FB923C]/28 dark:bg-[#FB923C]/22 border border-[#FB923C]/45 dark:border-[#FB923C]/35 text-slate-900 dark:text-white shadow-[0_8px_22px_rgba(251,146,60,0.16),inset_0_1px_1px_rgba(255,255,255,0.85)]',
-  'bg-[#5EEAD4]/28 dark:bg-[#5EEAD4]/22 border border-[#5EEAD4]/45 dark:border-[#5EEAD4]/35 text-slate-900 dark:text-white shadow-[0_8px_22px_rgba(94,234,212,0.16),inset_0_1px_1px_rgba(255,255,255,0.85)]',
-  'bg-[#FBBF24]/28 dark:bg-[#FBBF24]/22 border border-[#FBBF24]/45 dark:border-[#FBBF24]/35 text-slate-900 dark:text-white shadow-[0_8px_22px_rgba(251,191,36,0.16),inset_0_1px_1px_rgba(255,255,255,0.85)]',
-  'bg-[#E2E8F0]/50 dark:bg-white/20 border border-white/80 dark:border-white/30 text-slate-900 dark:text-white shadow-[0_8px_22px_rgba(15,23,42,0.10),inset_0_1px_1px_rgba(255,255,255,0.85)]',
-] as const;
 
 export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps> = ({
   initialSelectedTags = [],
@@ -71,9 +67,17 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
         transition={SPRING_PHYSICS}
         className={`relative max-w-md w-full rounded-[28px] p-6 sm:p-7 space-y-5 overflow-hidden ${BRIGHT_MODAL_CARD} ${IRIDESCENT_MODAL_FRAME}`}
       >
-        {/* Localized Bottom Monochrome Glow */}
+        {/* Multi-color Translucent Category Ambient Glows */}
         <div
-          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none blur-[65px] bg-white/40 dark:bg-white/10"
+          className="absolute -top-16 -left-14 w-56 h-56 rounded-full pointer-events-none blur-[65px] bg-[#38BDF8]/22 dark:bg-[#38BDF8]/12"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute -top-12 -right-14 w-56 h-56 rounded-full pointer-events-none blur-[65px] bg-[#C084FC]/20 dark:bg-[#C084FC]/12"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full pointer-events-none blur-[65px] bg-[#34D399]/18 dark:bg-[#F472B6]/10"
           aria-hidden="true"
         />
 
@@ -87,38 +91,58 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
           </h2>
           <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">
             {lang === 'zh'
-              ? '點選圓形玻璃氣泡即可追蹤感興趣的任務動態（可隨時修改）'
-              : 'Tap circular glass bubbles to follow topics (editable anytime in Profile)'}
+              ? '點選對應分類色系的玻璃氣泡，追蹤感興趣的任務動態（可隨時修改）'
+              : 'Tap category-colored glass bubbles to follow topics (editable anytime)'}
           </p>
         </div>
 
-        {/* Organic Staggered True-Circle Glass Bubble Cluster */}
+        {/* Organic Staggered True-Circle Category-Synced Glass Bubble Cluster */}
         <motion.div
           layout
           className="relative z-10 flex flex-wrap items-center justify-center gap-3 py-2.5"
         >
           {PRESET_BUBBLE_TAGS.map((tag, idx) => {
             const isSelected = selected.includes(tag.id);
-            const selectedToneClass = SELECTED_BUBBLE_TONES[idx % SELECTED_BUBBLE_TONES.length];
+            const catMeta = getCategoryMeta(tag.category);
             return (
               <motion.button
                 key={tag.id}
                 layout
                 type="button"
                 whileTap={{ scale: 0.93 }}
-                animate={{ scale: isSelected ? 1.07 : 1 }}
-                transition={TACTILE_SPRING}
+                animate={{
+                  scale: isSelected ? 1.07 : 1,
+                  y: [0, idx % 2 === 0 ? -3 : 3, 0],
+                }}
+                transition={{
+                  scale: TACTILE_SPRING,
+                  y: {
+                    repeat: Infinity,
+                    duration: 3.4 + (idx % 4) * 0.35,
+                    ease: 'easeInOut',
+                    delay: tag.floatDelay,
+                  },
+                }}
                 onClick={() => toggleTag(tag.id)}
-                className={`relative aspect-square rounded-full flex flex-col items-center justify-center gap-1 p-2 text-center font-semibold cursor-pointer select-none transition-colors ${tag.sizeClass} ${tag.offsetClass} ${
+                className={`relative aspect-square rounded-full flex flex-col items-center justify-center gap-1 p-2 text-center cursor-pointer select-none backdrop-blur-xl transition-colors ${tag.sizeClass} ${tag.offsetClass} ${
                   isSelected
-                    ? `${selectedToneClass} font-bold backdrop-blur-xl`
-                    : 'bg-white/45 dark:bg-white/[0.07] hover:bg-white/65 dark:hover:bg-white/[0.13] border border-white/60 dark:border-white/15 text-slate-700 dark:text-neutral-200 backdrop-blur-xl shadow-[0_4px_14px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.7)]'
+                    ? `${catMeta.bubbleSelectedClass} font-bold`
+                    : `${catMeta.bubbleIdleClass} font-semibold`
                 }`}
               >
-                {isSelected && (
-                  <span className="w-4 h-4 rounded-full bg-white/75 dark:bg-white/20 flex items-center justify-center shrink-0 shadow-2xs">
+                {isSelected ? (
+                  <span className="w-4 h-4 rounded-full bg-white/85 dark:bg-white/25 flex items-center justify-center shrink-0 shadow-2xs">
                     <Check className="w-2.5 h-2.5 text-slate-900 dark:text-white" strokeWidth={3} />
                   </span>
+                ) : (
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0 opacity-90"
+                    style={{
+                      backgroundColor: catMeta.macaronDotColor,
+                      boxShadow: `0 0 8px ${catMeta.macaronGlowColor}`,
+                    }}
+                    aria-hidden="true"
+                  />
                 )}
                 <span className="leading-tight px-1 break-words">
                   {lang === 'zh' ? tag.zh : tag.en}

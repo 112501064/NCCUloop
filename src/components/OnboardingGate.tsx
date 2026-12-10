@@ -289,10 +289,10 @@ export const OnboardingGate: React.FC<OnboardingGateProps> = ({
 
   return (
     <div className="min-h-screen ambient-mesh-bg text-slate-900 dark:text-slate-50 flex flex-col justify-between items-center p-4 sm:p-6 font-sans relative transition-colors overflow-hidden">
-      {/* Floating Ambient Mesh Orbs */}
-      <div className="mesh-orb mesh-orb-1" aria-hidden="true" />
-      <div className="mesh-orb mesh-orb-2" aria-hidden="true" />
-      <div className="mesh-orb mesh-orb-3" aria-hidden="true" />
+      {/* Floating Category-Synced Ambient Mesh Orbs */}
+      <div className="mesh-orb mesh-orb-1 !bg-[#38BDF8]/20 dark:!bg-[#38BDF8]/10" aria-hidden="true" />
+      <div className="mesh-orb mesh-orb-2 !bg-[#C084FC]/18 dark:!bg-[#C084FC]/10" aria-hidden="true" />
+      <div className="mesh-orb mesh-orb-3 !bg-[#34D399]/18 dark:!bg-[#F472B6]/10" aria-hidden="true" />
 
       {/* Top Bar with fixed Bilingual Toggle */}
       <header className="relative z-10 w-full max-w-4xl flex items-center justify-between py-2">

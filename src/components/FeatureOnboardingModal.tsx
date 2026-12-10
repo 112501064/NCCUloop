@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { HIGH_CONTRAST_BUTTON } from '../utils/glass';
+import { getCategoryMeta, PrimaryTaskCategory } from '../utils/categories';
 import {
   ShieldCheck,
   ArrowRight,
@@ -87,19 +88,32 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
     }
   };
 
-  const tagCloudItems =
+  const tagCloudItems: {
+    label: string;
+    category: PrimaryTaskCategory;
+    rotate: number;
+    delay: number;
+  }[] =
     lang === 'zh'
       ? [
-          { label: '麥側代拿', rotate: -4, delay: 0 },
-          { label: '總圖借充電器', rotate: 3, delay: 0.35 },
-          { label: '山上共乘', rotate: 2.5, delay: 0.7 },
-          { label: '二手教科書', rotate: -3.5, delay: 1.05 },
+          { label: '山上共乘', category: 'traffic', rotate: 2.5, delay: 0 },
+          { label: '課業伴讀', category: 'tutor', rotate: -3, delay: 0.25 },
+          { label: '剩食共享', category: 'leftovers', rotate: 3, delay: 0.5 },
+          { label: '問卷互助', category: 'online_survey', rotate: -2.5, delay: 0.75 },
+          { label: '總圖借充電器', category: 'emergency', rotate: 2, delay: 0.4 },
+          { label: '二手教科書', category: 'marketplace', rotate: -3.5, delay: 0.9 },
+          { label: '失物協尋', category: 'lost_found', rotate: 2.5, delay: 0.65 },
+          { label: '麥側代拿', category: 'other', rotate: -2, delay: 1.05 },
         ]
       : [
-          { label: 'McDonald’s Pickup', rotate: -4, delay: 0 },
-          { label: 'Library Charger', rotate: 3, delay: 0.35 },
-          { label: 'Uphill Carpool', rotate: 2.5, delay: 0.7 },
-          { label: 'Used Textbooks', rotate: -3.5, delay: 1.05 },
+          { label: 'Uphill Carpool', category: 'traffic', rotate: 2.5, delay: 0 },
+          { label: 'Study Partner', category: 'tutor', rotate: -3, delay: 0.25 },
+          { label: 'Resource Share', category: 'leftovers', rotate: 3, delay: 0.5 },
+          { label: 'Surveys', category: 'online_survey', rotate: -2.5, delay: 0.75 },
+          { label: 'Library Charger', category: 'emergency', rotate: 2, delay: 0.4 },
+          { label: 'Used Textbooks', category: 'marketplace', rotate: -3.5, delay: 0.9 },
+          { label: 'Lost & Found', category: 'lost_found', rotate: 2.5, delay: 0.65 },
+          { label: 'Campus Errand', category: 'other', rotate: -2, delay: 1.05 },
         ];
 
   const pageMeta = [
@@ -135,10 +149,10 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
       onTouchEnd={handleTouchEnd}
       className="fixed inset-0 z-[99990] w-screen h-[100dvh] ambient-mesh-bg flex flex-col justify-between px-5 sm:px-8 pt-[max(env(safe-area-inset-top),24px)] pb-[max(env(safe-area-inset-bottom),24px)] overflow-y-auto select-none transition-colors"
     >
-      {/* Floating Neutral Monochrome Ambient Mesh Orbs */}
-      <div className="mesh-orb mesh-orb-1" aria-hidden="true" />
-      <div className="mesh-orb mesh-orb-2" aria-hidden="true" />
-      <div className="mesh-orb mesh-orb-3" aria-hidden="true" />
+      {/* Floating Multi-Color Category-Synced Ambient Mesh Orbs */}
+      <div className="mesh-orb mesh-orb-1 !bg-[#38BDF8]/22 dark:!bg-[#38BDF8]/12" aria-hidden="true" />
+      <div className="mesh-orb mesh-orb-2 !bg-[#C084FC]/20 dark:!bg-[#C084FC]/10" aria-hidden="true" />
+      <div className="mesh-orb mesh-orb-3 !bg-[#34D399]/20 dark:!bg-[#F472B6]/10" aria-hidden="true" />
 
       {/* Top Bar: Logo + Step Badge + Skip */}
       <header className="relative z-10 w-full max-w-xl mx-auto flex items-center justify-between gap-3 pt-1">
@@ -170,29 +184,40 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
           >
             {/* Visual Showcase */}
             {pageIndex === 0 && (
-              <div className="w-full min-h-[220px] sm:min-h-[250px] rounded-[36px] bg-white/42 dark:bg-[#141519]/52 border border-white/60 dark:border-white/15 backdrop-blur-2xl backdrop-saturate-[150%] p-6 flex flex-wrap items-center justify-center gap-3 shadow-[0_18px_50px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.4)]">
-                {tagCloudItems.map((item, idx) => (
-                  <motion.div
-                    key={item.label}
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{
-                      opacity: 1,
-                      scale: 1,
-                      y: [0, idx % 2 === 0 ? -5 : 5, 0],
-                      rotate: [item.rotate, item.rotate + (idx % 2 === 0 ? 1.2 : -1.2), item.rotate],
-                    }}
-                    transition={{
-                      opacity: { duration: 0.35, delay: idx * 0.06 },
-                      scale: { duration: 0.35, delay: idx * 0.06 },
-                      y: { repeat: Infinity, duration: 3.4 + idx * 0.4, ease: 'easeInOut', delay: item.delay },
-                      rotate: { repeat: Infinity, duration: 4.2 + idx * 0.4, ease: 'easeInOut', delay: item.delay },
-                    }}
-                    className="px-4 py-2.5 rounded-full bg-white/60 dark:bg-white/[0.08] border border-white/75 dark:border-white/18 backdrop-blur-xl shadow-[0_8px_20px_rgba(15,23,42,0.05)] text-xs sm:text-sm font-bold text-slate-800 dark:text-neutral-100 flex items-center gap-1.5"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200 shrink-0" />
-                    <span>{item.label}</span>
-                  </motion.div>
-                ))}
+              <div className="w-full min-h-[220px] sm:min-h-[250px] rounded-[36px] bg-white/42 dark:bg-[#141519]/52 border border-white/60 dark:border-white/15 backdrop-blur-2xl backdrop-saturate-[150%] p-5 sm:p-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 shadow-[0_18px_50px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.4)]">
+                {tagCloudItems.map((item, idx) => {
+                  const catMeta = getCategoryMeta(item.category);
+                  return (
+                    <motion.div
+                      key={item.label}
+                      initial={{ opacity: 0, scale: 0.9 }}
+                      animate={{
+                        opacity: 1,
+                        scale: 1,
+                        y: [0, idx % 2 === 0 ? -5 : 5, 0],
+                        rotate: [item.rotate, item.rotate + (idx % 2 === 0 ? 1.2 : -1.2), item.rotate],
+                      }}
+                      transition={{
+                        opacity: { duration: 0.35, delay: idx * 0.05 },
+                        scale: { duration: 0.35, delay: idx * 0.05 },
+                        y: { repeat: Infinity, duration: 3.4 + (idx % 4) * 0.4, ease: 'easeInOut', delay: item.delay },
+                        rotate: { repeat: Infinity, duration: 4.2 + (idx % 4) * 0.4, ease: 'easeInOut', delay: item.delay },
+                      }}
+                      className={`px-3.5 py-2 rounded-full backdrop-blur-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 ${catMeta.bubbleIdleClass}`}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: catMeta.macaronDotColor,
+                          boxShadow: `0 0 8px ${catMeta.macaronGlowColor}`,
+                        }}
+                        aria-hidden="true"
+                      />
+                      <Sparkles className={`w-3.5 h-3.5 shrink-0 ${catMeta.iconColorClass}`} />
+                      <span>{item.label}</span>
+                    </motion.div>
+                  );
+                })}
               </div>
             )}
 

@@ -19,6 +19,7 @@ import {
   normalizeToPrimaryCategory,
   PrimaryTaskCategory,
   EIGHT_TASK_CATEGORIES,
+  getCategoryMeta,
 } from '../utils/categories';
 import { getCachedTranslation, isPostExpired } from '../utils/formatters';
 import { getEffectiveMutualDirection } from '../config/appConfig';
@@ -74,25 +75,26 @@ type DirectionFilter = 'all' | 'seeking_help' | 'offering_help';
 type FeedDisplayMode = 'grid' | 'timeline';
 
 function getCategoryLineIcon(cat: PrimaryTaskCategory): React.ReactNode {
+  const cls = `w-6 h-6 ${getCategoryMeta(cat).iconColorClass}`;
   switch (cat) {
     case 'leftovers':
-      return <Share2 className="w-6 h-6 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />;
+      return <Share2 className={cls} strokeWidth={1.8} />;
     case 'emergency':
-      return <Siren className="w-6 h-6 text-rose-600 dark:text-rose-400" strokeWidth={1.8} />;
+      return <Siren className={cls} strokeWidth={1.8} />;
     case 'lost_found':
-      return <SearchCheck className="w-6 h-6 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />;
+      return <SearchCheck className={cls} strokeWidth={1.8} />;
     case 'marketplace':
-      return <ShoppingBag className="w-6 h-6 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />;
+      return <ShoppingBag className={cls} strokeWidth={1.8} />;
     case 'traffic':
-      return <Car className="w-6 h-6 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />;
+      return <Car className={cls} strokeWidth={1.8} />;
     case 'group_buy':
-      return <Users className="w-6 h-6 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />;
+      return <Users className={cls} strokeWidth={1.8} />;
     case 'tutor':
-      return <GraduationCap className="w-6 h-6 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />;
+      return <GraduationCap className={cls} strokeWidth={1.8} />;
     case 'online_survey':
-      return <Globe className="w-6 h-6 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />;
+      return <Globe className={cls} strokeWidth={1.8} />;
     case 'other':
-      return <Layers className="w-6 h-6 text-slate-700 dark:text-neutral-200" strokeWidth={1.8} />;
+      return <Layers className={cls} strokeWidth={1.8} />;
   }
 }
 
@@ -441,18 +443,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   {/* Soft Radial Macaron Halo */}
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 rounded-full opacity-40 dark:opacity-22"
+                    className="pointer-events-none absolute inset-0 rounded-full opacity-50 dark:opacity-26"
                     style={{
                       background: `radial-gradient(circle at 35% 30%, ${cat.macaronGlowColor} 0%, transparent 72%)`,
                     }}
                   />
 
                   <div
-                    className={`relative z-10 w-11 h-11 rounded-full border backdrop-blur-md flex items-center justify-center shrink-0 ${
-                      isEmergency
-                        ? 'bg-rose-50/85 border-rose-200/80 dark:bg-rose-500/18 dark:border-rose-400/30'
-                        : 'bg-white/70 border-white/85 dark:bg-white/[0.08] dark:border-white/15'
-                    }`}
+                    className={`relative z-10 w-11 h-11 rounded-full border backdrop-blur-md flex items-center justify-center shrink-0 ${cat.iconHolderClass}`}
                   >
                     {getCategoryLineIcon(cat.id)}
                   </div>

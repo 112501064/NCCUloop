@@ -116,7 +116,7 @@ function getBuiltinFaqAnswer(
     defaultCategory: 'bug_report',
     text:
       lang === 'zh'
-        ? '感謝協助優化 LOOP NCCU！目前已支援「線上互助（填問卷／線上諮詢）」免地點分類、發佈前「儲存草稿」、以及「一鍵匯出 Google 日曆／下載 .ics 檔案」。若遇到問題或建議，請點擊「轉接管理員」提交給我們。'
+        ? '感謝協助完善 LOOP NCCU！目前已支援「線上互助（填問卷／線上諮詢）」免地點分類、發佈前「儲存草稿」、以及「一鍵匯出 Google 日曆／下載 .ics 檔案」。若遇到問題或建議，請點擊「轉接管理員」提交給我們。'
         : 'Thanks for helping improve LOOP NCCU! You can also use Online & Surveys tasks, Save Draft, and Calendar export. Tap "Contact Admin" to report bugs or suggest improvements.',
   };
 }
