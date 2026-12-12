@@ -633,9 +633,6 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const myPaidConfirmed = isCreator
     ? order.creatorPaidConfirmed
     : order.accepterPaidConfirmed;
-  const peerStage1Confirmed = isCreator
-    ? order.accepterPaidConfirmed
-    : order.creatorPaidConfirmed;
   const myDoneConfirmed = isCreator
     ? order.creatorDoneConfirmed
     : order.accepterDoneConfirmed;
@@ -1341,40 +1338,14 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
 
       return (
         <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {isFreeOrder ? (
-                <span className="text-xs font-semibold text-slate-900 dark:text-slate-50">
-                  {lang === 'zh' ? '免費互助 · 第一階段履約確認' : 'Free Task · Stage 1 Confirm'}
-                </span>
-              ) : (
-                <>
-                  <span className="text-xs font-semibold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
-                    NT$ {order.taskPrice}
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    · {paymentLabel}
-                  </span>
-                </>
-              )}
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
-              {canUseNoFaultCancel
+          <div className="min-w-0 flex items-center">
+            <span className="text-xs font-bold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
+              {isFreeOrder
                 ? lang === 'zh'
-                  ? '對話已恢復，可繼續完成確認或無責取消'
-                  : 'Chat resumed; confirm Stage 1 or no-fault cancel'
-                : myPaidConfirmed
-                  ? lang === 'zh'
-                    ? '對方確認後將解鎖「完成訂單」'
-                    : 'Waiting for peer to unlock Complete Order'
-                  : peerStage1Confirmed
-                    ? lang === 'zh'
-                      ? '對方已完成確認，請您確認以解鎖「完成訂單」'
-                      : 'Peer confirmed; tap to unlock Complete Order'
-                    : lang === 'zh'
-                      ? '雙方完成第一階段確認後，才可點擊「完成訂單」'
-                      : 'Both sides must confirm Stage 1 before completing'}
-            </p>
+                  ? '無酬互助'
+                  : 'Free'
+                : `NT$ ${order.taskPrice}`}
+            </span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -1423,12 +1394,14 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     // Stage 3: Both sides confirmed Stage 1 -> Unlock Liquid Glass Swipe-to-Complete Capsule
     if (order.status === 'in_progress') {
       return (
-        <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 space-y-1.5 shrink-0">
-          <div className="flex items-center justify-between gap-2 px-1">
-            <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 truncate">
-              {lang === 'zh'
-                ? '✓ 雙方皆已完成第一階段確認，滑動下方軌道即可結案'
-                : '✓ Stage 1 confirmed by both sides; swipe below to complete'}
+        <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 space-y-2 shrink-0">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-xs font-bold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
+              {isFreeOrder
+                ? lang === 'zh'
+                  ? '無酬互助'
+                  : 'Free'
+                : `NT$ ${order.taskPrice}`}
             </span>
           </div>
           <SwipeCompleteBar onComplete={handleConfirmCompletion} lang={lang} />
@@ -2000,7 +1973,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder={lang === 'zh' ? 'iMessage 訊息...' : 'Message...'}
+              placeholder={lang === 'zh' ? '輸入訊息...' : 'Message...'}
               className="flex-1 min-h-[40px] bg-white/75 dark:bg-white/[0.08] border border-white/85 dark:border-white/15 rounded-full px-4 py-2 text-xs text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-slate-900/30 dark:focus:ring-white/30"
             />
 
