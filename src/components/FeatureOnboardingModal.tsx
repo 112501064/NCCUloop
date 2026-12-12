@@ -8,16 +8,12 @@ import {
   ChevronLeft,
   BellRing,
   CheckCircle2,
-  Lock,
   Sparkles,
-  Scale,
   MapPin,
   BookOpen,
   ShoppingBag,
   Package,
   Coins,
-  Users,
-  Ban,
   Wand2,
 } from 'lucide-react';
 import { Language } from '../types';
@@ -209,44 +205,39 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
 
   const safetyShields = [
     {
-      icon: Lock,
-      titleZh: '接單前完全匿名',
-      titleEn: 'Anonymous Until Claimed',
-      descZh: '未配對前隱藏姓名與系級、鎖定私訊，防止肉搜與陌生騷擾。',
-      descEn: 'Names, majors & chat stay locked before matching.',
-      iconBg: 'bg-slate-900/90 dark:bg-white/15 text-white',
+      emoji: '🎭',
+      titleZh: '可選匿名發佈',
+      titleEn: 'Optional Anonymity',
+      descZh: '一般任務自由匿名護隱私',
+      descEn: 'Stay anonymous on general tasks',
     },
     {
-      icon: Users,
-      titleZh: '宿廁任務限同生理性別（不可匿名）',
-      titleEn: 'Same-Sex Lock for Dorms & Restrooms',
-      descZh: '涉及宿舍與廁所空間時，限同生理性別接單且強制實名透明。',
-      descEn: 'Dorm & restroom tasks enforce same-sex + real ID.',
-      iconBg: 'bg-indigo-600 dark:bg-indigo-500/30 text-white dark:text-indigo-200',
+      emoji: '🔒',
+      titleZh: '宿廁限同性＆實名',
+      titleEn: 'Dorm Same-Sex Lock',
+      descZh: '私密空間實名且限同性接單',
+      descEn: 'Real ID & same-sex only in dorms',
     },
     {
-      icon: ShieldCheck,
-      titleZh: 'AI 即時攔截違規內容',
-      titleEn: 'AI Auto-Moderation Shield',
-      descZh: '發佈前自動過濾代考、不當交易與危險關鍵字，淨化大廳。',
-      descEn: 'Blocks unsafe or policy-violating posts automatically.',
-      iconBg: 'bg-emerald-600 dark:bg-emerald-500/30 text-white dark:text-emerald-200',
+      emoji: '🛡️',
+      titleZh: 'AI 自動攔截違規',
+      titleEn: 'AI Safety Moderation',
+      descZh: '即時過濾代考與危險內容',
+      descEn: 'Filters unsafe posts automatically',
     },
     {
-      icon: Scale,
-      titleZh: '第三方公正監督仲裁',
-      titleEn: 'Fair Third-Party Arbitration',
-      descZh: '遇糾紛一鍵隱形凍結對話，由平台管理員介入裁決與平反誤判。',
-      descEn: 'Stealth freeze & admin mediation for disputes or appeals.',
-      iconBg: 'bg-amber-600 dark:bg-amber-500/30 text-white dark:text-amber-200',
+      emoji: '⚖️',
+      titleZh: '第三方公正仲裁',
+      titleEn: 'Fair Arbitration',
+      descZh: '糾紛隱形凍結並介入裁決',
+      descEn: 'Stealth freeze & admin mediation',
     },
     {
-      icon: Ban,
-      titleZh: '低於 60 分自動限制功能',
-      titleEn: 'Auto-Restriction Below 60 Trust',
-      descZh: '信用分數低於 60 分立即鎖定發單、接單與私訊權限，守護品質。',
-      descEn: 'Posting, claiming & chat lock automatically under 60.',
-      iconBg: 'bg-rose-600 dark:bg-rose-500/30 text-white dark:text-rose-200',
+      emoji: '🚫',
+      titleZh: '低於 60 分鎖權限',
+      titleEn: '60-Pt Trust Gate',
+      descZh: '信用不及格自動暫停權限',
+      descEn: 'Auto-locks features below 60 pts',
     },
   ];
 
@@ -270,10 +261,10 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
       bodyEn: 'Unlock chat upon claiming, confirm together to close, and build income & trust.',
     },
     {
-      titleZh: '五重校園防護網，每一次互助都安心',
+      titleZh: '五重校園防護網，互助更安心',
       titleEn: 'Five-Layer Campus Safety Net',
-      bodyZh: '從匿名隱私、同性安全鎖、AI 審查到第三方仲裁與信用門檻，全方位守護政大人。',
-      bodyEn: 'From anonymity and same-sex locks to AI moderation, arbitration & trust thresholds.',
+      bodyZh: '從可選匿名、同性安全鎖到第三方仲裁與信用門檻，全方位守護政大人。',
+      bodyEn: 'From optional anonymity and same-sex locks to arbitration & trust thresholds.',
     },
   ][pageIndex];
 
@@ -453,16 +444,12 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
                         triggerHaptic('light');
                         setAiParsedStep((prev) => !prev);
                       }}
-                      animate={
-                        aiParsedStep
-                          ? { scale: [1, 1.04, 1] }
-                          : { scale: 1 }
-                      }
+                      animate={aiParsedStep ? { scale: [1, 1.04, 1] } : { scale: 1 }}
                       transition={{ duration: 0.45 }}
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
                         aiParsedStep
                           ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-[0_4px_14px_rgba(15,23,42,0.16)]'
-                          : 'bg-amber-100/90 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200 border border-amber-300/80 dark:border-amber-400/35'
+                          : 'bg-white/90 text-slate-700 dark:bg-white/12 dark:text-neutral-200 border border-slate-200/90 dark:border-white/15'
                       }`}
                     >
                       <Wand2 className="w-3 h-3" />
@@ -474,29 +461,25 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
                     {lang === 'zh'
                       ? '「徵好心人幫忙從麥側買一杯大冰拿送到莊敬九舍門口，酬勞 50 元，18:30 前」'
                       : '"Need someone to grab a large iced latte from McDonald\'s side to Zhuangjing 9th Dorm before 18:30, NT$ 50"'}
-                    {/* Animated light sweep during AI parsing */}
+                    {/* Subtle monochrome liquid-glass sweep during AI parsing */}
                     <AnimatePresence>
                       {aiParsedStep && (
                         <motion.div
                           initial={{ x: '-100%', opacity: 0.7 }}
                           animate={{ x: '220%', opacity: 0 }}
                           transition={{ duration: 0.75, ease: 'easeOut' }}
-                          className="pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-amber-200/45 to-transparent"
+                          className="pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-slate-200/60 dark:via-white/20 to-transparent"
                         />
                       )}
                     </AnimatePresence>
                   </div>
                 </div>
 
-                {/* Auto-Populated Real Form Fields */}
+                {/* Auto-Populated Real Form Fields (Pure minimalist white/liquid-glass hairline cards, zero color fill) */}
                 <div className="w-full space-y-1.5 text-left">
                   <div className="flex items-center justify-between px-1">
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-neutral-300">
-                      <Sparkles
-                        className={`w-3.5 h-3.5 transition-colors ${
-                          aiParsedStep ? 'text-emerald-500' : 'text-slate-400'
-                        }`}
-                      />
+                      <Sparkles className="w-3.5 h-3.5 text-slate-700 dark:text-neutral-200" />
                       <span>
                         {aiParsedStep
                           ? lang === 'zh'
@@ -511,85 +494,57 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
 
                   <div className="grid grid-cols-3 gap-2">
                     {/* Field 1: Category */}
-                    <motion.div
-                      animate={{
-                        scale: aiParsedStep ? [0.97, 1.02, 1] : 1,
-                        borderColor: aiParsedStep
-                          ? 'rgba(251, 146, 60, 0.55)'
-                          : 'rgba(226, 232, 240, 0.85)',
-                      }}
-                      transition={{ duration: 0.35 }}
-                      className="rounded-xl bg-white/95 dark:bg-white/[0.07] border border-slate-200/85 dark:border-white/14 p-2.5 shadow-2xs"
-                    >
+                    <div className="rounded-xl bg-white/80 dark:bg-white/[0.06] border border-slate-200/85 dark:border-white/14 backdrop-blur-xl p-2.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
                       <div className="text-[10px] font-semibold text-slate-400 dark:text-neutral-400 mb-1">
                         {lang === 'zh' ? '任務類別' : 'Category'}
                       </div>
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className={`w-2 h-2 rounded-full shrink-0 transition-colors ${
-                            aiParsedStep ? 'bg-orange-500' : 'bg-slate-300 dark:bg-white/20'
-                          }`}
-                        />
-                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                          {aiParsedStep
-                            ? lang === 'zh'
-                              ? '跑腿代買'
-                              : 'Errand'
-                            : '—'}
-                        </span>
-                      </div>
-                    </motion.div>
+                      <motion.div
+                        key={aiParsedStep ? 'cat-filled' : 'cat-empty'}
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.25 }}
+                        className="text-xs font-bold text-slate-900 dark:text-white truncate"
+                      >
+                        {aiParsedStep ? (lang === 'zh' ? '跑腿代買' : 'Errand') : '—'}
+                      </motion.div>
+                    </div>
 
                     {/* Field 2: Location */}
-                    <motion.div
-                      animate={{
-                        scale: aiParsedStep ? [0.97, 1.02, 1] : 1,
-                        borderColor: aiParsedStep
-                          ? 'rgba(16, 185, 129, 0.55)'
-                          : 'rgba(226, 232, 240, 0.85)',
-                      }}
-                      transition={{ duration: 0.35, delay: 0.08 }}
-                      className="rounded-xl bg-white/95 dark:bg-white/[0.07] border border-slate-200/85 dark:border-white/14 p-2.5 shadow-2xs"
-                    >
+                    <div className="rounded-xl bg-white/80 dark:bg-white/[0.06] border border-slate-200/85 dark:border-white/14 backdrop-blur-xl p-2.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
                       <div className="text-[10px] font-semibold text-slate-400 dark:text-neutral-400 mb-1">
                         {lang === 'zh' ? '指定地點' : 'Location'}
                       </div>
-                      <div className="flex items-center gap-1 min-w-0">
-                        <MapPin
-                          className={`w-3 h-3 shrink-0 transition-colors ${
-                            aiParsedStep
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-slate-300 dark:text-white/20'
-                          }`}
-                        />
+                      <motion.div
+                        key={aiParsedStep ? 'loc-filled' : 'loc-empty'}
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.25, delay: 0.06 }}
+                        className="flex items-center gap-1 min-w-0"
+                      >
+                        {aiParsedStep && (
+                          <MapPin className="w-3 h-3 shrink-0 text-slate-700 dark:text-neutral-200" />
+                        )}
                         <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                          {aiParsedStep
-                            ? lang === 'zh'
-                              ? '莊敬九舍'
-                              : 'Zhuangjing 9'
-                            : '—'}
+                          {aiParsedStep ? (lang === 'zh' ? '莊敬九舍' : 'Zhuangjing 9') : '—'}
                         </span>
-                      </div>
-                    </motion.div>
+                      </motion.div>
+                    </div>
 
                     {/* Field 3: Reward */}
-                    <motion.div
-                      animate={{
-                        scale: aiParsedStep ? [0.97, 1.02, 1] : 1,
-                        borderColor: aiParsedStep
-                          ? 'rgba(245, 158, 11, 0.55)'
-                          : 'rgba(226, 232, 240, 0.85)',
-                      }}
-                      transition={{ duration: 0.35, delay: 0.16 }}
-                      className="rounded-xl bg-white/95 dark:bg-white/[0.07] border border-slate-200/85 dark:border-white/14 p-2.5 shadow-2xs"
-                    >
+                    <div className="rounded-xl bg-white/80 dark:bg-white/[0.06] border border-slate-200/85 dark:border-white/14 backdrop-blur-xl p-2.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
                       <div className="text-[10px] font-semibold text-slate-400 dark:text-neutral-400 mb-1">
                         {lang === 'zh' ? '任務酬勞' : 'Reward'}
                       </div>
-                      <div className="text-xs font-extrabold font-mono tabular-nums text-slate-900 dark:text-white truncate">
+                      <motion.div
+                        key={aiParsedStep ? 'amt-filled' : 'amt-empty'}
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.25, delay: 0.12 }}
+                        className="text-xs font-extrabold font-mono tabular-nums text-slate-900 dark:text-white truncate"
+                      >
                         {aiParsedStep ? 'NT$ 50' : 'NT$ —'}
-                      </div>
-                    </motion.div>
+                      </motion.div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -743,11 +698,10 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
               </div>
             )}
 
-            {/* PAGE 4: 全方位安心使用設計（5 大校園安全守護機制依序亮燈） */}
+            {/* PAGE 4: 全方位安心使用設計（極簡緊湊 5 條單行微膠囊橫條） */}
             {pageIndex === 3 && (
-              <div className="relative w-full rounded-[32px] bg-white/80 dark:bg-[#171920]/82 border border-slate-200/80 dark:border-white/14 backdrop-blur-2xl backdrop-saturate-[160%] p-3.5 sm:p-5 space-y-2 shadow-[0_22px_54px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-[0_22px_54px_rgba(0,0,0,0.5)] overflow-hidden">
+              <div className="relative w-full rounded-[32px] bg-white/80 dark:bg-[#171920]/82 border border-slate-200/80 dark:border-white/14 backdrop-blur-2xl backdrop-saturate-[160%] p-4 sm:p-5 space-y-2 shadow-[0_22px_54px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-[0_22px_54px_rgba(0,0,0,0.5)] overflow-hidden">
                 {safetyShields.map((item, idx) => {
-                  const Icon = item.icon;
                   const isSpotlit = activeShieldIdx === idx;
                   return (
                     <motion.button
@@ -757,39 +711,25 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
                         triggerHaptic('light');
                         setActiveShieldIdx(idx);
                       }}
-                      animate={{
-                        scale: isSpotlit ? 1.012 : 1,
-                      }}
-                      transition={{ duration: 0.25 }}
-                      className={`w-full rounded-2xl px-3 py-2 flex items-center gap-3 text-left border transition-all duration-300 cursor-pointer ${
+                      animate={{ scale: isSpotlit ? 1.01 : 1 }}
+                      transition={{ duration: 0.2 }}
+                      className={`w-full rounded-full px-3.5 py-2 flex items-center justify-between gap-2 text-left border transition-all duration-300 cursor-pointer ${
                         isSpotlit
-                          ? 'bg-white dark:bg-white/[0.11] border-slate-300/95 dark:border-white/25 shadow-[0_8px_22px_rgba(15,23,42,0.07)]'
-                          : 'bg-slate-50/75 dark:bg-white/[0.04] border-slate-200/65 dark:border-white/10 opacity-85 hover:opacity-100'
+                          ? 'bg-white dark:bg-white/[0.12] border-slate-300/95 dark:border-white/25 shadow-[0_6px_18px_rgba(15,23,42,0.06)]'
+                          : 'bg-white/55 dark:bg-white/[0.04] border-slate-200/70 dark:border-white/10 opacity-80 hover:opacity-100'
                       }`}
                     >
-                      <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-2xs transition-transform duration-300 ${
-                          item.iconBg
-                        } ${isSpotlit ? 'scale-105' : ''}`}
-                      >
-                        <Icon className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white leading-snug">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-sm leading-none shrink-0" aria-hidden="true">
+                          {item.emoji}
+                        </span>
+                        <span className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap shrink-0">
                           {lang === 'zh' ? item.titleZh : item.titleEn}
-                        </div>
-                        <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-snug mt-0.5">
-                          {lang === 'zh' ? item.descZh : item.descEn}
-                        </p>
+                        </span>
                       </div>
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 transition-all duration-300 ${
-                          isSpotlit
-                            ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)] scale-110'
-                            : 'bg-slate-300/70 dark:bg-white/15'
-                        }`}
-                        aria-hidden="true"
-                      />
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-neutral-400 truncate text-right">
+                        {lang === 'zh' ? item.descZh : item.descEn}
+                      </span>
                     </motion.button>
                   );
                 })}

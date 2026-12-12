@@ -486,7 +486,19 @@ function mapTaskDocToPostItem(
         : 1;
   const totalQuota =
     typeof d.totalQuota === 'number' ? d.totalQuota : Math.max(1, remainingQuantity);
-  const price = typeof d.price === 'number' ? d.price : 0;
+  const rawPriceCandidate =
+    d.price ??
+    d.rewardAmount ??
+    d.amount ??
+    (typeof d.reward === 'number' ? d.reward : undefined);
+  const parsedPriceNum =
+    typeof rawPriceCandidate === 'number'
+      ? rawPriceCandidate
+      : typeof rawPriceCandidate === 'string' && rawPriceCandidate.trim() !== ''
+        ? Number(rawPriceCandidate)
+        : 0;
+  const price =
+    Number.isFinite(parsedPriceNum) && parsedPriceNum > 0 ? parsedPriceNum : 0;
   const paymentDirection = normalizePaymentDirection(price, d.paymentDirection, d.payerRole);
   const locName = String(d.location || '政大校園');
   const sexRestriction: SexRestriction =

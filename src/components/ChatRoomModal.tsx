@@ -342,6 +342,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
   const [adjustExtendMinutes, setAdjustExtendMinutes] = useState<number>(0);
   const [isAdjustingDeal, setIsAdjustingDeal] = useState<boolean>(false);
   const [fetchedTask, setFetchedTask] = useState<PostItem | null>(null);
+  const [fetchedNonCashReward, setFetchedNonCashReward] = useState<string>('');
 
   // Post-completion review form state
   const [rating, setRating] = useState<number>(5);
@@ -463,6 +464,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       setPreviewImageUrl(null);
       setReviewPhotoUrl('');
       setFetchedTask(null);
+      setFetchedNonCashReward('');
       setSettlementBanner(null);
       setShowCompleteGlowOverlay(false);
       celebratedOrderIdRef.current = null;
@@ -493,6 +495,34 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
               : 1;
         const totQty =
           typeof d.totalQuota === 'number' ? d.totalQuota : Math.max(1, remQty);
+        const rawRewardField =
+          d.price ??
+          d.rewardAmount ??
+          d.amount ??
+          d.reward;
+        const parsedTaskNumeric =
+          typeof rawRewardField === 'number'
+            ? rawRewardField
+            : typeof rawRewardField === 'string' && /^\d+(\.\d+)?$/.test(rawRewardField.trim())
+              ? Number(rawRewardField.trim())
+              : 0;
+        const resolvedNumericReward =
+          Number.isFinite(parsedTaskNumeric) && parsedTaskNumeric > 0
+            ? parsedTaskNumeric
+            : 0;
+        const nonCashTextCandidate =
+          resolvedNumericReward === 0
+            ? typeof d.reward === 'string' && !/^\d+(\.\d+)?$/.test(d.reward.trim())
+              ? d.reward.trim()
+              : typeof d.rewardText === 'string'
+                ? d.rewardText.trim()
+                : typeof d.price === 'string' && !/^\d+(\.\d+)?$/.test(d.price.trim())
+                  ? d.price.trim()
+                  : typeof d.paymentNote === 'string'
+                    ? d.paymentNote.trim()
+                    : ''
+            : '';
+        setFetchedNonCashReward(nonCashTextCandidate);
         setFetchedTask({
           id: snap.id,
           creatorId: String(d.creatorUid || order.creatorUid),
@@ -505,11 +535,11 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           description: String(d.description || ''),
           descriptionEn: d.descriptionEn ? String(d.descriptionEn) : undefined,
           tags: Array.isArray(d.tags) ? d.tags.map(String) : [],
-          rewardAmount: typeof d.price === 'number' ? d.price : order.taskPrice,
+          rewardAmount: resolvedNumericReward,
           paymentMethod: d.paymentMethod || order.paymentMethod,
           paymentDirection: d.paymentDirection || order.paymentDirection,
           paymentNote: d.paymentNote ? String(d.paymentNote) : order.paymentNote,
-          escrowDeposit: typeof d.price === 'number' ? d.price : order.taskPrice,
+          escrowDeposit: resolvedNumericReward,
           totalQuota: totQty,
           remainingQuota: remQty,
           timeOption: d.timeOption || '2h',
@@ -604,11 +634,32 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
         ? '政大匿名同學'
         : 'Anonymous NCCU Peer';
 
+  // Strictly bind task reward to the real task document (linkedTask / fetchedTask), falling back to order only when unavailable
+  const resolvedTaskPrice =
+    effectiveTask !== null
+      ? Number.isFinite(effectiveTask.rewardAmount)
+        ? Math.max(0, effectiveTask.rewardAmount)
+        : 0
+      : typeof order.taskPrice === 'number' && Number.isFinite(order.taskPrice)
+        ? Math.max(0, order.taskPrice)
+        : 0;
+  const nonCashRewardLabel =
+    resolvedTaskPrice === 0
+      ? fetchedNonCashReward ||
+        (effectiveTask?.paymentNote?.trim() || '') ||
+        (order.paymentNote?.trim() || '')
+      : '';
+  const rewardBarDisplayText =
+    resolvedTaskPrice > 0
+      ? `NT$ ${resolvedTaskPrice}`
+      : nonCashRewardLabel || (lang === 'zh' ? '無酬互助' : 'Free');
+
   // CLEAR PAYMENT DIRECTION: creator_pays | accepter_pays | free
+  const rawPaymentDir = effectiveTask?.paymentDirection ?? order.paymentDirection;
   const effectiveDirection: PaymentDirection =
-    order.taskPrice === 0 || order.paymentDirection === 'free'
+    resolvedTaskPrice === 0
       ? 'free'
-      : order.paymentDirection === 'creator_pays' || order.payerRole === 'creator'
+      : rawPaymentDir === 'creator_pays' || order.payerRole === 'creator'
         ? 'creator_pays'
         : 'accepter_pays';
 
@@ -959,7 +1010,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     if (celebratedOrderIdRef.current === order.id) return;
     celebratedOrderIdRef.current = order.id;
     const isIncomeRecipient = !isFreeOrder && !isPayer;
-    const earnedAmount = isIncomeRecipient ? Math.max(0, order.taskPrice || 0) : 0;
+    const earnedAmount = isIncomeRecipient ? Math.max(0, resolvedTaskPrice) : 0;
     const rawDelta = 1;
     const prevTrust = Math.min(100, Math.max(0, Math.round(currentUser.trustScore)));
     const nextTrust = Math.min(100, prevTrust + rawDelta);
@@ -1339,12 +1390,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       return (
         <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="min-w-0 flex items-center">
-            <span className="text-xs font-bold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
-              {isFreeOrder
-                ? lang === 'zh'
-                  ? '無酬互助'
-                  : 'Free'
-                : `NT$ ${order.taskPrice}`}
+            <span className="text-xs font-bold text-slate-900 dark:text-slate-50 font-mono tabular-nums truncate max-w-[160px]">
+              {rewardBarDisplayText}
             </span>
           </div>
 
@@ -1396,12 +1443,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       return (
         <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 space-y-2 shrink-0">
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-bold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
-              {isFreeOrder
-                ? lang === 'zh'
-                  ? '無酬互助'
-                  : 'Free'
-                : `NT$ ${order.taskPrice}`}
+            <span className="text-xs font-bold text-slate-900 dark:text-slate-50 font-mono tabular-nums truncate">
+              {rewardBarDisplayText}
             </span>
           </div>
           <SwipeCompleteBar onComplete={handleConfirmCompletion} lang={lang} />
@@ -2013,7 +2056,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                       {displayedTaskTitle}
                     </h4>
                     <p className="text-[11px] text-slate-500 dark:text-slate-300 truncate mt-0.5">
-                      {localizedLocation} · {isFreeOrder ? t.free : `NT$ ${order.taskPrice}`} · {displayTime}
+                      {localizedLocation} · {rewardBarDisplayText} · {displayTime}
                     </p>
                   </div>
                   <button
@@ -2574,7 +2617,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-slate-800 dark:text-neutral-100 flex items-center gap-1">
                     <Coins className="w-3.5 h-3.5 text-slate-600 dark:text-neutral-300" />
-                    <span>{isFreeOrder ? t.free : `NT$ ${order.taskPrice}`}</span>
+                    <span>{rewardBarDisplayText}</span>
                   </span>
                   <span className="text-[10px] font-semibold text-slate-800 dark:text-neutral-100 bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 px-2 py-0.5 rounded-md">
                     {directionBadgeText}
