@@ -188,3 +188,150 @@
   border: none;
 }
 
+/* Order Complete Screen Edge Gradient Glow Overlay (1.6s pure CSS compositor animation) */
+@keyframes edgeGlowPerimeter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  68% {
+    opacity: 0.92;
+    transform: translate3d(0, -4px, 0) scale(1.004);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(1.01);
+  }
+}
+
+@keyframes edgeSweepUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 35%, 0);
+  }
+  28% {
+    opacity: 1;
+    transform: translate3d(0, 0%, 0);
+  }
+  78% {
+    opacity: 0.85;
+    transform: translate3d(0, -18%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -32%, 0);
+  }
+}
+
+@keyframes completePillFade {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.92);
+  }
+  16% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.97);
+  }
+}
+
+@keyframes checkStrokeDraw {
+  0% {
+    stroke-dashoffset: 36;
+  }
+  30% {
+    stroke-dashoffset: 36;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.order-complete-edge-glow {
+  animation: edgeGlowPerimeter 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.order-complete-edge-sweep {
+  animation: edgeSweepUp 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.order-complete-pill {
+  animation: completePillFade 1.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.order-complete-check-path {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: checkStrokeDraw 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+/* Liquid Trust Score Pulse, Emerald Ripple Glow, and Floating +Delta Tag */
+@keyframes trustNumberElasticPop {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.14);
+  }
+  74% {
+    transform: scale(0.98);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes trustEmeraldRipple {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.84);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.42);
+  }
+}
+
+@keyframes trustDeltaFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: translate3d(0, -14px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -22px, 0) scale(0.95);
+  }
+}
+
+.trust-score-pop {
+  animation: trustNumberElasticPop 0.52s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.trust-emerald-ripple {
+  animation: trustEmeraldRipple 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.trust-delta-float {
+  animation: trustDeltaFloatUp 1.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+

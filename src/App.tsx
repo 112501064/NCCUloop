@@ -9,6 +9,7 @@ import {
   SPRING_PHYSICS,
 } from './utils/glass';
 import { PrimaryTaskCategory, getCategoryLabel } from './utils/categories';
+import { triggerHaptic } from './utils/haptics';
 import { onAuthStateChanged, signOut, User as FirebaseUser } from 'firebase/auth';
 import {
   doc,
@@ -3934,6 +3935,9 @@ export default function App() {
               ? `「${title.slice(0, 16)}」已發布至大廳！`
               : 'Task published to the campus feed!'
         );
+        if (targetStatus === 'open') {
+          triggerHaptic('success');
+        }
         return true;
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, 'tasks');
@@ -4008,6 +4012,9 @@ export default function App() {
           ? `「${newPost.title.slice(0, 16)}」發布成功！`
           : 'Task published to campus feed!'
     );
+    if (targetStatus === 'open') {
+      triggerHaptic('success');
+    }
     return true;
   };
 
@@ -5806,6 +5813,7 @@ export default function App() {
           ? '已收到您的檢舉，管理員將儘速審核該則任務內容。'
           : 'Report received. Admins will review this task shortly.'
     );
+    triggerHaptic('warning');
     return true;
   };
 
@@ -6633,6 +6641,7 @@ export default function App() {
 
   // Site-wide AI Moderation Penalty (-5 Trust Score) + Per-Event Timestamped Record + Warning Modal
   const handleRecordAiModerationPenalty = async (reason: string, contextLabel: string) => {
+    triggerHaptic('warning');
     const prevTrust = currentUser.trustScore ?? 90;
     const actualDeducted = Math.min(5, Math.max(0, prevTrust));
     const nextPenalty = Math.min(1000, (currentUser.moderationPenaltyPoints ?? 0) + actualDeducted);

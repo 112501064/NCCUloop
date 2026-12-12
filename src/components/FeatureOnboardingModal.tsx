@@ -1,19 +1,22 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { HIGH_CONTRAST_BUTTON } from '../utils/glass';
-import { getCategoryMeta, PrimaryTaskCategory } from '../utils/categories';
+import { triggerHaptic } from '../utils/haptics';
 import {
   ShieldCheck,
   ArrowRight,
   ChevronLeft,
-  CalendarCheck2,
-  Sparkles,
-  Link2,
-  Tags,
   BellRing,
   MessageSquare,
   CheckCircle2,
+  Lock,
+  Sparkles,
+  Scale,
+  EyeOff,
+  MapPin,
+  BookOpen,
+  ShoppingBag,
+  Package,
 } from 'lucide-react';
 import { Language } from '../types';
 import { NccuLoopLogo } from './NccuLoopLogo';
@@ -30,52 +33,91 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
   onComplete,
 }) => {
   const [pageIndex, setPageIndex] = useState<number>(0);
-  const [selectedLandingTags, setSelectedLandingTags] = useState<string[]>([]);
+  const [isMatchedPreview, setIsMatchedPreview] = useState<boolean>(false);
+  const [activeMapPin, setActiveMapPin] = useState<number>(0);
+  const [aiParsedStep, setAiParsedStep] = useState<boolean>(true);
+  const [isOrderDoneDemo, setIsOrderDoneDemo] = useState<boolean>(false);
   const touchStartXRef = useRef<number | null>(null);
 
-  const toggleLandingTag = (label: string) => {
-    setSelectedLandingTags((prev) =>
-      prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
-    );
-  };
+  // Page 1: smooth auto-cycle between Anonymous (pre-claim) and Unlocked (post-claim)
+  useEffect(() => {
+    if (pageIndex !== 0) return;
+    setIsMatchedPreview(false);
+    const timer = window.setInterval(() => {
+      setIsMatchedPreview((prev) => !prev);
+    }, 2600);
+    return () => window.clearInterval(timer);
+  }, [pageIndex]);
 
-  const page4Items = [
-    {
-      icon: Link2,
-      titleZh: '多平台同步',
-      titleEn: 'Multi-Platform Sync',
-      descZh: '貼上交流版與 Dcard 貼文即可整理發佈',
-      descEn: 'Sync FB Exchange & Dcard posts quickly',
-    },
-    {
-      icon: Tags,
-      titleZh: '精準不洗版',
-      titleEn: 'Focused Feed',
-      descZh: '依系級校區與興趣泡泡篩選校園任務',
-      descEn: 'Filter campus tasks by zone & interest tags',
-    },
-    {
-      icon: BellRing,
-      titleZh: '實名更安心',
-      titleEn: 'Verified Safety',
-      descZh: '進度通知即時提醒並自動同步本機日曆',
-      descEn: 'Live alerts with automatic calendar sync',
-    },
-  ];
+  // Page 2: cycle active campus map pin spotlight gently
+  useEffect(() => {
+    if (pageIndex !== 1) return;
+    setActiveMapPin(0);
+    const timer = window.setInterval(() => {
+      setActiveMapPin((prev) => (prev + 1) % 3);
+    }, 2200);
+    return () => window.clearInterval(timer);
+  }, [pageIndex]);
+
+  // Page 3: cycle raw text -> AI structured card + safety shields
+  useEffect(() => {
+    if (pageIndex !== 2) return;
+    setAiParsedStep(false);
+    const initial = window.setTimeout(() => setAiParsedStep(true), 650);
+    const timer = window.setInterval(() => {
+      setAiParsedStep((prev) => !prev);
+    }, 3200);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(timer);
+    };
+  }, [pageIndex]);
+
+  // Page 4: cycle swipe-to-complete + 90 -> 91 (+1) trust score jump
+  useEffect(() => {
+    if (pageIndex !== 3) return;
+    setIsOrderDoneDemo(false);
+    const initial = window.setTimeout(() => setIsOrderDoneDemo(true), 750);
+    const timer = window.setInterval(() => {
+      setIsOrderDoneDemo((prev) => !prev);
+    }, 3200);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(timer);
+    };
+  }, [pageIndex]);
 
   const isLastPage = pageIndex === TOTAL_PAGES - 1;
   const stepLabel = `0${pageIndex + 1} / 0${TOTAL_PAGES}`;
 
+  const goToPage = (nextIndex: number) => {
+    const clamped = Math.max(0, Math.min(TOTAL_PAGES - 1, nextIndex));
+    if (clamped !== pageIndex) {
+      triggerHaptic('light');
+      setPageIndex(clamped);
+    }
+  };
+
   const handleNext = () => {
     if (isLastPage) {
+      triggerHaptic('success');
       onComplete();
     } else {
+      triggerHaptic('light');
       setPageIndex((prev) => Math.min(TOTAL_PAGES - 1, prev + 1));
     }
   };
 
   const handlePrev = () => {
-    setPageIndex((prev) => Math.max(0, prev - 1));
+    if (pageIndex > 0) {
+      triggerHaptic('light');
+      setPageIndex((prev) => Math.max(0, prev - 1));
+    }
+  };
+
+  const handleSkip = () => {
+    triggerHaptic('light');
+    onComplete();
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -89,64 +131,74 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
     touchStartXRef.current = null;
 
     if (deltaX < -45 && pageIndex < TOTAL_PAGES - 1) {
+      triggerHaptic('light');
       setPageIndex((prev) => Math.min(TOTAL_PAGES - 1, prev + 1));
     } else if (deltaX > 45 && pageIndex > 0) {
+      triggerHaptic('light');
       setPageIndex((prev) => Math.max(0, prev - 1));
     }
   };
 
-  const tagCloudItems: {
-    label: string;
-    category: PrimaryTaskCategory;
-    rotate: number;
-    delay: number;
-  }[] =
-    lang === 'zh'
-      ? [
-          { label: '山上共乘', category: 'traffic', rotate: 2.5, delay: 0 },
-          { label: '課業伴讀', category: 'tutor', rotate: -3, delay: 0.25 },
-          { label: '剩食共享', category: 'leftovers', rotate: 3, delay: 0.5 },
-          { label: '問卷互助', category: 'online_survey', rotate: -2.5, delay: 0.75 },
-          { label: '總圖借充電器', category: 'emergency', rotate: 2, delay: 0.4 },
-          { label: '二手教科書', category: 'marketplace', rotate: -3.5, delay: 0.9 },
-          { label: '失物協尋', category: 'lost_found', rotate: 2.5, delay: 0.65 },
-          { label: '麥側代拿', category: 'other', rotate: -2, delay: 1.05 },
-        ]
-      : [
-          { label: 'Uphill Carpool', category: 'traffic', rotate: 2.5, delay: 0 },
-          { label: 'Study Partner', category: 'tutor', rotate: -3, delay: 0.25 },
-          { label: 'Resource Share', category: 'leftovers', rotate: 3, delay: 0.5 },
-          { label: 'Surveys', category: 'online_survey', rotate: -2.5, delay: 0.75 },
-          { label: 'Library Charger', category: 'emergency', rotate: 2, delay: 0.4 },
-          { label: 'Used Textbooks', category: 'marketplace', rotate: -3.5, delay: 0.9 },
-          { label: 'Lost & Found', category: 'lost_found', rotate: 2.5, delay: 0.65 },
-          { label: 'Campus Errand', category: 'other', rotate: -2, delay: 1.05 },
-        ];
+  const mapPins = [
+    {
+      id: 0,
+      labelZh: '總圖伴讀',
+      labelEn: 'Library Study',
+      dotColor: 'bg-purple-500',
+      ringColor: 'ring-purple-400/40',
+      badgeBg: 'bg-purple-50/95 dark:bg-purple-500/20 border-purple-200/80 dark:border-purple-400/35 text-purple-900 dark:text-purple-100',
+      iconColor: 'text-purple-600 dark:text-purple-300',
+      Icon: BookOpen,
+      posClass: 'top-[26%] left-[14%] sm:left-[18%]',
+    },
+    {
+      id: 1,
+      labelZh: '麥側代買',
+      labelEn: 'Front Gate Errand',
+      dotColor: 'bg-orange-500',
+      ringColor: 'ring-orange-400/40',
+      badgeBg: 'bg-orange-50/95 dark:bg-orange-500/20 border-orange-200/80 dark:border-orange-400/35 text-orange-900 dark:text-orange-100',
+      iconColor: 'text-orange-600 dark:text-orange-300',
+      Icon: ShoppingBag,
+      posClass: 'bottom-[16%] left-[34%] sm:left-[38%]',
+    },
+    {
+      id: 2,
+      labelZh: '宿舍借物',
+      labelEn: 'Dorm Borrow',
+      dotColor: 'bg-emerald-500',
+      ringColor: 'ring-emerald-400/40',
+      badgeBg: 'bg-emerald-50/95 dark:bg-emerald-500/20 border-emerald-200/80 dark:border-emerald-400/35 text-emerald-900 dark:text-emerald-100',
+      iconColor: 'text-emerald-600 dark:text-emerald-300',
+      Icon: Package,
+      posClass: 'top-[22%] right-[10%] sm:right-[14%]',
+    },
+  ];
 
   const pageMeta = [
     {
-      titleZh: '政大人的即時互助圈',
-      titleEn: "NCCU's Live Mutual-Aid Circle",
-      bodyZh: '順路順手解決校園大小事，隨時找到身邊的政大同學。',
-      bodyEn: 'Handle daily campus errands with peers right around you.',
+      titleZh: '政大實名認證，接單前完全匿名',
+      titleEn: 'NCCU Verified ID, Anonymous Until Claimed',
+      bodyZh: '限校務信箱登入杜絕外人；未配對前隱藏姓名系級，接單才解鎖私訊。',
+      bodyEn: 'Campus email only; names & majors stay hidden until matched to prevent doxxing.',
     },
     {
-      titleZh: '政大實名 × AI 安全守護',
-      titleEn: 'NCCU Verified ID × AI Safety',
-      bodyZh: '限 @g.nccu.edu.tw 實名驗證，宿區生理性別隔離與雙向授權才揭露身分。',
-      bodyEn: '@g.nccu.edu.tw verified accounts, dorm sex isolation & mutual ID reveal.',
+      titleZh: '地圖秒找周邊，關鍵字主動通知',
+      titleEn: 'Explore Campus Map, Get Keyword Alerts',
+      bodyZh: '依政大地標與任務分類精準篩選，設定追蹤關鍵字，新任務上架立刻推播。',
+      bodyEn: 'Filter by NCCU landmarks and categories; subscribe to keywords for instant alerts.',
     },
     {
-      titleZh: '一鍵接單 × 日曆自動同步',
-      titleEn: 'One-Tap Claim × Calendar Sync',
-      bodyZh: '先看檔案再聊天協作，確認後自動將面交時間同步至手機本機行事曆。',
-      bodyEn: 'Review profiles, coordinate in chat, and sync meetups straight to your calendar.',
+      titleZh: 'AI 秒速建檔，私密任務自動上鎖',
+      titleEn: 'AI Instant Posting, Same-Sex Dorm Lock',
+      bodyZh: '長文一鍵拆解填表、AI 過濾不當內容；宿舍與廁所任務自動開啟同生理性別保護。',
+      bodyEn: 'Turn messy text into structured cards with AI safety filtering and same-sex dorm locks.',
     },
     {
-      titleZh: '搭配交流版與 Dcard，互助更給力',
-      titleEn: 'Stronger Together with FB & Dcard',
-      bodyZh: '彙整各平台貼文與通知提醒，讓政大互助更快找到對的人。',
-      bodyEn: 'Bring posts and alerts into one clean campus hub.',
+      titleZh: '雙向確認防賴帳，第三方公正監督',
+      titleEn: 'Two-Way Confirmation, Fair Platform Arbitration',
+      bodyZh: '雙方確認才結案、遇糾紛由管理員第三方介入仲裁與隱形凍結；好評累積信用分，誤判隨時可上訴。',
+      bodyEn: 'Both sides confirm to close; admins mediate disputes invisibly, with appeals for unfair ratings.',
     },
   ][pageIndex];
 
@@ -154,24 +206,25 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
     <div
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="fixed inset-0 z-[99990] w-screen h-[100dvh] ambient-mesh-bg flex flex-col justify-between px-5 sm:px-8 pt-[max(env(safe-area-inset-top),24px)] pb-[max(env(safe-area-inset-bottom),24px)] overflow-y-auto select-none transition-colors"
+      className="fixed inset-0 z-[99990] w-screen h-[100dvh] bg-gradient-to-b from-[#FFFFFF] via-[#FCFDFF] to-[#F8FAFC] dark:from-[#0E1014] dark:via-[#12141A] dark:to-[#161920] flex flex-col justify-between px-5 sm:px-8 pt-[max(env(safe-area-inset-top),22px)] pb-[max(env(safe-area-inset-bottom),22px)] overflow-y-auto select-none transition-colors"
     >
-      {/* Floating Multi-Color Category-Synced Ambient Mesh Orbs */}
-      <div className="mesh-orb mesh-orb-1 !bg-[#38BDF8]/22 dark:!bg-[#38BDF8]/12" aria-hidden="true" />
-      <div className="mesh-orb mesh-orb-2 !bg-[#C084FC]/20 dark:!bg-[#C084FC]/10" aria-hidden="true" />
-      <div className="mesh-orb mesh-orb-3 !bg-[#34D399]/20 dark:!bg-[#F472B6]/10" aria-hidden="true" />
+      {/* Ultra-minimal soft pure-white ambient depth (Zero saturated rainbow blobs) */}
+      <div
+        className="pointer-events-none fixed inset-x-0 top-0 h-56 bg-[radial-gradient(ellipse_80%_60%_at_50%_0%,rgba(241,245,249,0.75),transparent)] dark:bg-[radial-gradient(ellipse_80%_60%_at_50%_0%,rgba(255,255,255,0.03),transparent)]"
+        aria-hidden="true"
+      />
 
-      {/* Top Bar: Logo + Step Badge + Skip */}
+      {/* Top Bar: Logo + Step Counter + Skip */}
       <header className="relative z-10 w-full max-w-xl mx-auto flex items-center justify-between gap-3 pt-1">
         <NccuLoopLogo size="sm" />
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-300 tabular-nums px-3 py-1 rounded-full bg-white/45 dark:bg-black/35 border border-white/60 dark:border-white/15 backdrop-blur-xl">
+          <span className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-300 tabular-nums px-3 py-1.5 rounded-full bg-white/85 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/12 shadow-[0_2px_10px_rgba(15,23,42,0.03)] backdrop-blur-xl">
             {stepLabel}
           </span>
           <button
             type="button"
-            onClick={onComplete}
-            className="min-h-[36px] px-3.5 py-1 rounded-full text-xs font-bold text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white bg-white/40 dark:bg-white/[0.06] hover:bg-white/70 dark:hover:bg-white/12 border border-white/60 dark:border-white/15 backdrop-blur-xl transition-colors cursor-pointer"
+            onClick={handleSkip}
+            className="min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white bg-white/85 dark:bg-white/[0.06] hover:bg-slate-100/90 dark:hover:bg-white/12 border border-slate-200/80 dark:border-white/12 shadow-[0_2px_10px_rgba(15,23,42,0.03)] backdrop-blur-xl transition-colors cursor-pointer whitespace-nowrap"
           >
             {lang === 'zh' ? '跳過' : 'Skip'}
           </button>
@@ -179,159 +232,510 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
       </header>
 
       {/* Center Dynamic Fullscreen Stage */}
-      <main className="relative z-10 w-full max-w-xl mx-auto flex-1 flex flex-col justify-center py-6">
+      <main className="relative z-10 w-full max-w-xl mx-auto flex-1 flex flex-col justify-center py-5">
         <AnimatePresence mode="wait">
           <motion.div
             key={pageIndex}
             initial={{ opacity: 0, x: 18 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -18 }}
-            transition={{ duration: 0.24, ease: 'easeOut' }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             className="w-full space-y-6 flex flex-col items-center"
           >
-            {/* Visual Showcase */}
+            {/* PAGE 1: 政大專屬實名圈 × 接單前匿名保護 */}
             {pageIndex === 0 && (
-              <div className="w-full min-h-[220px] sm:min-h-[250px] rounded-[36px] bg-white/42 dark:bg-[#141519]/52 border border-white/60 dark:border-white/15 backdrop-blur-2xl backdrop-saturate-[150%] p-5 sm:p-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 shadow-[0_18px_50px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.4)]">
-                {tagCloudItems.map((item, idx) => {
-                  const catMeta = getCategoryMeta(item.category);
-                  const isActive = selectedLandingTags.includes(item.label);
-                  return (
-                    <motion.button
-                      key={item.label}
-                      type="button"
-                      whileTap={{ scale: 0.94 }}
-                      onClick={() => toggleLandingTag(item.label)}
-                      initial={{ opacity: 0, scale: 0.9 }}
-                      animate={{
-                        opacity: 1,
-                        scale: isActive ? 1.06 : 1,
-                        y: [0, idx % 2 === 0 ? -5 : 5, 0],
-                        rotate: [item.rotate, item.rotate + (idx % 2 === 0 ? 1.2 : -1.2), item.rotate],
-                      }}
-                      transition={{
-                        opacity: { duration: 0.35, delay: idx * 0.05 },
-                        scale: { duration: 0.25 },
-                        y: { repeat: Infinity, duration: 3.4 + (idx % 4) * 0.4, ease: 'easeInOut', delay: item.delay },
-                        rotate: { repeat: Infinity, duration: 4.2 + (idx % 4) * 0.4, ease: 'easeInOut', delay: item.delay },
-                      }}
-                      className={`px-3.5 py-2 rounded-full backdrop-blur-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 cursor-pointer select-none transition-all duration-300 ${
-                        isActive
-                          ? catMeta.bubbleSelectedClass
-                          : 'bg-white/75 dark:bg-white/[0.10] hover:bg-white/92 dark:hover:bg-white/[0.16] border border-white/90 dark:border-white/20 text-slate-800 dark:text-neutral-100 shadow-[0_6px_18px_rgba(15,23,42,0.06),inset_0_1px_1px_rgba(255,255,255,0.92)]'
-                      }`}
-                    >
-                      <Sparkles
-                        className={`w-3.5 h-3.5 shrink-0 transition-colors duration-300 ${
-                          isActive ? catMeta.iconColorClass : 'text-slate-500 dark:text-neutral-300'
-                        }`}
-                      />
-                      <span>{item.label}</span>
-                    </motion.button>
-                  );
-                })}
-              </div>
-            )}
-
-            {pageIndex === 1 && (
-              <div className="w-full min-h-[220px] sm:min-h-[250px] rounded-[36px] bg-white/42 dark:bg-[#141519]/52 border border-white/60 dark:border-white/15 backdrop-blur-2xl backdrop-saturate-[150%] p-6 flex flex-col items-center justify-center gap-4 shadow-[0_18px_50px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.4)]">
+              <div className="relative w-full min-h-[268px] sm:min-h-[282px] rounded-[32px] bg-white/78 dark:bg-[#171920]/82 border border-slate-200/80 dark:border-white/14 backdrop-blur-2xl backdrop-saturate-[160%] p-5 sm:p-6 flex flex-col items-center justify-between gap-4 shadow-[0_22px_54px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-[0_22px_54px_rgba(0,0,0,0.5)] overflow-hidden">
+                {/* Top: @g.nccu.edu.tw Green Verified Pill */}
                 <motion.div
-                  initial={{ scale: 0.92, opacity: 0 }}
+                  initial={{ scale: 0.94, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
-                  transition={{ duration: 0.35 }}
-                  className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-white/65 dark:bg-white/[0.09] border border-white/75 dark:border-white/18 shadow-2xs"
+                  transition={{ duration: 0.28 }}
+                  className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-white/95 dark:bg-white/[0.08] border border-emerald-200/90 dark:border-emerald-400/30 shadow-[0_6px_20px_rgba(16,185,129,0.10)]"
                 >
-                  <span className="w-6 h-6 rounded-full bg-[#18191D] dark:bg-white text-white dark:text-[#121316] flex items-center justify-center">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                  </span>
-                  <span className="text-xs font-mono font-bold text-slate-800 dark:text-neutral-100">
+                  <motion.span
+                    animate={{ scale: [1, 1.1, 1] }}
+                    transition={{ repeat: Infinity, duration: 2.4, ease: 'easeInOut' }}
+                    className="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-[0_0_12px_rgba(16,185,129,0.45)]"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5]" />
+                  </motion.span>
+                  <span className="text-xs sm:text-[13px] font-mono font-bold text-slate-900 dark:text-white tracking-tight">
                     @g.nccu.edu.tw
                   </span>
+                  <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                    {lang === 'zh' ? '校務實名' : 'Verified'}
+                  </span>
                 </motion.div>
 
-                <motion.div
-                  initial={{ y: 12, opacity: 0 }}
-                  animate={{ y: [0, -3, 0], opacity: 1 }}
-                  transition={{
-                    opacity: { duration: 0.35, delay: 0.1 },
-                    y: { repeat: Infinity, duration: 3.6, ease: 'easeInOut' },
-                  }}
-                  className="w-full max-w-[320px] rounded-2xl bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/18 backdrop-blur-2xl p-4 shadow-[0_12px_28px_rgba(15,23,42,0.06)] space-y-1.5"
-                >
-                  <div className="flex items-center justify-between text-[11px] font-bold">
-                    <span className="text-slate-900 dark:text-neutral-100">
-                      {lang === 'zh' ? 'AI 安全預檢通過' : 'AI Safety Verified'}
-                    </span>
-                    <span className="text-slate-500 dark:text-neutral-400 font-mono">90+ Trust</span>
-                  </div>
-                  <div className="text-xs font-semibold text-slate-700 dark:text-neutral-300 truncate">
-                    {lang === 'zh'
-                      ? '宿舍生理性別隔離 · 雙方同意才揭露身分'
-                      : 'Dorm Sex Isolation · Mutual ID Reveal'}
-                  </div>
-                </motion.div>
-              </div>
-            )}
-
-            {pageIndex === 2 && (
-              <div className="w-full min-h-[220px] sm:min-h-[250px] rounded-[36px] bg-white/42 dark:bg-[#141519]/52 border border-white/60 dark:border-white/15 backdrop-blur-2xl backdrop-saturate-[150%] p-6 flex flex-col items-center justify-center gap-5 shadow-[0_18px_50px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.4)]">
-                <div className="relative w-24 h-24 flex items-center justify-center">
-                  <motion.div
-                    animate={{ rotate: 360 }}
-                    transition={{ repeat: Infinity, duration: 14, ease: 'linear' }}
-                    className="absolute inset-0 rounded-full border-2 border-dashed border-slate-400/60 dark:border-white/30"
-                  />
-                  <motion.div
-                    animate={{ rotate: -360 }}
-                    transition={{ repeat: Infinity, duration: 10, ease: 'linear' }}
-                    className="absolute inset-2.5 rounded-full border-2 border-slate-700/65 dark:border-white/50 bg-white/55 dark:bg-white/[0.08] backdrop-blur-xl shadow-xs"
-                  />
-                  <span className="relative z-10 text-xs font-extrabold tracking-widest text-slate-900 dark:text-white">
-                    LOOP
-                  </span>
+                {/* Middle Step Selector */}
+                <div className="flex items-center gap-2 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setIsMatchedPreview(false);
+                    }}
+                    className={`px-3 py-1 rounded-full border transition-all cursor-pointer whitespace-nowrap ${
+                      !isMatchedPreview
+                        ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white shadow-xs'
+                        : 'bg-slate-100/80 dark:bg-white/[0.06] text-slate-500 dark:text-neutral-400 border-slate-200/70 dark:border-white/10'
+                    }`}
+                  >
+                    {lang === 'zh' ? '未接單 · 匿名保護' : 'Pre-Claim · Hidden'}
+                  </button>
+                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setIsMatchedPreview(true);
+                    }}
+                    className={`px-3 py-1 rounded-full border transition-all cursor-pointer whitespace-nowrap ${
+                      isMatchedPreview
+                        ? 'bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:text-white dark:border-emerald-400 shadow-[0_4px_14px_rgba(16,185,129,0.28)]'
+                        : 'bg-slate-100/80 dark:bg-white/[0.06] text-slate-500 dark:text-neutral-400 border-slate-200/70 dark:border-white/10'
+                    }`}
+                  >
+                    {lang === 'zh' ? '接單後 · 解鎖私訊' : 'Claimed · Unlocked'}
+                  </button>
                 </div>
 
-                <div className="flex items-center gap-2 text-[11px] font-bold text-slate-800 dark:text-neutral-100">
-                  <span className="px-3 py-1.5 rounded-full bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-slate-800 dark:text-neutral-100" />
-                    <span>{lang === 'zh' ? '接單' : 'Claim'}</span>
-                  </span>
-                  <span className="text-slate-400">→</span>
-                  <span className="px-3 py-1.5 rounded-full bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 inline-flex items-center gap-1.5">
-                    <MessageSquare className="w-3.5 h-3.5 text-slate-800 dark:text-neutral-100" />
-                    <span>{lang === 'zh' ? '聊天' : 'Chat'}</span>
-                  </span>
-                  <span className="text-slate-400">→</span>
-                  <span className="px-3 py-1.5 rounded-full bg-white/65 dark:bg-white/[0.08] border border-white/75 dark:border-white/15 inline-flex items-center gap-1.5">
-                    <CalendarCheck2 className="w-3.5 h-3.5 text-slate-800 dark:text-neutral-100" />
-                    <span>{lang === 'zh' ? '本機日曆' : 'Calendar'}</span>
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {pageIndex === 3 && (
-              <div className="w-full rounded-[36px] bg-white/42 dark:bg-[#141519]/52 border border-white/60 dark:border-white/15 backdrop-blur-2xl backdrop-saturate-[150%] p-5 sm:p-6 space-y-3 shadow-[0_18px_50px_rgba(15,23,42,0.06)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.4)]">
-                {page4Items.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <div
-                      key={item.titleZh}
-                      className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/55 dark:bg-white/[0.06] border border-white/70 dark:border-white/12"
-                    >
-                      <div className="w-10 h-10 rounded-xl bg-white/75 dark:bg-white/[0.1] border border-white/75 dark:border-white/15 flex items-center justify-center shrink-0">
-                        <Icon className="w-5 h-5 text-slate-900 dark:text-white" />
-                      </div>
-                      <div className="min-w-0 text-left">
-                        <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-neutral-50">
-                          {lang === 'zh' ? item.titleZh : item.titleEn}
+                {/* Animated Identity Card Transition */}
+                <div className="w-full max-w-[360px]">
+                  <AnimatePresence mode="wait">
+                    {!isMatchedPreview ? (
+                      <motion.div
+                        key="anon-state"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        transition={{ duration: 0.22 }}
+                        className="w-full rounded-2xl bg-slate-50/90 dark:bg-white/[0.05] border border-slate-200/85 dark:border-white/12 p-4 flex items-center justify-between gap-3 shadow-xs"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-11 h-11 rounded-2xl bg-slate-200/80 dark:bg-white/10 border border-slate-300/60 dark:border-white/15 flex items-center justify-center shrink-0">
+                            <Lock className="w-5 h-5 text-slate-600 dark:text-neutral-300" />
+                          </div>
+                          <div className="min-w-0 text-left">
+                            <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                              {lang === 'zh' ? '政大匿名同學' : 'Anonymous NCCU Peer'}
+                            </div>
+                            <div className="text-[11px] font-medium text-slate-500 dark:text-neutral-400 truncate">
+                              {lang === 'zh'
+                                ? '系級與姓名已隱藏 · 防肉搜'
+                                : 'Name & major hidden · Anti-doxxing'}
+                            </div>
+                          </div>
                         </div>
-                        <p className="text-[11px] sm:text-xs text-slate-600 dark:text-neutral-300 leading-snug">
-                          {lang === 'zh' ? item.descZh : item.descEn}
+                        <span className="shrink-0 text-[11px] font-bold text-slate-500 dark:text-neutral-400 bg-white/90 dark:bg-white/[0.08] border border-slate-200/80 dark:border-white/12 px-2.5 py-1 rounded-xl whitespace-nowrap">
+                          {lang === 'zh' ? '私訊鎖定' : 'Locked'}
+                        </span>
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        key="unlocked-state"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        transition={{ duration: 0.22 }}
+                        className="w-full rounded-2xl bg-emerald-50/65 dark:bg-emerald-500/12 border border-emerald-200/90 dark:border-emerald-400/30 p-4 flex items-center justify-between gap-3 shadow-[0_8px_22px_rgba(16,185,129,0.08)]"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-xs">
+                            林
+                          </div>
+                          <div className="min-w-0 text-left">
+                            <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                              {lang === 'zh' ? '林巧芸 · 資管三' : 'Chiao-Yun · MIS Jr.'}
+                            </div>
+                            <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 truncate">
+                              {lang === 'zh'
+                                ? '已配對 · 1對1私訊解鎖'
+                                : 'Matched · 1-on-1 Chat Ready'}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-200 bg-white/90 dark:bg-emerald-500/20 border border-emerald-200/90 dark:border-emerald-400/35 px-2.5 py-1 rounded-xl whitespace-nowrap">
+                          <MessageSquare className="w-3 h-3" />
+                          <span>{lang === 'zh' ? '開啟私訊' : 'Chat'}</span>
+                        </span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </div>
+            )}
+
+            {/* PAGE 2: LBS 政大地圖探索 × 關鍵字即時推播 */}
+            {pageIndex === 1 && (
+              <div className="relative w-full min-h-[268px] sm:min-h-[282px] rounded-[32px] bg-white/78 dark:bg-[#171920]/82 border border-slate-200/80 dark:border-white/14 backdrop-blur-2xl backdrop-saturate-[160%] p-4 sm:p-5 flex flex-col justify-between gap-3 shadow-[0_22px_54px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-[0_22px_54px_rgba(0,0,0,0.5)] overflow-hidden">
+                {/* Push Notification Banner with Gentle Bell Shake */}
+                <motion.div
+                  initial={{ y: -12, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                  className="w-full rounded-2xl bg-white/95 dark:bg-white/[0.08] border border-slate-200/90 dark:border-white/15 px-3.5 py-2.5 flex items-center justify-between gap-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.06)]"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <motion.div
+                      animate={{ rotate: [0, -14, 14, -10, 10, 0] }}
+                      transition={{
+                        repeat: Infinity,
+                        repeatDelay: 1.6,
+                        duration: 0.65,
+                        ease: 'easeInOut',
+                      }}
+                      className="w-7 h-7 rounded-xl bg-amber-100/90 dark:bg-amber-400/20 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0"
+                    >
+                      <BellRing className="w-4 h-4" />
+                    </motion.div>
+                    <span className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white truncate">
+                      {lang === 'zh'
+                        ? '🔔 追蹤關鍵字「計算機」有新任務！'
+                        : '🔔 Keyword alert: "Calculator" task posted!'}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-semibold text-slate-400 dark:text-neutral-400 shrink-0 whitespace-nowrap">
+                    {lang === 'zh' ? '剛剛' : 'Now'}
+                  </span>
+                </motion.div>
+
+                {/* Mini Stylized NCCU Campus Map */}
+                <div className="relative w-full h-[178px] sm:h-[188px] rounded-2xl bg-[#F8FAFC] dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 overflow-hidden">
+                  {/* Subtle Topographic / Campus Grid SVG */}
+                  <svg
+                    viewBox="0 0 400 180"
+                    className="absolute inset-0 w-full h-full pointer-events-none opacity-75 dark:opacity-35"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <pattern id="nccu-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+                        <path
+                          d="M 32 0 L 0 0 0 32"
+                          fill="none"
+                          stroke="currentColor"
+                          className="text-slate-200 dark:text-white/10"
+                          strokeWidth="0.8"
+                        />
+                      </pattern>
+                    </defs>
+                    <rect width="400" height="180" fill="url(#nccu-grid)" />
+                    {/* Jingmei Creek & Campus Roads */}
+                    <path
+                      d="M -10 148 Q 110 120, 210 142 T 410 126"
+                      fill="none"
+                      stroke="#BAE6FD"
+                      strokeWidth="9"
+                      strokeLinecap="round"
+                      opacity="0.65"
+                    />
+                    <path
+                      d="M 28 32 Q 165 65, 368 42"
+                      fill="none"
+                      stroke="#CBD5E1"
+                      strokeWidth="2.5"
+                      strokeDasharray="5 5"
+                    />
+                    <path
+                      d="M 145 14 L 178 164"
+                      fill="none"
+                      stroke="#CBD5E1"
+                      strokeWidth="2.5"
+                    />
+                  </svg>
+
+                  {/* 3 Colored Category Pins */}
+                  {mapPins.map((pin, idx) => {
+                    const PinIcon = pin.Icon;
+                    const isSpotlit = activeMapPin === idx;
+                    return (
+                      <motion.button
+                        key={pin.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('light');
+                          setActiveMapPin(idx);
+                        }}
+                        initial={{ scale: 0.7, opacity: 0, y: 10 }}
+                        animate={{
+                          scale: isSpotlit ? 1.07 : 0.96,
+                          opacity: 1,
+                          y: isSpotlit ? -3 : 0,
+                        }}
+                        transition={{
+                          duration: 0.32,
+                          delay: idx * 0.08,
+                          ease: [0.34, 1.56, 0.64, 1],
+                        }}
+                        className={`absolute ${pin.posClass} flex flex-col items-center gap-1 cursor-pointer focus:outline-none`}
+                      >
+                        <div
+                          className={`px-2.5 py-1.5 rounded-2xl border backdrop-blur-xl shadow-md flex items-center gap-1.5 transition-shadow ${
+                            pin.badgeBg
+                          } ${isSpotlit ? `ring-4 ${pin.ringColor}` : ''}`}
+                        >
+                          <PinIcon className={`w-3.5 h-3.5 shrink-0 ${pin.iconColor}`} />
+                          <span className="text-[11px] font-bold whitespace-nowrap">
+                            {lang === 'zh' ? pin.labelZh : pin.labelEn}
+                          </span>
+                        </div>
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full ${pin.dotColor} ring-2 ring-white dark:ring-slate-900 shadow-xs`}
+                        />
+                      </motion.button>
+                    );
+                  })}
+
+                  {/* Corner Campus Locator Tag */}
+                  <div className="absolute bottom-2.5 right-3 inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-neutral-400 bg-white/90 dark:bg-[#171920]/90 px-2 py-0.5 rounded-lg border border-slate-200/70 dark:border-white/10">
+                    <MapPin className="w-3 h-3 text-slate-600 dark:text-neutral-300" />
+                    <span>{lang === 'zh' ? '政治大學校區' : 'NCCU Campus'}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PAGE 3: AI 一鍵發文 × 宿廁同生理性別鎖 */}
+            {pageIndex === 2 && (
+              <div className="relative w-full min-h-[268px] sm:min-h-[282px] rounded-[32px] bg-white/78 dark:bg-[#171920]/82 border border-slate-200/80 dark:border-white/14 backdrop-blur-2xl backdrop-saturate-[160%] p-4 sm:p-6 flex flex-col justify-between gap-3.5 shadow-[0_22px_54px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-[0_22px_54px_rgba(0,0,0,0.5)] overflow-hidden">
+                {/* Raw Text -> Structured Colorful Card Showcase */}
+                <div className="w-full space-y-2">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-neutral-300">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      <span>
+                        {aiParsedStep
+                          ? lang === 'zh'
+                            ? 'AI 已自動拆解為結構化任務卡'
+                            : 'AI Auto-Structured Task Card'
+                          : lang === 'zh'
+                            ? '貼上雜亂長文中...'
+                            : 'Analyzing pasted post...'}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('light');
+                        setAiParsedStep((prev) => !prev);
+                      }}
+                      className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-white cursor-pointer"
+                    >
+                      {lang === 'zh' ? '切換示範' : 'Replay'}
+                    </button>
+                  </div>
+
+                  <AnimatePresence mode="wait">
+                    {!aiParsedStep ? (
+                      <motion.div
+                        key="raw-text"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.2 }}
+                        className="w-full rounded-2xl bg-slate-50/90 dark:bg-white/[0.05] border border-dashed border-slate-300/90 dark:border-white/20 p-3.5 text-left"
+                      >
+                        <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
+                          {lang === 'zh'
+                            ? '「請問自強十舍現在有人可以借一下吹風機嗎？十點半以前會還，謝謝女宿的同學救命QQ」'
+                            : '"Anyone in Ziqiang 10th Dorm right now able to lend a hairdryer? Will return before 10:30pm!"'}
                         </p>
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        key="parsed-card"
+                        initial={{ opacity: 0, scale: 0.96, y: 6 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.96, y: -6 }}
+                        transition={{ duration: 0.26, ease: [0.34, 1.56, 0.64, 1] }}
+                        className="w-full rounded-2xl bg-white/95 dark:bg-white/[0.08] border border-emerald-200/90 dark:border-emerald-400/30 p-3.5 text-left shadow-[0_10px_26px_rgba(16,185,129,0.08)]"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+                            <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                              {lang === 'zh' ? '自強十舍 · 急借吹風機' : 'Ziqiang 10th · Borrow Hairdryer'}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+                            {lang === 'zh' ? '緊急求救' : 'Urgent Aid'}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-neutral-400 flex items-center gap-1.5 flex-wrap">
+                          <span>{lang === 'zh' ? '宿舍區' : 'Dorms'}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{lang === 'zh' ? '今晚 22:30 前歸還' : 'Return by 22:30'}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-emerald-600 dark:text-emerald-300 font-semibold">
+                            {lang === 'zh' ? '自動建檔完成' : 'Auto-filled'}
+                          </span>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Bottom Two Dynamic Safety Shield Highlights */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
+                  <motion.div
+                    animate={{
+                      scale: aiParsedStep ? 1 : 0.98,
+                      opacity: aiParsedStep ? 1 : 0.78,
+                    }}
+                    transition={{ duration: 0.3 }}
+                    className="rounded-2xl bg-slate-50/95 dark:bg-white/[0.06] border border-slate-200/85 dark:border-white/14 px-3.5 py-2.5 flex items-center gap-2.5 shadow-2xs"
+                  >
+                    <span className="w-7 h-7 rounded-xl bg-emerald-100/90 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                      <ShieldCheck className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs font-bold text-slate-800 dark:text-neutral-100 text-left leading-tight">
+                      {lang === 'zh' ? '🛡️ AI 違規內容自動攔截' : '🛡️ AI Moderation Auto-Filter'}
+                    </span>
+                  </motion.div>
+
+                  <motion.div
+                    animate={{
+                      scale: aiParsedStep ? 1 : 0.98,
+                      opacity: aiParsedStep ? 1 : 0.78,
+                    }}
+                    transition={{ duration: 0.3, delay: 0.08 }}
+                    className="rounded-2xl bg-slate-50/95 dark:bg-white/[0.06] border border-slate-200/85 dark:border-white/14 px-3.5 py-2.5 flex items-center gap-2.5 shadow-2xs"
+                  >
+                    <span className="w-7 h-7 rounded-xl bg-indigo-100/90 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                      <Lock className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs font-bold text-slate-800 dark:text-neutral-100 text-left leading-tight">
+                      {lang === 'zh' ? '🔒 宿廁任務限同生理性別接單' : '🔒 Same-Sex Lock for Dorms'}
+                    </span>
+                  </motion.div>
+                </div>
+              </div>
+            )}
+
+            {/* PAGE 4: 雙向確認履約 × 第三方監督與動態信用分 */}
+            {pageIndex === 3 && (
+              <div className="relative w-full min-h-[268px] sm:min-h-[282px] rounded-[32px] bg-white/78 dark:bg-[#171920]/82 border border-slate-200/80 dark:border-white/14 backdrop-blur-2xl backdrop-saturate-[160%] p-4 sm:p-6 flex flex-col justify-between gap-3.5 shadow-[0_22px_54px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-[0_22px_54px_rgba(0,0,0,0.5)] overflow-hidden">
+                {/* Top Row: Swipe-to-Complete Capsule + Trust Score 90 -> 91 +1 */}
+                <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  {/* Animated Mini Swipe Bar */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setIsOrderDoneDemo((prev) => !prev);
+                    }}
+                    className={`relative flex-1 h-12 rounded-full border overflow-hidden flex items-center px-1.5 transition-all duration-500 cursor-pointer ${
+                      isOrderDoneDemo
+                        ? 'bg-emerald-50/90 dark:bg-emerald-500/18 border-emerald-300/90 dark:border-emerald-400/40 shadow-[0_0_24px_rgba(16,185,129,0.22)]'
+                        : 'bg-slate-100/90 dark:bg-white/[0.06] border-slate-200/90 dark:border-white/15'
+                    }`}
+                  >
+                    {/* Emerald Progress Fill */}
+                    <motion.div
+                      animate={{ width: isOrderDoneDemo ? '100%' : '22%' }}
+                      transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                      className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-emerald-400/25 via-emerald-400/35 to-emerald-500/30 pointer-events-none"
+                    />
+                    <div
+                      className={`relative z-10 w-full flex items-center pointer-events-none ${
+                        isOrderDoneDemo ? 'justify-end' : 'justify-start'
+                      }`}
+                    >
+                      <motion.div
+                        layout
+                        transition={{ duration: 0.55, ease: [0.34, 1.56, 0.64, 1] }}
+                        className="w-9 h-9 rounded-full bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-white/20 shadow-sm flex items-center justify-center shrink-0"
+                      >
+                        {isOrderDoneDemo ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <ArrowRight className="w-4 h-4 text-slate-700 dark:text-neutral-200" />
+                        )}
+                      </motion.div>
+                    </div>
+                    <span
+                      className={`absolute inset-0 z-10 flex items-center justify-center text-xs font-bold pointer-events-none transition-colors ${
+                        isOrderDoneDemo
+                          ? 'pr-6 text-emerald-800 dark:text-emerald-200'
+                          : 'pl-8 text-slate-600 dark:text-neutral-300'
+                      }`}
+                    >
+                      {isOrderDoneDemo
+                        ? lang === 'zh'
+                          ? '已完成雙向確認'
+                          : 'Order Confirmed'
+                        : lang === 'zh'
+                          ? '滑動確認完成訂單 ➔'
+                          : 'Swipe to Complete ➔'}
+                    </span>
+                  </button>
+
+                  {/* Dynamic Trust Score Jump Card: 90 -> 91 +1 */}
+                  <div className="sm:w-[136px] rounded-2xl bg-white/95 dark:bg-white/[0.07] border border-slate-200/90 dark:border-white/14 px-3.5 py-2.5 flex items-center justify-between sm:justify-center gap-2.5 shadow-xs">
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-neutral-400">
+                      {lang === 'zh' ? '信用分' : 'Trust'}
+                    </span>
+                    <div className="relative inline-flex items-baseline gap-1.5">
+                      <motion.span
+                        key={isOrderDoneDemo ? 'score-91' : 'score-90'}
+                        initial={{ scale: 0.85, opacity: 0.5 }}
+                        animate={{ scale: isOrderDoneDemo ? [1, 1.16, 1] : 1, opacity: 1 }}
+                        transition={{ duration: 0.45, ease: [0.34, 1.56, 0.64, 1] }}
+                        className={`text-xl font-extrabold font-mono tabular-nums ${
+                          isOrderDoneDemo
+                            ? 'text-emerald-600 dark:text-emerald-300'
+                            : 'text-slate-900 dark:text-white'
+                        }`}
+                      >
+                        {isOrderDoneDemo ? '91' : '90'}
+                      </motion.span>
+                      <AnimatePresence>
+                        {isOrderDoneDemo && (
+                          <motion.span
+                            initial={{ opacity: 0, y: 6, scale: 0.85 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -4 }}
+                            transition={{ duration: 0.3 }}
+                            className="text-xs font-extrabold font-mono text-emerald-600 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-200/90 dark:border-emerald-400/35 px-1.5 py-0.5 rounded-lg tabular-nums"
+                          >
+                            +1
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bottom Row: Side-by-side Platform Third-Party Arbitration + Stealth Report Protection */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
+                  <div className="rounded-2xl bg-slate-50/95 dark:bg-white/[0.06] border border-slate-200/85 dark:border-white/14 p-3 flex items-center gap-2.5 shadow-2xs text-left">
+                    <div className="w-8 h-8 rounded-xl bg-slate-900/90 dark:bg-white/15 text-white flex items-center justify-center shrink-0">
+                      <Scale className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {lang === 'zh' ? '⚖️ 平台第三方監督仲裁' : '⚖️ Fair Platform Arbitration'}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
+                        {lang === 'zh' ? '遇糾紛介入裁決與分數平反' : 'Admin mediation & score appeals'}
                       </div>
                     </div>
-                  );
-                })}
+                  </div>
+
+                  <div className="rounded-2xl bg-slate-50/95 dark:bg-white/[0.06] border border-slate-200/85 dark:border-white/14 p-3 flex items-center gap-2.5 shadow-2xs text-left">
+                    <div className="w-8 h-8 rounded-xl bg-amber-100/90 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                      <EyeOff className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {lang === 'zh' ? '👁️‍🗨️ 單向隱形檢舉保護' : '👁️‍🗨️ Stealth Report Shield'}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-neutral-400 truncate">
+                        {lang === 'zh' ? '審核隱形隔離防報復性反咬' : 'Neutral freeze during review'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -348,22 +752,27 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
         </AnimatePresence>
       </main>
 
-      {/* Bottom Controls: Pagination Dots + Nav Buttons */}
+      {/* Bottom Controls: 4 Elastic Capsule Dots + Nav Buttons */}
       <footer className="relative z-10 w-full max-w-xl mx-auto space-y-4 pt-3">
-        <div className="flex items-center justify-center gap-2">
-          {Array.from({ length: TOTAL_PAGES }).map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              aria-label={`Page ${idx + 1}`}
-              onClick={() => setPageIndex(idx)}
-              className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                idx === pageIndex
-                  ? 'w-8 bg-slate-900 dark:bg-white'
-                  : 'w-2 bg-slate-300/80 dark:bg-white/25 hover:bg-slate-400 dark:hover:bg-white/40'
-              }`}
-            />
-          ))}
+        <div className="flex items-center justify-center gap-2" role="tablist" aria-label="Onboarding pages">
+          {Array.from({ length: TOTAL_PAGES }).map((_, idx) => {
+            const isActive = idx === pageIndex;
+            return (
+              <button
+                key={idx}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-label={`Page ${idx + 1}`}
+                onClick={() => goToPage(idx)}
+                className={`h-2 rounded-full cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                  isActive
+                    ? 'w-8 bg-slate-900 dark:bg-white shadow-2xs'
+                    : 'w-2 bg-slate-300/90 dark:bg-white/25 hover:bg-slate-400 dark:hover:bg-white/40'
+                }`}
+              />
+            );
+          })}
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -371,7 +780,7 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
             <button
               type="button"
               onClick={handlePrev}
-              className="min-h-[48px] px-5 py-3 bg-white/55 dark:bg-white/10 hover:bg-white/80 dark:hover:bg-white/18 border border-white/70 dark:border-white/15 text-slate-700 dark:text-neutral-200 rounded-full text-sm font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0 backdrop-blur-xl shadow-2xs"
+              className="min-h-[48px] px-5 py-3 bg-white/85 dark:bg-white/[0.08] hover:bg-slate-100/90 dark:hover:bg-white/14 border border-slate-200/85 dark:border-white/15 text-slate-700 dark:text-neutral-200 rounded-full text-sm font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0 backdrop-blur-xl shadow-[0_4px_14px_rgba(15,23,42,0.04)]"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>{lang === 'zh' ? '上一步' : 'Back'}</span>
@@ -381,13 +790,17 @@ export const FeatureOnboardingModal: React.FC<FeatureOnboardingModalProps> = ({
           <button
             type="button"
             onClick={handleNext}
-            className={`flex-1 min-h-[48px] py-3 px-6 rounded-full text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-all ${HIGH_CONTRAST_BUTTON}`}
+            className={`flex-1 min-h-[48px] py-3 px-6 rounded-full text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-all duration-200 active:scale-[0.98] backdrop-blur-2xl ${
+              isLastPage
+                ? 'bg-slate-900/92 hover:bg-slate-900 text-white dark:bg-white/95 dark:hover:bg-white dark:text-slate-950 border border-white/25 dark:border-slate-200/80 shadow-[0_14px_34px_rgba(15,23,42,0.18),inset_0_1px_0_rgba(255,255,255,0.28)]'
+                : 'bg-slate-900 hover:bg-slate-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-slate-950 border border-slate-900/10 dark:border-white/20 shadow-[0_8px_24px_rgba(15,23,42,0.14)]'
+            }`}
           >
             <span>
               {isLastPage
                 ? lang === 'zh'
-                  ? '立即開啟 LOOP NCCU'
-                  : 'Enter LOOP NCCU Now'
+                  ? '進入 LOOP NCCU 互助圈'
+                  : 'Enter LOOP NCCU'
                 : lang === 'zh'
                   ? '下一步'
                   : 'Next'}

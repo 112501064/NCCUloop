@@ -30,6 +30,7 @@ import {
   HIGH_CONTRAST_BUTTON,
   LIQUID_GLASS_CARD,
 } from '../utils/glass';
+import { triggerHaptic } from '../utils/haptics';
 import {
   ArrowLeft,
   CalendarDays,
@@ -368,6 +369,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   };
 
   const handleOpenCategory = (cat: 'all' | PrimaryTaskCategory) => {
+    triggerHaptic('light');
     markCategoryAsSeen(cat);
     setSelectedCategory(cat);
   };

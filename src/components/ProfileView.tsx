@@ -42,6 +42,7 @@ import {
 } from '../hooks/useAutoTranslate';
 import { CleanTaskCard } from './CleanTaskCard';
 import { DevicePermissionsCard } from './DevicePermissionsCard';
+import { LiquidTrustScore } from './LiquidTrustScore';
 import { Coordinates } from '../utils/lbs';
 import {
   ShieldCheck,
@@ -2446,14 +2447,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={() => setShowTrustScoreModal(true)}
-            className="py-1 px-1 flex flex-col items-center justify-center hover:bg-white/40 dark:hover:bg-white/[0.06] rounded-xl transition-colors cursor-pointer"
+            className="py-1 px-1 flex flex-col items-center justify-center hover:bg-white/40 dark:hover:bg-white/[0.06] rounded-xl transition-colors cursor-pointer overflow-visible"
           >
             <span className={`text-2xl font-bold font-mono tabular-nums ${
               currentUser.trustScore < 60
                 ? 'text-rose-600 dark:text-rose-400'
                 : 'text-slate-900 dark:text-neutral-50'
             }`}>
-              {currentUser.trustScore}
+              <LiquidTrustScore
+                score={currentUser.trustScore}
+                storageKey={`nccu_loop_last_seen_trust_card_${currentUser.id}`}
+              />
             </span>
             <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 inline-flex items-center gap-0.5">
               <span>{lang === 'zh' ? '信任指數' : 'Trust Score'}</span>
@@ -2637,7 +2641,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       ? 'text-rose-600 dark:text-rose-400'
                       : 'text-slate-900 dark:text-neutral-50'
                   }`}>
-                    {currentUser.trustScore} / 100
+                    <LiquidTrustScore
+                      score={currentUser.trustScore}
+                      storageKey={`nccu_loop_last_seen_trust_modal_${currentUser.id}`}
+                      suffix=" / 100"
+                    />
                   </span>
                 </div>
                 <span className="text-[11px] text-slate-500 dark:text-neutral-400 text-right">

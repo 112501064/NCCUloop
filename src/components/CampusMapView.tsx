@@ -37,6 +37,7 @@ import {
   SPRING_PHYSICS,
   TACTILE_SPRING,
 } from '../utils/glass';
+import { triggerHaptic } from '../utils/haptics';
 
 export type MapZoneFilter = 'all' | 'downhill' | 'uphill_dorms' | 'zhinan';
 
@@ -881,6 +882,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           <button
             type="button"
             onClick={() => {
+              triggerHaptic('light');
               setMapCategoryFilter('all');
               setFocusedPostId(null);
             }}
@@ -897,6 +899,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() => {
+                  triggerHaptic('light');
                   setMapCategoryFilter(cat.id);
                   setFocusedPostId(null);
                 }}

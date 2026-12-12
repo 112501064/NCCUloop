@@ -7,10 +7,12 @@ import {
   GLASS_MODAL_BACKDROP,
   HIGH_CONTRAST_BUTTON,
   IRIDESCENT_MODAL_FRAME,
-  SHIMMER_CAPSULE_BUTTON,
   SPRING_PHYSICS,
   TACTILE_SPRING,
 } from '../utils/glass';
+import { triggerHaptic } from '../utils/haptics';
+import { SwipeCompleteBar } from './SwipeCompleteBar';
+import { OrderCompleteGlowOverlay } from './OrderCompleteGlowOverlay';
 import { compressImageFileToDataUrl, moderateGenericContent } from '../utils/aiModeration';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, auth, storage, handleFirestoreError, OperationType } from '../firebase';
@@ -357,6 +359,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
     displayTrust: number;
     trustDelta: number;
   } | null>(null);
+  const [showCompleteGlowOverlay, setShowCompleteGlowOverlay] = useState<boolean>(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -461,6 +464,7 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       setReviewPhotoUrl('');
       setFetchedTask(null);
       setSettlementBanner(null);
+      setShowCompleteGlowOverlay(false);
       celebratedOrderIdRef.current = null;
       return;
     }
@@ -973,6 +977,8 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       displayTrust: prevTrust,
       trustDelta,
     });
+    setShowCompleteGlowOverlay(true);
+    triggerHaptic('success');
     confetti({
       particleCount: 150,
       spread: 85,
@@ -1414,26 +1420,18 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
       );
     }
 
-    // Stage 3: Both sides confirmed Stage 1 -> Unlock Highlighted 「完成訂單」 Button
+    // Stage 3: Both sides confirmed Stage 1 -> Unlock Liquid Glass Swipe-to-Complete Capsule
     if (order.status === 'in_progress') {
       return (
-        <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 truncate">
-            {lang === 'zh'
-              ? '✓ 雙方皆已完成第一階段確認，可點擊「完成訂單」結案'
-              : '✓ Stage 1 confirmed by both sides; tap Complete Order'}
-          </span>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => void handleConfirmCompletion()}
-              className={`min-h-[38px] px-4 text-xs flex items-center gap-1.5 ${SHIMMER_CAPSULE_BUTTON}`}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{lang === 'zh' ? '完成訂單' : 'Complete Order'}</span>
-            </button>
+        <div className="px-3.5 py-2.5 bg-white/55 dark:bg-white/[0.05] backdrop-blur-xl border-t border-white/60 dark:border-white/10 space-y-1.5 shrink-0">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 truncate">
+              {lang === 'zh'
+                ? '✓ 雙方皆已完成第一階段確認，滑動下方軌道即可結案'
+                : '✓ Stage 1 confirmed by both sides; swipe below to complete'}
+            </span>
           </div>
+          <SwipeCompleteBar onComplete={handleConfirmCompletion} lang={lang} />
         </div>
       );
     }
@@ -1503,7 +1501,10 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
                 <button
                   key={starVal}
                   type="button"
-                  onClick={() => setRating(starVal)}
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setRating(starVal);
+                  }}
                   className="p-0.5 cursor-pointer"
                 >
                   <Star
@@ -2780,6 +2781,11 @@ export const ChatRoomModal: React.FC<ChatRoomModalProps> = ({
           </motion.div>
         </div>
       )}
+      <OrderCompleteGlowOverlay
+        visible={showCompleteGlowOverlay}
+        onFinish={() => setShowCompleteGlowOverlay(false)}
+        lang={lang}
+      />
     </div>
   );
 };

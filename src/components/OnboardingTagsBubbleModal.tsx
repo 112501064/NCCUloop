@@ -10,6 +10,7 @@ import {
   TACTILE_SPRING,
 } from '../utils/glass';
 import { getCategoryMeta, PrimaryTaskCategory } from '../utils/categories';
+import { triggerHaptic } from '../utils/haptics';
 import { Language } from '../types';
 import { Sparkles, Check } from 'lucide-react';
 
@@ -51,6 +52,7 @@ export const OnboardingTagsBubbleModal: React.FC<OnboardingTagsBubbleModalProps>
   const [selected, setSelected] = useState<string[]>([]);
 
   const toggleTag = (tagId: string) => {
+    triggerHaptic('light');
     setSelected((prev) =>
       prev.includes(tagId) ? prev.filter((t) => t !== tagId) : [...prev, tagId]
     );
